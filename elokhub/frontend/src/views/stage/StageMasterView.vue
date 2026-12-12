@@ -282,7 +282,6 @@ onUnmounted(() => {
                 <span class="text-base font-extrabold text-[#F5CB5C] w-16 shrink-0 tabular-nums">{{ it.start_time }}</span>
                 <div class="min-w-0 flex-1">
                   <div class="text-base font-bold text-white truncate">{{ it.public_title || it.title }}</div>
-                  <div class="text-xs text-[#B6C0EA] truncate">{{ it.pic_label }}</div>
                 </div>
                 <span v-if="it.is_active" class="w-2.5 h-2.5 rounded-full bg-[#F5CB5C] animate-pulse shrink-0"></span>
               </div>
@@ -293,7 +292,7 @@ onUnmounted(() => {
         <!-- 3. RUNDOWN HARI KEDUA -->
         <section v-else-if="stage.mode === 'RUNDOWN_DAY2'" key="rd2" class="w-full max-w-4xl space-y-6">
           <div class="text-center space-y-2">
-            <h1 class="lux-down gold-metallic-shimmer text-4xl md:text-5xl font-extrabold" style="--d: 260ms">
+            <h1 class="lux-down font-ppt-serif gold-metallic-shimmer text-4xl md:text-5xl font-bold" style="--d: 260ms">
               Rundown Hari Kedua
             </h1>
             <div class="lux-line h-0.5 w-52 mx-auto bg-gradient-to-r from-transparent via-[#F5CB5C] to-transparent" style="--d: 440ms"></div>
@@ -308,10 +307,10 @@ onUnmounted(() => {
               class="lux-rise card-sheen p-6 rounded-2xl bg-[#192260]/90 border border-[#F5CB5C]/80 flex items-center gap-6 shadow-xl"
               :style="{ '--d': `${700 + idx * 170}ms` }"
             >
-              <span class="text-lg font-extrabold text-[#F5CB5C] w-32 shrink-0 tabular-nums">{{ it.start_time }}</span>
+              <span class="font-ppt-num text-lg font-extrabold text-[#F5CB5C] w-32 shrink-0">{{ it.start_time }}</span>
               <div>
                 <div class="text-xl font-bold text-white">{{ it.public_title || it.title }}</div>
-                <div class="text-sm text-[#B6C0EA] mt-0.5">{{ it.pic_label }} · {{ it.dress_code }}</div>
+                <div v-if="it.dress_code" class="text-sm text-[#B6C0EA] mt-0.5">{{ it.dress_code }}</div>
               </div>
             </div>
           </div>
@@ -342,9 +341,6 @@ onUnmounted(() => {
                   {{ timer.session_title || activeRundown?.public_title || activeRundown?.title }}
                 </h1>
                 <div class="lux-line h-0.5 w-52 bg-gradient-to-r from-[#F5CB5C] to-transparent" style="--d: 320ms"></div>
-                <p class="lux-rise text-lg text-[#E8EEFF] font-semibold" style="--d: 440ms">
-                  {{ timer.pic_label || activeRundown?.pic_label }}
-                </p>
               </div>
             </Transition>
 
@@ -393,7 +389,6 @@ onUnmounted(() => {
                   {{ nextRundown?.public_title || nextRundown?.title || 'Sesi Selanjutnya' }}
                 </h2>
                 <div class="h-0.5 w-24 bg-[#F5CB5C]"></div>
-                <p class="text-sm text-[#B6C0EA]">{{ nextRundown?.pic_label }}</p>
               </div>
             </Transition>
             <div class="text-lg font-extrabold text-[#F5CB5C] tabular-nums">
@@ -453,7 +448,6 @@ onUnmounted(() => {
               </div>
               <h1 class="lux-rise font-ppt-serif gold-metallic-shimmer text-3xl md:text-5xl font-bold" style="--d: 400ms">{{ timer.session_title }}</h1>
               <div class="lux-line h-0.5 w-44 mx-auto bg-gradient-to-r from-transparent via-[#F5CB5C] to-transparent" style="--d: 560ms"></div>
-              <p class="lux-rise text-lg text-[#B6C0EA]" style="--d: 680ms">{{ timer.pic_label }}</p>
             </div>
           </Transition>
           <div class="relative inline-block">

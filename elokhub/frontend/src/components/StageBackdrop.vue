@@ -23,6 +23,41 @@ const overlayOpacity = computed(() => {
   return Math.min(0.9, Math.max(0, raw / 100))
 })
 
+// Rich PPT 4-pointed star sparkles scattered evenly across viewport perimeter & mid-canvas
+const starIcons = [
+  { top: '12%', left: '10%', size: 'w-5 h-5', color: 'text-[#FFF6C6]', delay: '0s' },
+  { top: '20%', left: '5%', size: 'w-6 h-6', color: 'text-[#FFF6C6]', delay: '0.8s' },
+  { top: '34%', left: '12%', size: 'w-3.5 h-3.5', color: 'text-[#F5CB5C]', delay: '1.7s' },
+  { top: '52%', left: '4.5%', size: 'w-5 h-5', color: 'text-[#E8EEFF]', delay: '2.5s' },
+  { top: '70%', left: '11%', size: 'w-3.5 h-3.5', color: 'text-[#FFF6C6]', delay: '1.2s' },
+  { top: '81%', left: '5.5%', size: 'w-6 h-6', color: 'text-[#FFF6C6]', delay: '0.4s' },
+  { top: '11%', right: '11%', size: 'w-4 h-4', color: 'text-[#E8EEFF]', delay: '2.1s' },
+  { top: '21%', right: '5%', size: 'w-7 h-7', color: 'text-[#FFF6C6]', delay: '1.4s' },
+  { top: '36%', right: '13%', size: 'w-3.5 h-3.5', color: 'text-[#F5CB5C]', delay: '0.6s' },
+  { top: '54%', right: '5.5%', size: 'w-5 h-5', color: 'text-[#FFF6C6]', delay: '2.8s' },
+  { top: '71%', right: '11%', size: 'w-4 h-4', color: 'text-[#F5CB5C]', delay: '1.9s' },
+  { top: '80%', right: '5.8%', size: 'w-6 h-6', color: 'text-[#FFF6C6]', delay: '0.9s' },
+  { top: '16%', left: '28%', size: 'w-3.5 h-3.5', color: 'text-[#FFF6C6]/90', delay: '1.5s' },
+  { top: '15%', right: '28%', size: 'w-3.5 h-3.5', color: 'text-[#F5CB5C]/90', delay: '2.4s' },
+  { bottom: '12%', left: '26%', size: 'w-4 h-4', color: 'text-[#E8EEFF]/90', delay: '0.7s' },
+  { bottom: '13%', right: '26%', size: 'w-4 h-4', color: 'text-[#FFF6C6]/90', delay: '2.0s' },
+]
+
+const stardustDots = [
+  { top: '14%', left: '20%', size: 'w-1.5 h-1.5', color: 'bg-[#FFF6C6]/75' },
+  { top: '28%', left: '18%', size: 'w-1 h-1', color: 'bg-white/70' },
+  { top: '44%', left: '9%', size: 'w-1.5 h-1.5', color: 'bg-[#F5CB5C]/75' },
+  { top: '63%', left: '17%', size: 'w-1 h-1', color: 'bg-[#FFF6C6]/80' },
+  { top: '86%', left: '18%', size: 'w-1.5 h-1.5', color: 'bg-white/65' },
+  { top: '18%', right: '20%', size: 'w-1.5 h-1.5', color: 'bg-[#F5CB5C]/80' },
+  { top: '31%', right: '19%', size: 'w-1 h-1', color: 'bg-white/70' },
+  { top: '46%', right: '9%', size: 'w-1.5 h-1.5', color: 'bg-[#FFF6C6]/75' },
+  { top: '64%', right: '18%', size: 'w-1 h-1', color: 'bg-white/75' },
+  { top: '86%', right: '19%', size: 'w-1.5 h-1.5', color: 'bg-[#F5CB5C]/75' },
+  { top: '26%', left: '42%', size: 'w-1 h-1', color: 'bg-white/55' },
+  { top: '76%', left: '45%', size: 'w-1 h-1', color: 'bg-[#FFF6C6]/65' },
+]
+
 function toggleFullscreen() {
   if (!document.fullscreenElement) {
     document.documentElement.requestFullscreen?.()
@@ -37,7 +72,7 @@ function toggleFullscreen() {
     class="stage-ppt-theme min-h-screen w-full relative overflow-hidden text-white select-none flex flex-col justify-between p-6 md:p-10 transition-all duration-700"
     :style="{ background: backdropGradient }"
   >
-    <!-- Authentic PPT Purple-to-Cobalt Starlight Background (all 4 preset themes blend seamlessly over this starry canvas) -->
+    <!-- Authentic PPT Purple-to-Cobalt Starlight Background -->
     <div v-if="!isCustomBg" class="pointer-events-none fixed inset-0 z-0">
       <img
         :src="stageBgPpt"
@@ -66,33 +101,36 @@ function toggleFullscreen() {
       </div>
     </Transition>
 
-    <!-- PPT Concentric Orbit Rings + 4-Point Gold Starlight Sparkles -->
-    <div class="pointer-events-none fixed inset-0 z-0 overflow-hidden">
+    <!-- Abundant PPT Concentric Orbit Rings, 4-Point Gold Stars & Stardust Dots (above background layers) -->
+    <div class="pointer-events-none fixed inset-0 z-[2] overflow-hidden">
       <svg
-        class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[92vmin] h-[92vmin] opacity-15"
+        class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[92vmin] h-[92vmin] opacity-20"
         viewBox="0 0 600 600"
         fill="none"
       >
-        <circle cx="300" cy="300" r="215" stroke="#B6C0EA" stroke-width="0.9" />
-        <circle cx="300" cy="300" r="285" stroke="#F5CB5C" stroke-width="0.7" stroke-dasharray="4 6" />
+        <circle cx="300" cy="300" r="215" stroke="#B6C0EA" stroke-width="1" />
+        <circle cx="300" cy="300" r="285" stroke="#F5CB5C" stroke-width="0.8" stroke-dasharray="4 6" />
       </svg>
 
-      <!-- Asymmetrical 4-Pointed Sparkles matching PPT slide background -->
-      <svg class="star-twinkle absolute top-[19%] left-[5.5%] w-5 h-5 text-[#FFF6C6]" viewBox="0 0 24 24" fill="currentColor" style="animation-delay: 0s">
-        <path d="M12 1L14.3 9.7L23 12L14.3 14.3L12 23L9.7 14.3L1 12L9.7 9.7L12 1Z" />
+      <svg
+        v-for="(st, idx) in starIcons"
+        :key="'star-' + idx"
+        class="star-twinkle absolute drop-shadow-[0_0_8px_rgba(255,246,198,0.55)]"
+        :class="[st.size, st.color]"
+        :style="{ top: st.top, left: st.left, right: st.right, bottom: st.bottom, animationDelay: st.delay }"
+        viewBox="0 0 24 24"
+        fill="currentColor"
+      >
+        <path d="M12 0.5L14.5 9.5L23.5 12L14.5 14.5L12 23.5L9.5 14.5L0.5 12L9.5 9.5L12 0.5Z" />
       </svg>
-      <svg class="star-twinkle absolute top-[21%] right-[5%] w-6 h-6 text-[#FFF6C6]" viewBox="0 0 24 24" fill="currentColor" style="animation-delay: 1.4s">
-        <path d="M12 1L14.3 9.7L23 12L14.3 14.3L12 23L9.7 14.3L1 12L9.7 9.7L12 1Z" />
-      </svg>
-      <svg class="star-twinkle absolute top-[12%] right-[11%] w-3.5 h-3.5 text-[#B6C0EA]/80" viewBox="0 0 24 24" fill="currentColor" style="animation-delay: 2.3s">
-        <path d="M12 1L14.3 9.7L23 12L14.3 14.3L12 23L9.7 14.3L1 12L9.7 9.7L12 1Z" />
-      </svg>
-      <svg class="star-twinkle absolute bottom-[19%] left-[5.2%] w-4 h-4 text-[#FFF6C6]" viewBox="0 0 24 24" fill="currentColor" style="animation-delay: 0.9s">
-        <path d="M12 1L14.3 9.7L23 12L14.3 14.3L12 23L9.7 14.3L1 12L9.7 9.7L12 1Z" />
-      </svg>
-      <svg class="star-twinkle absolute bottom-[22%] right-[5.8%] w-5 h-5 text-[#FFF6C6]" viewBox="0 0 24 24" fill="currentColor" style="animation-delay: 2.1s">
-        <path d="M12 1L14.3 9.7L23 12L14.3 14.3L12 23L9.7 14.3L1 12L9.7 9.7L12 1Z" />
-      </svg>
+
+      <span
+        v-for="(dot, dIdx) in stardustDots"
+        :key="'dot-' + dIdx"
+        class="absolute rounded-full"
+        :class="[dot.size, dot.color]"
+        :style="{ top: dot.top, left: dot.left, right: dot.right }"
+      ></span>
     </div>
 
     <!-- Ceremonial Luma Veil + Masked Gold Light Sweep -->

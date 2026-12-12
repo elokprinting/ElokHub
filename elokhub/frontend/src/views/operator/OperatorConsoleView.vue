@@ -730,8 +730,28 @@ onUnmounted(() => {
                 ></div>
               </template>
 
-              <!-- Preview Inner Frame & Corner Diamonds -->
-              <div class="pointer-events-none absolute inset-1.5 border border-[#B6C0EA]/35 z-0"></div>
+              <!-- Preview Inner Frame & Rich Starlight Sparkles -->
+              <div class="pointer-events-none absolute inset-1.5 border border-[#B6C0EA]/35 z-[2]"></div>
+              <div class="pointer-events-none absolute inset-0 z-[2] overflow-hidden">
+                <svg class="star-twinkle absolute top-[14%] left-[6%] w-3 h-3 text-[#FFF6C6]" viewBox="0 0 24 24" fill="currentColor" style="animation-delay: 0s">
+                  <path d="M12 1L14.3 9.7L23 12L14.3 14.3L12 23L9.7 14.3L1 12L9.7 9.7L12 1Z" />
+                </svg>
+                <svg class="star-twinkle absolute top-[18%] right-[7%] w-3.5 h-3.5 text-[#FFF6C6]" viewBox="0 0 24 24" fill="currentColor" style="animation-delay: 0.9s">
+                  <path d="M12 1L14.3 9.7L23 12L14.3 14.3L12 23L9.7 14.3L1 12L9.7 9.7L12 1Z" />
+                </svg>
+                <svg class="star-twinkle absolute bottom-[20%] left-[9%] w-2.5 h-2.5 text-[#F5CB5C]" viewBox="0 0 24 24" fill="currentColor" style="animation-delay: 1.7s">
+                  <path d="M12 1L14.3 9.7L23 12L14.3 14.3L12 23L9.7 14.3L1 12L9.7 9.7L12 1Z" />
+                </svg>
+                <svg class="star-twinkle absolute bottom-[22%] right-[10%] w-3 h-3 text-[#FFF6C6]" viewBox="0 0 24 24" fill="currentColor" style="animation-delay: 2.4s">
+                  <path d="M12 1L14.3 9.7L23 12L14.3 14.3L12 23L9.7 14.3L1 12L9.7 9.7L12 1Z" />
+                </svg>
+                <svg class="star-twinkle absolute top-[48%] left-[4%] w-2 h-2 text-[#B6C0EA]" viewBox="0 0 24 24" fill="currentColor" style="animation-delay: 1.2s">
+                  <path d="M12 1L14.3 9.7L23 12L14.3 14.3L12 23L9.7 14.3L1 12L9.7 9.7L12 1Z" />
+                </svg>
+                <svg class="star-twinkle absolute top-[54%] right-[5%] w-2.5 h-2.5 text-[#F5CB5C]" viewBox="0 0 24 24" fill="currentColor" style="animation-delay: 2.9s">
+                  <path d="M12 1L14.3 9.7L23 12L14.3 14.3L12 23L9.7 14.3L1 12L9.7 9.7L12 1Z" />
+                </svg>
+              </div>
 
               <!-- Preview Header Bar -->
               <div class="relative z-10 flex items-center justify-between gap-2 text-[10px] font-bold tracking-wider text-[#FDE68A] shrink-0">
@@ -840,9 +860,8 @@ onUnmounted(() => {
                         <div class="text-xs sm:text-sm font-black text-[#F5CB5C] line-clamp-2">
                           {{ eventStore.timer.session_title || activeRundown?.public_title || activeRundown?.title }}
                         </div>
-                        <div class="flex items-center justify-between text-[10px]">
-                          <span class="text-[#B6C0EA] truncate">{{ eventStore.timer.pic_label || activeRundown?.pic_label }}</span>
-                          <span class="font-black text-sm tabular-nums text-white">{{ formattedTime }}</span>
+                        <div class="flex items-center justify-end text-[10px]">
+                          <span class="font-ppt-num font-black text-sm text-white">{{ formattedTime }}</span>
                         </div>
                         <div class="h-1.5 rounded-full bg-white/10 overflow-hidden">
                           <div class="h-full bg-[#F5CB5C]" :style="{ width: `${timerProgressPct}%` }"></div>
@@ -928,9 +947,8 @@ onUnmounted(() => {
                     class="w-1.5 h-1.5 rounded-full shrink-0"
                     :class="eventStore.timer.status === 'RUNNING' ? 'bg-emerald-400 animate-pulse' : 'bg-[#F5CB5C]'"
                   ></span>
-                  <span class="font-bold text-[#FDE68A] tabular-nums">Timer: {{ formattedTime }} ({{ eventStore.timer.status }})</span>
+                  <span class="font-ppt-num font-bold text-[#FDE68A]">Timer: {{ formattedTime }} ({{ eventStore.timer.status }})</span>
                   <span v-if="hideStageTimer" class="px-1.5 py-0.2 rounded bg-white/15 text-[9px] text-white/90">Header Tersembunyi</span>
-                  <span v-else class="hidden sm:inline truncate">· {{ activeRundown?.pic_label || eventStore.timer.pic_label || 'Panitia' }}</span>
                 </span>
                 <span
                   class="shrink-0 truncate max-w-[160px]"

@@ -36,15 +36,6 @@ const urgencyClass = computed(() => {
   return 'text-white'
 })
 
-const cleanPicLabel = computed(() => {
-  const raw = eventStore.timer.pic_label || ''
-  return raw
-    .split('·')
-    .map((part) => part.trim())
-    .filter((part) => part && !/\b(adinda|zidhan|operator|timekeeper)\b/i.test(part))
-    .join(' · ')
-})
-
 watch(
   () => `${eventStore.timer.session_title}::${eventStore.timer.status}`,
   () => {
@@ -116,7 +107,7 @@ onUnmounted(() => {
     <main class="relative z-10 text-center space-y-6 my-auto px-4" style="perspective: 1400px">
       <!-- Animated Session Title + Gold Flare Line -->
       <Transition name="attr-luxury" mode="out-in">
-        <div :key="`${eventStore.timer.session_title}-${cleanPicLabel}`" class="space-y-3">
+        <div :key="eventStore.timer.session_title" class="space-y-3">
           <h1 class="lux-rise font-ppt-serif gold-metallic-shimmer text-3xl md:text-5xl font-bold leading-tight" style="--d: 220ms">
             {{ eventStore.timer.session_title }}
           </h1>
@@ -128,9 +119,6 @@ onUnmounted(() => {
             ></div>
             <div class="lux-line h-[1.5px] flex-1 bg-gradient-to-l from-transparent to-[#F5CB5C]" style="--d: 420ms"></div>
           </div>
-          <p v-if="cleanPicLabel" class="lux-rise text-lg text-[#E9D5FF] font-semibold" style="--d: 580ms">
-            {{ cleanPicLabel }}
-          </p>
         </div>
       </Transition>
 
