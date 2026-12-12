@@ -108,41 +108,48 @@ onUnmounted(() => {
 
 <style scoped>
 .lux-down {
-  animation: luxDown 0.6s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: luxDown 0.95s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 .lux-zoom {
-  animation: luxZoom 0.65s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: luxZoom 1.05s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 .lux-tile {
-  animation: luxZoom 0.65s cubic-bezier(0.16, 1, 0.3, 1) var(--d, 0ms) both;
+  animation: luxZoom 1s cubic-bezier(0.16, 1, 0.3, 1) var(--d, 0ms) both;
 }
-.tile-pop-enter-active,
+.tile-pop-enter-active {
+  transition: all 0.9s cubic-bezier(0.16, 1, 0.3, 1);
+}
 .tile-pop-leave-active {
-  transition: all 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: all 0.6s cubic-bezier(0.65, 0, 0.35, 1);
 }
 .tile-pop-enter-from,
 .tile-pop-leave-to {
   opacity: 0;
-  transform: scale(0.9) translateY(16px);
+  transform: scale(0.86) translateY(24px);
+  filter: blur(6px);
 }
-.quote-swap-enter-active,
+.quote-swap-enter-active {
+  transition: all 0.85s cubic-bezier(0.16, 1, 0.3, 1);
+}
 .quote-swap-leave-active {
-  transition: all 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: all 0.55s cubic-bezier(0.65, 0, 0.35, 1);
 }
 .quote-swap-enter-from {
   opacity: 0;
-  transform: translateY(12px);
+  transform: translateY(20px);
+  filter: blur(5px);
 }
 .quote-swap-leave-to {
   opacity: 0;
-  transform: translateY(-12px);
+  transform: translateY(-18px);
+  filter: blur(5px);
 }
 @keyframes luxDown {
-  from { opacity: 0; transform: translateY(-16px); }
-  to { opacity: 1; transform: translateY(0); }
+  from { opacity: 0; transform: translateY(-24px); filter: blur(5px); }
+  to { opacity: 1; transform: translateY(0); filter: blur(0); }
 }
 @keyframes luxZoom {
-  from { opacity: 0; transform: scale(0.9); filter: blur(4px); }
+  from { opacity: 0; transform: scale(0.86); filter: blur(8px); }
   to { opacity: 1; transform: scale(1); filter: blur(0); }
 }
 </style>

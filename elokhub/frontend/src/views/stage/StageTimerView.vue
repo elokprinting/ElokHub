@@ -151,48 +151,54 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
-.attr-swap-enter-active,
+.attr-swap-enter-active {
+  transition:
+    opacity 0.85s cubic-bezier(0.16, 1, 0.3, 1),
+    transform 0.92s cubic-bezier(0.16, 1, 0.3, 1),
+    filter 0.85s ease;
+}
 .attr-swap-leave-active {
   transition:
-    opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1),
-    transform 0.48s cubic-bezier(0.22, 1, 0.36, 1),
-    filter 0.42s ease;
+    opacity 0.55s cubic-bezier(0.65, 0, 0.35, 1),
+    transform 0.58s cubic-bezier(0.65, 0, 0.35, 1),
+    filter 0.52s ease;
 }
 .attr-swap-enter-from {
   opacity: 0;
-  transform: translateY(18px) scale(0.96);
-  filter: blur(6px);
+  transform: translateY(28px) scale(0.95);
+  filter: blur(10px);
 }
 .attr-swap-leave-to {
   opacity: 0;
-  transform: translateY(-16px) scale(0.96);
-  filter: blur(6px);
+  transform: translateY(-22px) scale(0.94);
+  filter: blur(8px);
 }
 
 .lux-down {
-  animation: luxDown 0.6s cubic-bezier(0.16, 1, 0.3, 1) var(--d, 0ms) both;
+  animation: luxDown 0.95s cubic-bezier(0.16, 1, 0.3, 1) var(--d, 0ms) both;
 }
 .lux-rise {
-  animation: luxRise 0.65s cubic-bezier(0.16, 1, 0.3, 1) var(--d, 0ms) both;
+  animation: luxRise 1s cubic-bezier(0.16, 1, 0.3, 1) var(--d, 0ms) both;
 }
 .lux-zoom {
-  animation: luxZoom 0.7s cubic-bezier(0.16, 1, 0.3, 1) var(--d, 0ms) both;
+  animation: luxZoom 1.15s cubic-bezier(0.16, 1, 0.3, 1) var(--d, 0ms) both;
 }
 .line-draw {
-  animation: lineDraw 0.65s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: lineDraw 1.05s cubic-bezier(0.22, 1, 0.36, 1) 0.25s both;
 }
 
 @keyframes luxDown {
-  from { opacity: 0; transform: translateY(-16px); }
-  to { opacity: 1; transform: translateY(0); }
+  from { opacity: 0; transform: translateY(-24px); filter: blur(6px); }
+  to { opacity: 1; transform: translateY(0); filter: blur(0); }
 }
 @keyframes luxRise {
-  from { opacity: 0; transform: translateY(20px); }
-  to { opacity: 1; transform: translateY(0); }
+  from { opacity: 0; transform: translateY(28px); filter: blur(6px); }
+  to { opacity: 1; transform: translateY(0); filter: blur(0); }
 }
 @keyframes luxZoom {
-  from { opacity: 0; transform: scale(0.9); filter: blur(6px); }
-  to { opacity: 1; transform: scale(1); filter: blur(0); }
+  0% { opacity: 0; transform: scale(0.84); filter: blur(10px); }
+  65% { opacity: 1; transform: scale(1.02); filter: blur(0); }
+  100% { opacity: 1; transform: scale(1); filter: blur(0); }
 }
 @keyframes lineDraw {
   from { opacity: 0; transform: scaleX(0); }
@@ -205,7 +211,7 @@ onUnmounted(() => {
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-  animation: shimmerText 5s ease-in-out infinite;
+  animation: shimmerText 6s ease-in-out infinite;
 }
 @keyframes shimmerText {
   0%, 100% { background-position: 0% 50%; }
