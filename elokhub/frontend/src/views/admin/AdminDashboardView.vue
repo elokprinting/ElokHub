@@ -25,7 +25,6 @@ import {
   PhPlus,
   PhPencilSimple,
   PhX,
-  PhSparkle,
   PhCamera,
   PhAperture,
   PhCalendarCheck,
@@ -77,11 +76,7 @@ function selectRole(role: RoleKey) {
 }
 
 // Stage Operator State
-const stageMode = ref('WELCOME')
-const launchStep = ref(3)
-const customBadge = ref('WISUDA LDP BATCH 1')
-const customTitle = ref('Prosesi Wisuda & Penyerahan Sertifikat')
-const customSubtitle = ref('Leadership Development Program · Annual Meeting Elok 2027')
+const stageMode = ref('PPT_SLIDE')
 
 // Overview & Live Settings
 const settingsDraft = ref<Record<string, string>>({})
@@ -192,6 +187,7 @@ async function loadAll() {
     adminStore.fetchRundown(),
     adminStore.fetchQuizQuestions(),
     adminStore.fetchMaterials(),
+    adminStore.fetchPPTDecks(),
     eventStore.fetchPhotos(),
     eventStore.fetchEventInfo(),
     refreshQuizLiveState(),
@@ -212,10 +208,6 @@ async function loadAll() {
   }
   if (eventStore.stage) {
     stageMode.value = eventStore.stage.mode
-    launchStep.value = eventStore.stage.launch_step
-    if (eventStore.stage.custom_badge) customBadge.value = eventStore.stage.custom_badge
-    if (eventStore.stage.custom_title) customTitle.value = eventStore.stage.custom_title
-    if (eventStore.stage.custom_subtitle) customSubtitle.value = eventStore.stage.custom_subtitle
   }
 
   const checkinURL = `${window.location.origin}/checkin`
@@ -226,40 +218,13 @@ async function loadAll() {
   })
 }
 
-async function setStageMode(mode: string, step?: number) {
+async function setStageMode(mode: string) {
   try {
-    const payload: Record<string, any> = { mode }
-    if (typeof step === 'number') {
-      payload.launch_step = step
-    }
-    const res = await adminStore.controlStage(payload)
+    const res = await adminStore.controlStage({ mode })
     stageMode.value = res?.mode || mode
-    if (typeof res?.launch_step === 'number') {
-      launchStep.value = res.launch_step
-    } else if (typeof step === 'number') {
-      launchStep.value = step
-    }
     notify(`Layar Proyektor (/stage) → ${stageMode.value}`)
   } catch (e: any) {
     notify(e.message || 'Gagal mengganti layar proyektor', true)
-  }
-}
-
-async function sendCustomSlide(badge?: string, title?: string, subtitle?: string) {
-  try {
-    if (badge !== undefined) customBadge.value = badge
-    if (title !== undefined) customTitle.value = title
-    if (subtitle !== undefined) customSubtitle.value = subtitle
-    const res = await adminStore.controlStage({
-      mode: 'CUSTOM_SLIDE',
-      custom_badge: customBadge.value,
-      custom_title: customTitle.value,
-      custom_subtitle: customSubtitle.value,
-    })
-    stageMode.value = res?.mode || 'CUSTOM_SLIDE'
-    notify('Slide Custom ditayangkan ke /stage!')
-  } catch (e: any) {
-    notify(e.message || 'Gagal menayangkan slide custom', true)
   }
 }
 
@@ -501,7 +466,6 @@ onMounted(async () => {
       onStageUpdated: () => {
         if (eventStore.stage) {
           stageMode.value = eventStore.stage.mode
-          launchStep.value = eventStore.stage.launch_step
         }
       },
       onQuizUpdated: refreshQuizLiveState,
@@ -711,143 +675,99 @@ onUnmounted(() => {
         </div>
       </div>
 
-      <!-- TAB 0: OPERATOR LAYAR PROYEKTOR (/stage) — PENGGANTI PPT -->
+      <!-- TAB 0: KENDALI PROYEKTOR & DECK PPT -->
       <div v-if="activeTab === 'stage'" class="grid grid-cols-1 lg:grid-cols-12 gap-4 text-xs">
         <div class="lg:col-span-7 bg-white rounded-2xl border border-[#DCDFF2] p-5 space-y-4">
-          <div class="flex items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 class="text-sm font-extrabold">Deck Layar Proyektor Live (Pengganti PPT)</h2>
-              <p class="text-[#6B5B7B] mt-0.5">Klik mode di bawah untuk mengganti tampilan layar proyektor <code class="font-bold text-[#661190]">/stage</code> secara real-time.</p>
+              <h2 class="text-sm font-extrabold">Kendali Layar Proyektor (/stage)</h2>
+              <p class="text-[#6B5B7B] mt-0.5">Slide presentasi di layar utama mengikuti file PPT yang diimpor dari Konsol Operator.</p>
             </div>
             <span class="px-2.5 py-1 rounded-lg bg-[#F3E8FF] text-[#661190] font-extrabold shrink-0">
               AKTIF: {{ stageMode }}
             </span>
           </div>
 
-          <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-            <button
-              v-for="m in ([
-                { id: 'WELCOME', title: 'Cover Welcome', desc: 'Logo & Live Hadir' },
-                { id: 'RUNDOWN_DAY1', title: 'Rundown Hari 1', desc: 'Jadwal Sabtu 2 Jan' },
-                { id: 'RUNDOWN_DAY2', title: 'Rundown Hari 2', desc: 'Free-Q-Me & Check-Out' },
-                { id: 'LIVE_AGENDA', title: 'Live Agenda + Timer', desc: 'Sekarang & Berikutnya' },
-                { id: 'TIMER_FOCUS', title: 'Timer Fullscreen', desc: 'Fokus Sisa Waktu' },
-                { id: 'PHOTO_WALL', title: 'Live Photo Wall', desc: 'Foto Instan & Resolusi' },
-                { id: 'QUIZ_LIVE', title: 'Live Quiz Recall', desc: 'Soal & Klasemen' },
-              ] as const)"
-              :key="m.id"
-              @click="setStageMode(m.id)"
-              class="p-3 rounded-2xl border text-left transition-all"
-              :class="stageMode === m.id ? 'elok-purple-grad text-white border-transparent shadow-md' : 'bg-[#F4F2FA] border-[#DCDFF2] hover:border-[#911CCB]'"
-            >
-              <div class="font-extrabold text-sm">{{ m.title }}</div>
-              <div class="text-[11px] mt-0.5" :class="stageMode === m.id ? 'text-[#E9D5FF]' : 'text-[#6B5B7B]'">{{ m.desc }}</div>
-            </button>
-          </div>
-
-          <!-- Quick Live Mini Monitor + Direct Timer Shortcut -->
-          <div class="p-3.5 rounded-2xl bg-[#F4F2FA] border border-[#DCDFF2] flex flex-wrap items-center justify-between gap-2">
+          <div class="p-4 rounded-2xl bg-[#F4F2FA] border border-[#DCDFF2] flex flex-wrap items-center justify-between gap-3">
             <div>
-              <div class="text-[11px] font-bold text-[#6B5B7B]">Timer Aktif: {{ eventStore.timer.session_title }}</div>
-              <div class="text-lg font-black text-[#661190] tabular-nums">
-                {{ formattedAdminTime }}
-                <span class="text-xs font-bold px-2 py-0.5 rounded-md bg-white border border-[#DCDFF2] ml-1">{{ eventStore.timer.status }}</span>
-              </div>
+              <div class="font-extrabold text-sm text-[#2B0942]">Deck PPT Terimpor: {{ adminStore.pptDecks.length }} Deck</div>
+              <div class="text-[#6B5B7B] mt-0.5">Unggah multiple file <code class="font-bold text-[#661190]">.pptx</code> dan pindah slide langsung di Konsol Operator.</div>
             </div>
-            <div class="flex items-center gap-1.5">
-              <button
-                @click="runTimerAction({ action: eventStore.timer.status === 'RUNNING' ? 'pause' : 'start' }, eventStore.timer.status === 'RUNNING' ? 'Timer dijeda' : 'Timer dijalankan!')"
-                class="px-3 py-2 rounded-xl font-bold text-white flex items-center gap-1"
-                :class="eventStore.timer.status === 'RUNNING' ? 'bg-amber-500' : 'bg-emerald-600'"
-              >
-                <PhPause v-if="eventStore.timer.status === 'RUNNING'" :size="14" weight="fill" />
-                <PhPlay v-else :size="14" weight="fill" />
-                {{ eventStore.timer.status === 'RUNNING' ? 'Pause' : 'Start Timer' }}
-              </button>
-              <RouterLink
-                to="/stage"
-                target="_blank"
-                class="px-3 py-2 rounded-xl bg-white border border-[#DCDFF2] text-[#661190] font-bold"
-              >
-                Lihat /stage
-              </RouterLink>
-            </div>
+            <RouterLink
+              to="/operator"
+              class="px-4 py-2.5 rounded-xl elok-purple-grad text-white font-bold flex items-center gap-1.5 shadow-xs"
+            >
+              <PhMonitorPlay :size="16" weight="duotone" /> Buka Konsol Operator (/operator)
+            </RouterLink>
           </div>
 
-          <!-- Grand Launching 3-2-1-Reveal Controller -->
-          <div class="p-4 rounded-2xl elok-deep-grad text-white space-y-2.5">
-            <div class="font-extrabold text-[#FDE68A] flex items-center gap-1.5">
-              <PhSparkle :size="16" weight="duotone" /> Grand Launching Elok 2027 Xpansion (13.00 WIB)
-            </div>
-            <div class="grid grid-cols-4 gap-2">
+          <div>
+            <div class="font-bold text-[#6B5B7B] mb-2">Tayangkan Layar Operasional Khusus ke /stage:</div>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
               <button
-                @click="setStageMode('LAUNCHING', 3)"
-                class="py-2.5 rounded-xl font-extrabold transition-all"
-                :class="stageMode === 'LAUNCHING' && launchStep === 3 ? 'bg-white text-[#2B0942] ring-2 ring-[#F5CB5C]' : 'bg-white/15 hover:bg-white/25'"
+                @click="setStageMode('PPT_SLIDE')"
+                class="p-3 rounded-2xl border text-left transition-all"
+                :class="stageMode === 'PPT_SLIDE' ? 'elok-purple-grad text-white border-transparent shadow-md' : 'bg-[#F4F2FA] border-[#DCDFF2] hover:border-[#911CCB]'"
               >
-                Hitungan 3
+                <div class="font-extrabold text-sm">Slide PPT</div>
+                <div class="text-[11px] mt-0.5" :class="stageMode === 'PPT_SLIDE' ? 'text-[#E9D5FF]' : 'text-[#6B5B7B]'">Ikuti PPT Impor</div>
               </button>
               <button
-                @click="setStageMode('LAUNCHING', 2)"
-                class="py-2.5 rounded-xl font-extrabold transition-all"
-                :class="stageMode === 'LAUNCHING' && launchStep === 2 ? 'bg-white text-[#2B0942] ring-2 ring-[#F5CB5C]' : 'bg-white/15 hover:bg-white/25'"
+                @click="setStageMode('TIMER_FOCUS')"
+                class="p-3 rounded-2xl border text-left transition-all"
+                :class="stageMode === 'TIMER_FOCUS' ? 'elok-purple-grad text-white border-transparent shadow-md' : 'bg-[#F4F2FA] border-[#DCDFF2] hover:border-[#911CCB]'"
               >
-                Hitungan 2
+                <div class="font-extrabold text-sm">Timer Penuh</div>
+                <div class="text-[11px] mt-0.5" :class="stageMode === 'TIMER_FOCUS' ? 'text-[#E9D5FF]' : 'text-[#6B5B7B]'">Sisa Waktu Sesi</div>
               </button>
               <button
-                @click="setStageMode('LAUNCHING', 1)"
-                class="py-2.5 rounded-xl font-extrabold transition-all"
-                :class="stageMode === 'LAUNCHING' && launchStep === 1 ? 'bg-white text-[#2B0942] ring-2 ring-[#F5CB5C]' : 'bg-white/15 hover:bg-white/25'"
+                @click="setStageMode('PHOTO_WALL')"
+                class="p-3 rounded-2xl border text-left transition-all"
+                :class="stageMode === 'PHOTO_WALL' ? 'elok-purple-grad text-white border-transparent shadow-md' : 'bg-[#F4F2FA] border-[#DCDFF2] hover:border-[#911CCB]'"
               >
-                Hitungan 1
+                <div class="font-extrabold text-sm">Photo Wall</div>
+                <div class="text-[11px] mt-0.5" :class="stageMode === 'PHOTO_WALL' ? 'text-[#E9D5FF]' : 'text-[#6B5B7B]'">Foto &amp; Resolusi</div>
               </button>
               <button
-                @click="setStageMode('LAUNCHING', 0)"
-                class="py-2.5 rounded-xl bg-[#F5CB5C] text-[#2B0942] font-extrabold transition-all"
-                :class="stageMode === 'LAUNCHING' && launchStep === 0 ? 'ring-2 ring-white scale-[1.02]' : ''"
+                @click="setStageMode('QUIZ_LIVE')"
+                class="p-3 rounded-2xl border text-left transition-all"
+                :class="stageMode === 'QUIZ_LIVE' ? 'elok-purple-grad text-white border-transparent shadow-md' : 'bg-[#F4F2FA] border-[#DCDFF2] hover:border-[#911CCB]'"
               >
-                REVEAL!
+                <div class="font-extrabold text-sm">Live Quiz</div>
+                <div class="text-[11px] mt-0.5" :class="stageMode === 'QUIZ_LIVE' ? 'text-[#E9D5FF]' : 'text-[#6B5B7B]'">Soal &amp; Klasemen</div>
               </button>
             </div>
           </div>
         </div>
 
-        <!-- Custom Slide Controller (Wisuda / Awarding / Break) -->
         <div class="lg:col-span-5 bg-white rounded-2xl border border-[#DCDFF2] p-5 space-y-3">
-          <h2 class="text-sm font-extrabold">Slide Custom / Acara Malam</h2>
-          <div class="flex flex-wrap gap-1.5">
+          <h2 class="text-sm font-extrabold">Monitor Timer &amp; Akses Layar</h2>
+          <div class="p-4 rounded-2xl bg-[#F4F2FA] border border-[#DCDFF2] flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div class="text-[11px] font-bold text-[#6B5B7B]">Timer Aktif: {{ eventStore.timer.session_title }}</div>
+              <div class="text-2xl font-black text-[#661190] tabular-nums">
+                {{ formattedAdminTime }}
+                <span class="text-xs font-bold px-2 py-0.5 rounded-md bg-white border border-[#DCDFF2] ml-1">{{ eventStore.timer.status }}</span>
+              </div>
+            </div>
             <button
-              @click="sendCustomSlide('COFFEE BREAK', 'Coffee Break & Ramah Tamah', 'Silakan nikmati hidangan yang telah disiapkan di area coffee break')"
-              class="px-2.5 py-1.5 rounded-lg bg-[#F4F2FA] font-bold text-[#661190]"
+              @click="runTimerAction({ action: eventStore.timer.status === 'RUNNING' ? 'pause' : 'start' }, eventStore.timer.status === 'RUNNING' ? 'Timer dijeda' : 'Timer dijalankan!')"
+              class="px-3.5 py-2.5 rounded-xl font-bold text-white flex items-center gap-1.5"
+              :class="eventStore.timer.status === 'RUNNING' ? 'bg-amber-500' : 'bg-emerald-600'"
             >
-              Preset: Coffee Break
-            </button>
-            <button
-              @click="sendCustomSlide('WISUDA LDP BATCH 1', 'Prosesi Wisuda & Penyerahan Sertifikat', 'Leadership Development Program · Elok Creative Indonesia & Elok Printing')"
-              class="px-2.5 py-1.5 rounded-lg bg-[#F4F2FA] font-bold text-[#661190]"
-            >
-              Preset: Wisuda LDP
-            </button>
-            <button
-              @click="sendCustomSlide('AWARDING ACHIEVEMENT', 'Penghargaan Insan Terbaik Elok', 'Apresiasi Kontribusi, Inisiatif & Karya Berdampak 2026')"
-              class="px-2.5 py-1.5 rounded-lg bg-[#F4F2FA] font-bold text-[#661190]"
-            >
-              Preset: Awarding
-            </button>
-            <button
-              @click="sendCustomSlide('PEMBAGIAN KAMAR 17.00', 'Pengumuman Pasangan & Penyerahan Kunci', 'Cek nomor kamar & pasangan sekamar Anda sekarang di ElokHub!')"
-              class="px-2.5 py-1.5 rounded-lg bg-[#F4F2FA] font-bold text-[#661190]"
-            >
-              Preset: Info Kamar
+              <PhPause v-if="eventStore.timer.status === 'RUNNING'" :size="15" weight="fill" />
+              <PhPlay v-else :size="15" weight="fill" />
+              {{ eventStore.timer.status === 'RUNNING' ? 'Pause' : 'Start Timer' }}
             </button>
           </div>
-
-          <input v-model="customBadge" placeholder="Label Atas (Badge)" class="w-full p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2] font-bold" />
-          <input v-model="customTitle" placeholder="Judul Utama Slide" class="w-full p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2] font-bold" />
-          <textarea v-model="customSubtitle" rows="3" placeholder="Subjudul / Keterangan..." class="w-full p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]"></textarea>
-          <button @click="sendCustomSlide()" class="w-full py-3 rounded-xl elok-purple-grad text-white font-bold">
-            Tayangkan Slide Custom ke /stage
-          </button>
+          <div class="grid grid-cols-2 gap-2">
+            <RouterLink to="/stage" target="_blank" class="py-2.5 rounded-xl bg-[#2B0942] text-[#FDE68A] font-bold text-center">
+              Buka Proyektor Utama
+            </RouterLink>
+            <RouterLink to="/stage-timer" target="_blank" class="py-2.5 rounded-xl bg-[#F4F2FA] text-[#661190] border border-[#DCDFF2] font-bold text-center">
+              Buka Layar Timer
+            </RouterLink>
+          </div>
         </div>
       </div>
 
