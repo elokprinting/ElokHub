@@ -2,12 +2,12 @@
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useEventStore } from '../../stores/event'
 import StageBackdrop from '../../components/StageBackdrop.vue'
+import elokOfficialLogo from '../../assets/brand/elok_official_logo.png'
 import { PhTimer, PhWarningCircle } from '@phosphor-icons/vue'
 
 const eventStore = useEventStore()
 const nowMs = ref(Date.now())
 const sweepKey = ref(0)
-const xpansionLetters = ['X', 'P', 'A', 'N', 'S', 'I', 'O', 'N']
 let ticker: number | null = null
 let syncTimer: number | null = null
 
@@ -81,24 +81,15 @@ onUnmounted(() => {
 <template>
   <StageBackdrop :sweep-key="sweepKey">
     <header class="relative z-10 flex items-center justify-between px-4 pt-1 pr-12">
-      <div class="flex items-center gap-3 lux-down" style="--d: 180ms">
-        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-[#F5CB5C]/30 to-white/10 border border-[#F5CB5C]/65 flex items-center justify-center text-[#FDE68A]">
-          <PhTimer :size="24" weight="duotone" />
-        </div>
-        <div class="flex flex-wrap items-center gap-2 text-xs md:text-sm font-extrabold tracking-widest uppercase text-[#FDE68A]">
-          <span>ELOK 2027 ·</span>
-          <span class="inline-flex items-center gap-0.5" style="perspective: 600px">
-            <span
-              v-for="(ch, idx) in xpansionLetters"
-              :key="'tm-' + ch + idx"
-              class="xpansion-char gold-metallic-shimmer inline-block"
-              :style="{ '--ld': `${380 + idx * 100}ms`, '--wd': `${1900 + idx * 150}ms` }"
-            >
-              {{ ch }}
-            </span>
-          </span>
-          <span class="text-[#B6C0EA]">· STAGE TIMEKEEPER</span>
-        </div>
+      <div class="flex items-center gap-3.5 lux-down" style="--d: 180ms">
+        <img
+          :src="elokOfficialLogo"
+          alt="Elok Creative Indonesia · Elok Printing"
+          class="h-8 md:h-9 w-auto object-contain shrink-0"
+        />
+        <span class="hidden sm:inline pl-3 border-l border-[#F5CB5C]/45 text-xs font-bold tracking-[0.2em] uppercase text-[#F6D268]">
+          STAGE TIMEKEEPER · ANNUAL MEETING 2027
+        </span>
       </div>
 
       <Transition name="attr-luxury" mode="out-in">
@@ -126,32 +117,39 @@ onUnmounted(() => {
       <!-- Animated Session Title + Gold Flare Line -->
       <Transition name="attr-luxury" mode="out-in">
         <div :key="`${eventStore.timer.session_title}-${cleanPicLabel}`" class="space-y-3">
-          <h1 class="lux-rise gold-metallic-shimmer text-3xl md:text-5xl font-extrabold leading-tight" style="--d: 220ms">
+          <h1 class="lux-rise font-ppt-serif gold-metallic-shimmer text-3xl md:text-5xl font-bold leading-tight" style="--d: 220ms">
             {{ eventStore.timer.session_title }}
           </h1>
-          <div class="lux-line h-0.5 w-52 mx-auto bg-gradient-to-r from-transparent via-[#F5CB5C] to-transparent" style="--d: 420ms"></div>
+          <div class="flex items-center justify-center gap-3 max-w-xs mx-auto">
+            <div class="lux-line h-[1.5px] flex-1 bg-gradient-to-r from-transparent to-[#F5CB5C]" style="--d: 420ms"></div>
+            <div
+              class="lux-zoom w-2.5 h-2.5 rotate-45 border border-[#FFF6C6]"
+              style="--d: 400ms; background: linear-gradient(135deg, #FFF6C6 0%, #F5CB5C 55%, #C48E2A 100%)"
+            ></div>
+            <div class="lux-line h-[1.5px] flex-1 bg-gradient-to-l from-transparent to-[#F5CB5C]" style="--d: 420ms"></div>
+          </div>
           <p v-if="cleanPicLabel" class="lux-rise text-lg text-[#E9D5FF] font-semibold" style="--d: 580ms">
             {{ cleanPicLabel }}
           </p>
         </div>
       </Transition>
 
-      <!-- Big Tabular Countdown with Expanding Golden Halo & Streak -->
+      <!-- Big Tabular Countdown with Soft Radial Halo & Streak -->
       <div class="relative inline-flex items-center justify-center py-2">
         <div
-          class="xpansion-halo pointer-events-none absolute -inset-x-12 -inset-y-4 rounded-full blur-3xl transition-colors duration-700"
+          class="xpansion-halo pointer-events-none absolute -inset-x-12 -inset-y-4 rounded-full"
           :style="{
             background:
               remSec === 0
-                ? 'radial-gradient(circle, rgba(244,63,94,0.36), transparent 72%)'
+                ? 'radial-gradient(circle, rgba(244,63,94,0.3) 0%, transparent 72%)'
                 : remSec <= 300
-                  ? 'radial-gradient(circle, rgba(245,203,92,0.34), transparent 72%)'
-                  : 'radial-gradient(circle, rgba(175,108,218,0.32), rgba(245,203,92,0.16), transparent 74%)',
+                  ? 'radial-gradient(circle, rgba(245,203,92,0.28) 0%, transparent 72%)'
+                  : 'radial-gradient(circle, rgba(175,108,218,0.26) 0%, rgba(245,203,92,0.12) 45%, transparent 74%)',
           }"
         ></div>
         <div class="xpansion-flare pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 h-[2px] bg-gradient-to-r from-transparent via-[#FFF6C6]/65 to-transparent"></div>
         <div
-          class="lux-hero-zoom relative text-[120px] md:text-[184px] font-black leading-none tracking-tight tabular-nums transition-colors duration-500"
+          class="lux-hero-zoom relative font-ppt-num text-[120px] md:text-[184px] font-bold leading-none transition-colors duration-500"
           style="--d: 420ms"
           :class="urgencyClass"
         >

@@ -3,13 +3,14 @@ import { ref, watch, onMounted, onUnmounted } from 'vue'
 import { apiRequest } from '../../api/client'
 import { useEventStore } from '../../stores/event'
 import StageBackdrop from '../../components/StageBackdrop.vue'
+import elokOfficialLogo from '../../assets/brand/elok_official_logo.png'
+import xpansionHeroImg from '../../assets/brand/xpansion_hero.png'
 import type { QuizPayload } from '../../types/elok'
 import { PhTrophy } from '@phosphor-icons/vue'
 
 const eventStore = useEventStore()
 const quizData = ref<QuizPayload | null>(null)
 const sweepKey = ref(0)
-const xpansionLetters = ['X', 'P', 'A', 'N', 'S', 'I', 'O', 'N']
 let syncTimer: number | null = null
 
 async function loadQuiz() {
@@ -43,24 +44,15 @@ onUnmounted(() => {
 <template>
   <StageBackdrop :sweep-key="sweepKey">
     <header class="relative z-10 flex flex-wrap items-center justify-between gap-3 px-4 pt-1 pr-12">
-      <div class="flex items-center gap-3 lux-down" style="--d: 180ms">
-        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-[#F5CB5C]/30 to-white/10 border border-[#F5CB5C]/65 flex items-center justify-center text-[#FDE68A]">
-          <PhTrophy :size="24" weight="duotone" />
-        </div>
-        <div class="flex flex-wrap items-center gap-2 text-xs md:text-sm font-extrabold tracking-widest uppercase text-[#FDE68A]">
-          <span>ELOK 2027 ·</span>
-          <span class="inline-flex items-center gap-0.5" style="perspective: 600px">
-            <span
-              v-for="(ch, idx) in xpansionLetters"
-              :key="'qz-' + ch + idx"
-              class="xpansion-char gold-metallic-shimmer inline-block"
-              :style="{ '--ld': `${380 + idx * 100}ms`, '--wd': `${1900 + idx * 150}ms` }"
-            >
-              {{ ch }}
-            </span>
-          </span>
-          <span class="text-[#B6C0EA]">· LIVE QUIZ RECALL</span>
-        </div>
+      <div class="flex items-center gap-3.5 lux-down" style="--d: 180ms">
+        <img
+          :src="elokOfficialLogo"
+          alt="Elok Creative Indonesia · Elok Printing"
+          class="h-8 md:h-9 w-auto object-contain shrink-0"
+        />
+        <span class="hidden sm:inline pl-3 border-l border-[#F5CB5C]/45 text-xs font-bold tracking-[0.2em] uppercase text-[#F6D268]">
+          LIVE QUIZ RECALL · ANNUAL MEETING 2027
+        </span>
       </div>
 
       <span
@@ -74,35 +66,26 @@ onUnmounted(() => {
 
     <main class="relative z-10 flex-1 flex items-center justify-center px-4 py-6" style="perspective: 1600px">
       <Transition name="stage-grand" mode="out-in">
-        <!-- IDLE HERO WITH XPANSION LETTER CHOREOGRAPHY -->
-        <div v-if="!quizData || quizData.state.status === 'IDLE'" key="idle" class="text-center space-y-5 max-w-4xl">
-          <PhTrophy :size="62" weight="duotone" class="lux-zoom mx-auto text-[#F5CB5C]" style="--d: 240ms" />
-          <div class="lux-rise text-lg font-extrabold tracking-[0.35em] text-[#B6C0EA]" style="--d: 440ms">
+        <!-- IDLE HERO WITH OFFICIAL XPANSION GRAPHIC -->
+        <div v-if="!quizData || quizData.state.status === 'IDLE'" key="idle" class="text-center space-y-4 max-w-4xl">
+          <div class="lux-rise text-base md:text-lg font-bold tracking-[0.3em] text-[#FFF1B8]" style="--d: 240ms">
             GAMES &amp; QUIZ RECALL · ELOK 2027
           </div>
-          <div class="relative inline-flex items-center justify-center py-2">
+          <div class="relative inline-flex items-center justify-center py-1">
             <div
-              class="xpansion-halo pointer-events-none absolute -inset-x-10 -inset-y-4 rounded-full blur-2xl"
-              style="background: radial-gradient(circle, rgba(245, 203, 92, 0.34), rgba(145, 28, 203, 0.2), transparent 72%)"
+              class="xpansion-halo pointer-events-none absolute -inset-x-10 -inset-y-4 rounded-full"
+              style="background: radial-gradient(circle, rgba(245, 203, 92, 0.28), rgba(145, 28, 203, 0.14), transparent 72%)"
             ></div>
             <div class="xpansion-flare pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 h-[2px] bg-gradient-to-r from-transparent via-[#FFF6C6] to-transparent"></div>
-            <h1
-              aria-label="XPANSION"
-              class="relative inline-flex items-center justify-center gap-0.5 sm:gap-1.5 text-5xl md:text-7xl font-black tracking-tight"
-              style="perspective: 900px"
-            >
-              <span
-                v-for="(ch, idx) in xpansionLetters"
-                :key="'qid-' + ch + idx"
-                class="xpansion-char gold-metallic-shimmer inline-block drop-shadow-[0_14px_38px_rgba(245,203,92,0.42)]"
-                :style="{ '--ld': `${660 + idx * 125}ms`, '--wd': `${2200 + idx * 165}ms` }"
-              >
-                {{ ch }}
-              </span>
-            </h1>
+            <img
+              :src="xpansionHeroImg"
+              alt="ELOK 2027 XPANSION"
+              class="xpansion-hero-float relative w-[300px] sm:w-[400px] md:w-[460px] h-auto object-contain mx-auto drop-shadow-[0_14px_30px_rgba(4,6,24,0.65)]"
+              style="--d: 420ms"
+            />
           </div>
-          <div class="lux-line h-0.5 w-64 mx-auto bg-gradient-to-r from-transparent via-[#F5CB5C] to-transparent" style="--d: 1450ms"></div>
-          <p class="lux-rise text-xl text-[#E8EEFF]" style="--d: 1650ms">
+          <div class="lux-line h-0.5 w-64 mx-auto bg-gradient-to-r from-transparent via-[#F5CB5C] to-transparent" style="--d: 880ms"></div>
+          <p class="lux-rise font-ppt-serif text-xl text-[#E8EEFF]" style="--d: 1050ms">
             Buka tab Quiz di HP masing-masing peserta untuk bersiap menjawab!
           </p>
         </div>

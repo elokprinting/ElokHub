@@ -3,6 +3,8 @@ import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useEventStore } from '../../stores/event'
 import { apiRequest } from '../../api/client'
 import StageBackdrop from '../../components/StageBackdrop.vue'
+import elokOfficialLogo from '../../assets/brand/elok_official_logo.png'
+import xpansionHeroImg from '../../assets/brand/xpansion_hero.png'
 import type { PPTDeck, PPTSlide, QuizPayload } from '../../types/elok'
 import {
   PhSparkle,
@@ -30,7 +32,6 @@ let syncTimer: number | null = null
 
 const stage = computed(() => eventStore.stage)
 const timer = computed(() => eventStore.timer)
-const xpansionLetters = ['X', 'P', 'A', 'N', 'S', 'I', 'O', 'N']
 
 const remSec = computed(() => {
   if (timer.value.status === 'RUNNING' && timer.value.ends_at_unix_ms > 0) {
@@ -144,19 +145,16 @@ onUnmounted(() => {
 
 <template>
   <StageBackdrop :sweep-key="sweepKey">
-    <!-- Header Chrome -->
+    <!-- Header Chrome with Official PPT Combined Brand Logo -->
     <header class="relative z-10 flex items-center justify-between px-4 pt-1">
-      <div class="flex items-center gap-3">
-        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-[#F5CB5C]/30 to-white/10 border border-[#F5CB5C]/60 flex items-center justify-center text-[#FDE68A] font-extrabold text-sm shadow-sm">
-          E
-        </div>
-        <div>
-          <div class="text-xs font-extrabold tracking-widest uppercase text-[#FDE68A]">
-            ELOK CREATIVE INDONESIA  ·  ELOK PRINTING
-          </div>
-          <div class="text-xs text-[#B6C0EA]">
-            {{ eventStore.info?.event_dates }} · {{ eventStore.info?.venue_name }}
-          </div>
+      <div class="flex items-center gap-3.5 min-w-0">
+        <img
+          :src="elokOfficialLogo"
+          alt="Elok Creative Indonesia · Elok Printing"
+          class="h-8 md:h-10 w-auto object-contain shrink-0 drop-shadow-sm"
+        />
+        <div class="hidden sm:block pl-3 border-l border-[#F5CB5C]/45 text-xs text-[#F6D268] tracking-wider uppercase font-semibold truncate">
+          {{ eventStore.info?.event_dates }} · {{ eventStore.info?.venue_name }}
         </div>
       </div>
 
@@ -198,63 +196,57 @@ onUnmounted(() => {
     <!-- Dynamic Slide Body with Formal Luma Fade, Cross Dissolve & Gold Masking Reveal -->
     <main class="relative z-10 flex-1 flex items-center justify-center px-4 py-6" style="perspective: 1600px">
       <Transition name="stage-grand" mode="out-in">
-        <!-- 1. WELCOME COVER -->
-        <section v-if="stage.mode === 'WELCOME'" key="welcome" class="text-center max-w-4xl space-y-6">
-          <div class="lux-down-tracking text-sm font-bold uppercase text-[#FFF1B8]" style="--d: 420ms">
+        <!-- 1. WELCOME COVER (100% Matching Official PPT Cover Typography & Ornaments) -->
+        <section v-if="stage.mode === 'WELCOME'" key="welcome" class="text-center max-w-4xl space-y-5">
+          <div class="lux-down-tracking text-xs md:text-sm font-bold uppercase text-[#FFF1B8]" style="--d: 260ms">
             SELAMAT DATANG · ANNUAL MEETING 2027
           </div>
-          <div class="space-y-2 relative">
-            <div class="lux-rise text-xl font-extrabold tracking-[0.35em] text-[#B6C0EA]" style="--d: 620ms">ELOK 2027</div>
-            <div class="relative inline-flex items-center justify-center py-2">
-              <!-- Expanding Golden Halo & Flare Behind XPANSION -->
-              <div
-                class="xpansion-halo pointer-events-none absolute -inset-x-10 -inset-y-4 rounded-full blur-2xl"
-                style="background: radial-gradient(circle, rgba(245, 203, 92, 0.34), rgba(145, 28, 203, 0.2), transparent 72%)"
-              ></div>
-              <div class="xpansion-flare pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 h-[2px] bg-gradient-to-r from-transparent via-[#FFF6C6] to-transparent"></div>
-              <h1
-                aria-label="XPANSION"
-                class="relative inline-flex items-center justify-center gap-0.5 sm:gap-1.5 text-6xl md:text-8xl font-black tracking-tight"
-                style="perspective: 900px"
-              >
-                <span
-                  v-for="(ch, idx) in xpansionLetters"
-                  :key="ch + idx"
-                  class="xpansion-char gold-metallic-shimmer inline-block drop-shadow-[0_14px_38px_rgba(245,203,92,0.42)]"
-                  :style="{
-                    '--ld': `${880 + idx * 130}ms`,
-                    '--wd': `${2450 + idx * 170}ms`,
-                  }"
-                >
-                  {{ ch }}
-                </span>
-              </h1>
-            </div>
+          <div class="relative inline-flex items-center justify-center py-1">
+            <!-- Soft Pre-Feathered Gold Spotlight Aura (zero heavy blur) -->
+            <div
+              class="xpansion-halo pointer-events-none absolute -inset-x-12 -inset-y-6 rounded-full"
+              style="background: radial-gradient(circle, rgba(245, 203, 92, 0.28) 0%, rgba(145, 28, 203, 0.14) 48%, transparent 74%)"
+            ></div>
+            <div class="xpansion-flare pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 h-[2px] bg-gradient-to-r from-transparent via-[#FFF6C6] to-transparent"></div>
+            <img
+              :src="xpansionHeroImg"
+              alt="ELOK 2027 XPANSION"
+              class="xpansion-hero-float relative w-[320px] sm:w-[440px] md:w-[540px] h-auto object-contain mx-auto drop-shadow-[0_14px_30px_rgba(4,6,24,0.65)]"
+              style="--d: 420ms"
+            />
           </div>
           <div class="flex items-center justify-center gap-4 max-w-md mx-auto">
-            <div class="lux-line h-px flex-1 bg-gradient-to-r from-transparent to-[#F5CB5C]" style="--d: 1260ms"></div>
-            <div class="lux-zoom w-3.5 h-3.5 rotate-45 bg-[#F5CB5C] shadow-[0_0_18px_rgba(245,203,92,0.95)]" style="--d: 1180ms"></div>
-            <div class="lux-line h-px flex-1 bg-gradient-to-l from-transparent to-[#F5CB5C]" style="--d: 1260ms"></div>
+            <div class="lux-line h-[1.5px] flex-1 bg-gradient-to-r from-transparent to-[#F5CB5C]" style="--d: 720ms"></div>
+            <div
+              class="lux-zoom w-3.5 h-3.5 rotate-45 border border-[#FFF6C6]"
+              style="--d: 680ms; background: linear-gradient(135deg, #FFF6C6 0%, #F5CB5C 55%, #C48E2A 100%)"
+            ></div>
+            <div class="lux-line h-[1.5px] flex-1 bg-gradient-to-l from-transparent to-[#F5CB5C]" style="--d: 720ms"></div>
           </div>
-          <p class="lux-rise text-xl text-[#E8EEFF] font-medium" style="--d: 1480ms">
-            Grand Launching · Company Vision · Strategic Direction
-          </p>
+          <div class="space-y-1.5">
+            <p class="lux-rise font-ppt-serif text-xl md:text-[26px] text-white font-medium tracking-wide" style="--d: 880ms">
+              Grand Launching · Company Vision · Strategic Direction
+            </p>
+            <p class="lux-rise text-xs md:text-sm font-bold tracking-[0.2em] uppercase text-[#F6D268]" style="--d: 980ms">
+              {{ eventStore.info?.event_dates }} · {{ eventStore.info?.venue_name }}
+            </p>
+          </div>
           <div
-            class="lux-rise card-sheen inline-flex flex-wrap items-center justify-center gap-4 px-6 py-4 rounded-2xl bg-[#090D30]/85 border border-[#F5CB5C]/75 shadow-2xl"
-            style="--d: 1720ms"
+            class="lux-rise card-sheen time-pill-ppt inline-flex flex-wrap items-center justify-center gap-5 px-7 py-3.5 rounded-2xl border border-[#F5CB5C]/85"
+            style="--d: 1120ms"
           >
-            <div class="text-left pr-4 border-r border-white/15">
-              <div class="text-[11px] uppercase tracking-widest text-[#B6C0EA]">Presensi 07.30 · Pembukaan</div>
-              <div class="text-2xl font-extrabold text-[#F5CB5C]">08.10 WIB</div>
+            <div class="text-left pr-5 border-r border-[#F5CB5C]/30">
+              <div class="text-[11px] uppercase tracking-[0.2em] text-[#B6C0EA]">Presensi 07.30 · Pembukaan</div>
+              <div class="font-ppt-num gold-metallic-shimmer text-2xl md:text-3xl font-extrabold">08.10 WIB</div>
             </div>
             <div class="text-left flex items-center gap-2.5">
-              <PhUsersThree :size="26" weight="duotone" class="text-[#FDE68A]" />
+              <PhUsersThree :size="24" weight="duotone" class="text-[#F5CB5C]" />
               <div>
                 <div class="text-[11px] uppercase tracking-widest text-[#B6C0EA] flex items-center gap-1.5">
                   <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
                   Kehadiran Live
                 </div>
-                <div class="text-lg font-extrabold text-white tabular-nums">
+                <div class="font-ppt-num text-lg font-extrabold text-white">
                   {{ eventStore.info?.active_checkin_session === 'NIGHT' ? stageStats.night_count : stageStats.morning_count }} / {{ stageStats.total_pax }} Hadir
                 </div>
               </div>
@@ -265,11 +257,11 @@ onUnmounted(() => {
         <!-- 2. RUNDOWN HARI PERTAMA -->
         <section v-else-if="stage.mode === 'RUNDOWN_DAY1'" key="rd1" class="w-full max-w-6xl space-y-6">
           <div class="text-center space-y-2">
-            <h1 class="lux-down gold-metallic-shimmer text-4xl md:text-5xl font-extrabold" style="--d: 260ms">
+            <h1 class="lux-down font-ppt-serif gold-metallic-shimmer text-4xl md:text-5xl font-bold" style="--d: 260ms">
               Rundown Hari Pertama
             </h1>
             <div class="lux-line h-0.5 w-52 mx-auto bg-gradient-to-r from-transparent via-[#F5CB5C] to-transparent" style="--d: 440ms"></div>
-            <p class="lux-rise text-sm text-[#B6C0EA]" style="--d: 560ms">
+            <p class="lux-rise text-sm text-[#F6D268] tracking-widest uppercase font-semibold" style="--d: 560ms">
               Sabtu, 2 Januari 2027 · {{ eventStore.info?.venue_name }}
             </p>
           </div>
@@ -346,7 +338,7 @@ onUnmounted(() => {
 
             <Transition name="attr-luxury" mode="out-in">
               <div :key="timer.session_title || activeRundown?.id" class="space-y-3">
-                <h1 class="lux-rise gold-metallic-shimmer text-3xl md:text-5xl font-extrabold leading-tight" style="--d: 160ms">
+                <h1 class="lux-rise font-ppt-serif gold-metallic-shimmer text-3xl md:text-5xl font-bold leading-tight" style="--d: 160ms">
                   {{ timer.session_title || activeRundown?.public_title || activeRundown?.title }}
                 </h1>
                 <div class="lux-line h-0.5 w-52 bg-gradient-to-r from-[#F5CB5C] to-transparent" style="--d: 320ms"></div>
@@ -427,37 +419,25 @@ onUnmounted(() => {
               SEBENTAR LAGI · DENGAN BANGGA MELUNCURKAN
             </div>
           </div>
-          <div v-else class="space-y-5 relative py-4">
-            <div class="pointer-events-none absolute inset-0 -z-10 mx-auto w-[460px] h-[460px] rounded-full bg-[#F5CB5C]/25 blur-[100px] animate-pulse"></div>
-            <div class="lux-rise text-2xl font-extrabold tracking-[0.25em] text-[#67E8F9]" style="--d: 260ms">
+          <div v-else class="space-y-4 relative py-2">
+            <div
+              class="xpansion-halo pointer-events-none absolute inset-0 -z-10 mx-auto w-[460px] h-[360px] rounded-full"
+              style="background: radial-gradient(circle, rgba(245, 203, 92, 0.28) 0%, rgba(145, 28, 203, 0.14) 50%, transparent 74%)"
+            ></div>
+            <div class="lux-rise text-xl md:text-2xl font-bold tracking-[0.28em] text-[#FFF1B8]" style="--d: 220ms">
               DENGAN BANGGA MELUNCURKAN
             </div>
-            <div class="lux-rise text-2xl md:text-3xl font-extrabold tracking-[0.42em] text-[#B6C0EA]" style="--d: 440ms">
-              ELOK 2027
-            </div>
-            <div class="relative inline-flex items-center justify-center py-2">
-              <div class="xpansion-halo pointer-events-none absolute -inset-x-12 -inset-y-5 rounded-full bg-[#F5CB5C]/25 blur-2xl"></div>
+            <div class="relative inline-flex items-center justify-center py-1">
               <div class="xpansion-flare pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 h-[2px] bg-gradient-to-r from-transparent via-[#FFF6C6] to-transparent"></div>
-              <h1
-                aria-label="XPANSION"
-                class="relative inline-flex items-center justify-center gap-0.5 sm:gap-1.5 text-6xl md:text-8xl font-black"
-                style="perspective: 900px"
-              >
-                <span
-                  v-for="(ch, idx) in xpansionLetters"
-                  :key="'rv-' + ch + idx"
-                  class="xpansion-char gold-metallic-shimmer inline-block drop-shadow-[0_16px_46px_rgba(245,203,92,0.52)]"
-                  :style="{
-                    '--ld': `${620 + idx * 125}ms`,
-                    '--wd': `${2100 + idx * 165}ms`,
-                  }"
-                >
-                  {{ ch }}
-                </span>
-              </h1>
+              <img
+                :src="xpansionHeroImg"
+                alt="ELOK 2027 XPANSION"
+                class="xpansion-hero-float relative w-[340px] sm:w-[460px] md:w-[580px] h-auto object-contain mx-auto drop-shadow-[0_16px_38px_rgba(4,6,24,0.72)]"
+                style="--d: 420ms"
+              />
             </div>
-            <div class="lux-line h-0.5 w-80 mx-auto bg-gradient-to-r from-transparent via-[#F5CB5C] to-transparent" style="--d: 1450ms"></div>
-            <p class="lux-rise text-2xl text-[#E8EEFF] font-semibold" style="--d: 1650ms">
+            <div class="lux-line h-0.5 w-80 mx-auto bg-gradient-to-r from-transparent via-[#F5CB5C] to-transparent" style="--d: 960ms"></div>
+            <p class="lux-rise font-ppt-serif text-2xl text-white font-medium tracking-wide" style="--d: 1120ms">
               Grand Launching · Company Vision · Strategic Direction
             </p>
           </div>
@@ -471,18 +451,25 @@ onUnmounted(() => {
                 <span class="w-2 h-2 rounded-full" :class="timer.status === 'RUNNING' ? 'bg-emerald-400 animate-ping' : 'bg-[#F5CB5C]'"></span>
                 TIMEKEEPER · {{ timer.status }}
               </div>
-              <h1 class="lux-rise gold-metallic-shimmer text-3xl md:text-5xl font-extrabold" style="--d: 400ms">{{ timer.session_title }}</h1>
+              <h1 class="lux-rise font-ppt-serif gold-metallic-shimmer text-3xl md:text-5xl font-bold" style="--d: 400ms">{{ timer.session_title }}</h1>
               <div class="lux-line h-0.5 w-44 mx-auto bg-gradient-to-r from-transparent via-[#F5CB5C] to-transparent" style="--d: 560ms"></div>
               <p class="lux-rise text-lg text-[#B6C0EA]" style="--d: 680ms">{{ timer.pic_label }}</p>
             </div>
           </Transition>
           <div class="relative inline-block">
             <div
-              class="pointer-events-none absolute inset-0 blur-3xl rounded-full transition-colors duration-700"
-              :class="remSec === 0 ? 'bg-rose-500/35' : remSec <= 300 ? 'bg-[#F5CB5C]/25' : 'bg-[#911CCB]/25'"
+              class="xpansion-halo pointer-events-none absolute -inset-x-10 -inset-y-4 rounded-full"
+              :style="{
+                background:
+                  remSec === 0
+                    ? 'radial-gradient(circle, rgba(244,63,94,0.28) 0%, transparent 72%)'
+                    : remSec <= 300
+                      ? 'radial-gradient(circle, rgba(245,203,92,0.24) 0%, transparent 72%)'
+                      : 'radial-gradient(circle, rgba(145,28,203,0.24) 0%, transparent 72%)',
+              }"
             ></div>
             <div
-              class="lux-hero-zoom relative text-[120px] md:text-[180px] font-black leading-none tabular-nums"
+              class="lux-hero-zoom relative font-ppt-num text-[120px] md:text-[180px] font-bold leading-none"
               style="--d: 780ms"
               :class="remSec === 0 ? 'text-rose-400 animate-pulse' : remSec <= 300 ? 'text-[#F5CB5C]' : 'text-white'"
             >
@@ -624,7 +611,7 @@ onUnmounted(() => {
           >
             {{ stage.custom_badge || 'ELOK 2027 XPANSION' }}
           </div>
-          <h1 class="lux-hero-zoom gold-metallic-shimmer text-4xl md:text-6xl font-black leading-tight" style="--d: 520ms">
+          <h1 class="lux-hero-zoom font-ppt-serif gold-metallic-shimmer text-4xl md:text-6xl font-bold leading-tight" style="--d: 520ms">
             {{ stage.custom_title }}
           </h1>
           <div class="lux-line h-0.5 w-64 mx-auto bg-gradient-to-r from-transparent via-[#F5CB5C] to-transparent" style="--d: 780ms"></div>
@@ -672,45 +659,18 @@ onUnmounted(() => {
             </div>
             <div class="relative inline-flex items-center justify-center py-2">
               <div
-                class="xpansion-halo pointer-events-none absolute -inset-x-10 -inset-y-4 rounded-full blur-2xl"
-                style="background: radial-gradient(circle, rgba(245, 203, 92, 0.34), rgba(145, 28, 203, 0.2), transparent 72%)"
+                class="xpansion-halo pointer-events-none absolute -inset-x-10 -inset-y-4 rounded-full"
+                style="background: radial-gradient(circle, rgba(245, 203, 92, 0.28), rgba(145, 28, 203, 0.14), transparent 72%)"
               ></div>
               <div class="xpansion-flare pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 h-[2px] bg-gradient-to-r from-transparent via-[#FFF6C6] to-transparent"></div>
-              <h1
+              <img
                 v-if="activePPTSlide.title?.toUpperCase().includes('XPANSION')"
-                :aria-label="activePPTSlide.title"
-                class="relative inline-flex flex-wrap items-center justify-center gap-x-3 text-4xl md:text-6xl font-black leading-tight"
-                style="perspective: 900px"
-              >
-                <span
-                  v-if="activePPTSlide.title.toUpperCase().indexOf('XPANSION') > 0"
-                  class="lux-rise gold-metallic-shimmer"
-                  style="--d: 420ms"
-                >
-                  {{ activePPTSlide.title.slice(0, activePPTSlide.title.toUpperCase().indexOf('XPANSION')).trim() }}
-                </span>
-                <span class="inline-flex items-center gap-0.5 sm:gap-1">
-                  <span
-                    v-for="(ch, idx) in xpansionLetters"
-                    :key="ch + idx"
-                    class="xpansion-char gold-metallic-shimmer inline-block drop-shadow-[0_14px_38px_rgba(245,203,92,0.42)]"
-                    :style="{
-                      '--ld': `${560 + idx * 115}ms`,
-                      '--wd': `${2100 + idx * 160}ms`,
-                    }"
-                  >
-                    {{ ch }}
-                  </span>
-                </span>
-                <span
-                  v-if="activePPTSlide.title.toUpperCase().indexOf('XPANSION') + 8 < activePPTSlide.title.length"
-                  class="lux-rise gold-metallic-shimmer"
-                  style="--d: 960ms"
-                >
-                  {{ activePPTSlide.title.slice(activePPTSlide.title.toUpperCase().indexOf('XPANSION') + 8).trim() }}
-                </span>
-              </h1>
-              <h1 v-else class="relative lux-hero-zoom gold-metallic-shimmer text-4xl md:text-6xl font-black leading-tight" style="--d: 480ms">
+                :src="xpansionHeroImg"
+                :alt="activePPTSlide.title"
+                class="xpansion-hero-float relative w-[300px] sm:w-[420px] md:w-[500px] h-auto object-contain mx-auto drop-shadow-[0_14px_30px_rgba(4,6,24,0.65)]"
+                style="--d: 420ms"
+              />
+              <h1 v-else class="relative lux-hero-zoom font-ppt-serif gold-metallic-shimmer text-4xl md:text-6xl font-bold leading-tight" style="--d: 480ms">
                 {{ activePPTSlide.title }}
               </h1>
             </div>
@@ -736,7 +696,7 @@ onUnmounted(() => {
                   <span class="text-[#F5CB5C]">·</span>
                   <span>Slide {{ activePPTSlide.slide_number }} / {{ activePPTDeck?.slide_count || activePPTSlide.slide_number }}</span>
                 </div>
-                <h1 class="lux-rise gold-metallic-shimmer text-3xl md:text-5xl font-black leading-tight" style="--d: 400ms">
+                <h1 class="lux-rise font-ppt-serif gold-metallic-shimmer text-3xl md:text-5xl font-bold leading-tight" style="--d: 400ms">
                   {{ activePPTSlide.title }}
                 </h1>
                 <div class="lux-line h-0.5 w-52 bg-gradient-to-r from-[#F5CB5C] to-transparent" style="--d: 580ms"></div>

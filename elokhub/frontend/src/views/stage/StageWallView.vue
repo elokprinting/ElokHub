@@ -3,6 +3,7 @@ import { ref, onMounted, onUnmounted } from 'vue'
 import { apiRequest } from '../../api/client'
 import { useEventStore } from '../../stores/event'
 import StageBackdrop from '../../components/StageBackdrop.vue'
+import elokOfficialLogo from '../../assets/brand/elok_official_logo.png'
 import { PhSparkle, PhAperture } from '@phosphor-icons/vue'
 
 const eventStore = useEventStore()
@@ -10,7 +11,6 @@ const photos = ref<any[]>([])
 const resolutions = ref<any[]>([])
 const resIdx = ref(0)
 const sweepKey = ref(0)
-const xpansionLetters = ['X', 'P', 'A', 'N', 'S', 'I', 'O', 'N']
 let rotTimer: number | null = null
 let syncTimer: number | null = null
 let prevPhotoCount = -1
@@ -51,25 +51,15 @@ onUnmounted(() => {
 <template>
   <StageBackdrop :sweep-key="sweepKey">
     <header class="relative z-10 flex flex-wrap items-center justify-between gap-4 px-4 pt-1 pr-12">
-      <div class="flex items-center gap-3 lux-down" style="--d: 180ms">
-        <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-[#F5CB5C]/30 to-white/10 border border-[#F5CB5C]/65 flex items-center justify-center text-[#FDE68A] shrink-0">
-          <PhAperture :size="26" weight="duotone" />
-        </div>
-        <div>
-          <div class="flex items-center gap-1.5 text-xs font-extrabold tracking-widest uppercase text-[#FDE68A]">
-            <span>ELOK 2027 ·</span>
-            <span class="inline-flex items-center gap-0.5" style="perspective: 600px">
-              <span
-                v-for="(ch, idx) in xpansionLetters"
-                :key="'wl-' + ch + idx"
-                class="xpansion-char gold-metallic-shimmer inline-block"
-                :style="{ '--ld': `${380 + idx * 100}ms`, '--wd': `${1900 + idx * 150}ms` }"
-              >
-                {{ ch }}
-              </span>
-            </span>
-          </div>
-          <h1 class="gold-metallic-shimmer text-2xl md:text-3xl font-extrabold">
+      <div class="flex items-center gap-3.5 lux-down" style="--d: 180ms">
+        <img
+          :src="elokOfficialLogo"
+          alt="Elok Creative Indonesia · Elok Printing"
+          class="h-8 md:h-9 w-auto object-contain shrink-0"
+        />
+        <div class="pl-3 border-l border-[#F5CB5C]/45">
+          <div class="text-[11px] font-bold tracking-[0.2em] uppercase text-[#F6D268]">ANNUAL MEETING 2027</div>
+          <h1 class="font-ppt-serif gold-metallic-shimmer text-xl md:text-2xl font-bold leading-tight">
             Live Photo Wall &amp; Resolusi 2027
           </h1>
         </div>
@@ -89,8 +79,8 @@ onUnmounted(() => {
         >
           <div class="relative inline-flex items-center justify-center">
             <div
-              class="xpansion-halo pointer-events-none absolute -inset-6 rounded-full blur-2xl"
-              style="background: radial-gradient(circle, rgba(245, 203, 92, 0.3), transparent 72%)"
+              class="xpansion-halo pointer-events-none absolute -inset-6 rounded-full"
+              style="background: radial-gradient(circle, rgba(245, 203, 92, 0.28), transparent 72%)"
             ></div>
             <PhAperture :size="56" weight="duotone" class="lux-zoom relative text-[#F5CB5C]" style="--d: 320ms" />
           </div>

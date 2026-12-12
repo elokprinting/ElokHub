@@ -5,7 +5,10 @@ import { useAdminStore } from '../../stores/admin'
 import { useEventStore } from '../../stores/event'
 import { apiRequest } from '../../api/client'
 import type { QuizPayload } from '../../types/elok'
-import { STAGE_BG_PRESETS, getStageBackdropGradient, type StageBgPresetId } from '../../utils/stageThemes'
+import { STAGE_BG_PRESETS, getStageBackdropGradient, getStageBackdropTint, type StageBgPresetId } from '../../utils/stageThemes'
+import stageBgPpt from '../../assets/brand/stage_bg_ppt.png'
+import elokOfficialLogo from '../../assets/brand/elok_official_logo.png'
+import xpansionHeroImg from '../../assets/brand/xpansion_hero.png'
 import {
   PhMonitorPlay,
   PhSlidersHorizontal,
@@ -139,6 +142,7 @@ const currentPPTSlide = computed(() => {
 
 const activeBgPreset = computed(() => eventStore.stage?.bg_preset || 'ROYAL_PURPLE')
 const activeBgGradient = computed(() => getStageBackdropGradient(activeBgPreset.value))
+const activeBgTint = computed(() => getStageBackdropTint(activeBgPreset.value))
 const activeBgImageURL = computed(() => eventStore.stage?.bg_image_url || '')
 const activeBgOverlayAlpha = computed(() => eventStore.stage?.bg_overlay_alpha ?? 45)
 const hideStageTimer = computed(() => Boolean(eventStore.stage?.hide_stage_timer))
@@ -697,26 +701,41 @@ onUnmounted(() => {
               </div>
             </div>
 
-            <!-- 16:9 Live Mirror Screen with Real-Time Background -->
+            <!-- 16:9 Live Mirror Screen with Official PPT Starlight Background & Frame -->
             <div
-              class="aspect-video rounded-2xl p-3 sm:p-4 flex flex-col justify-between text-white border-2 border-[#F5CB5C]/80 relative overflow-hidden transition-all duration-700"
+              class="stage-ppt-theme aspect-video rounded-2xl p-3 sm:p-4 flex flex-col justify-between text-white border-2 border-[#F5CB5C]/85 relative overflow-hidden transition-all duration-700"
               :style="{ background: activeBgGradient }"
             >
-              <img
-                v-if="activeBgPreset === 'CUSTOM_IMAGE' && activeBgImageURL"
-                :src="activeBgImageURL"
-                class="absolute inset-0 w-full h-full object-cover pointer-events-none"
-                alt="Preview Stage BG"
-              />
-              <div
-                v-if="activeBgPreset === 'CUSTOM_IMAGE' && activeBgImageURL"
-                class="absolute inset-0 pointer-events-none"
-                :style="{ background: `rgba(7, 10, 36, ${Math.min(0.9, Math.max(0, activeBgOverlayAlpha / 100))})` }"
-              ></div>
+              <template v-if="activeBgPreset === 'CUSTOM_IMAGE' && activeBgImageURL">
+                <img
+                  :src="activeBgImageURL"
+                  class="absolute inset-0 w-full h-full object-cover pointer-events-none"
+                  alt="Preview Stage BG"
+                />
+                <div
+                  class="absolute inset-0 pointer-events-none"
+                  :style="{ background: `rgba(7, 10, 36, ${Math.min(0.9, Math.max(0, activeBgOverlayAlpha / 100))})` }"
+                ></div>
+              </template>
+              <template v-else>
+                <img
+                  :src="stageBgPpt"
+                  class="absolute inset-0 w-full h-full object-cover pointer-events-none"
+                  alt=""
+                />
+                <div
+                  v-if="activeBgTint !== 'transparent'"
+                  class="absolute inset-0 pointer-events-none"
+                  :style="{ backgroundColor: activeBgTint, mixBlendMode: 'color' }"
+                ></div>
+              </template>
+
+              <!-- Preview Inner Frame & Corner Diamonds -->
+              <div class="pointer-events-none absolute inset-1.5 border border-[#B6C0EA]/35 z-0"></div>
 
               <!-- Preview Header Bar -->
               <div class="relative z-10 flex items-center justify-between gap-2 text-[10px] font-bold tracking-wider text-[#FDE68A] shrink-0">
-                <span class="shrink-0">ELOK 2027 XPANSION</span>
+                <img :src="elokOfficialLogo" alt="ELOK" class="h-4 w-auto object-contain shrink-0" />
                 <div class="flex items-center gap-1.5 min-w-0">
                   <span
                     v-if="!hideStageTimer"
@@ -845,10 +864,10 @@ onUnmounted(() => {
                   <template v-else-if="stageMode === 'LAUNCHING'">
                     <div class="text-center space-y-1 px-2">
                       <div class="text-[9px] font-extrabold tracking-[0.25em] text-[#FFF1B8]">GRAND LAUNCHING 2027</div>
-                      <div v-if="(eventStore.stage?.launch_step || 0) > 0" class="text-5xl font-black text-[#F5CB5C]">
+                      <div v-if="(eventStore.stage?.launch_step || 0) > 0" class="font-ppt-num text-5xl font-bold text-[#F5CB5C]">
                         {{ eventStore.stage?.launch_step }}
                       </div>
-                      <div v-else class="text-2xl font-black text-[#F5CB5C] tracking-wider">ELOK XPANSION!</div>
+                      <img v-else :src="xpansionHeroImg" alt="ELOK 2027 XPANSION" class="h-14 w-auto object-contain mx-auto" />
                     </div>
                   </template>
 
@@ -894,9 +913,9 @@ onUnmounted(() => {
 
                   <!-- Mode: WELCOME / Fallback -->
                   <template v-else>
-                    <div class="text-center space-y-1">
-                      <div class="text-sm font-extrabold text-[#FDE68A]">{{ activeSessionLabel }}</div>
-                      <div class="text-xs text-[#E8EEFF]">Siap menerima slide PPT, background, atau countdown.</div>
+                    <div class="text-center space-y-1.5">
+                      <img :src="xpansionHeroImg" alt="ELOK 2027 XPANSION" class="h-14 w-auto object-contain mx-auto" />
+                      <div class="font-ppt-serif text-xs font-bold text-[#FDE68A] truncate px-3">{{ activeSessionLabel }}</div>
                     </div>
                   </template>
                 </div>
