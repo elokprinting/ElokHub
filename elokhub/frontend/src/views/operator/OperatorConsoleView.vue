@@ -343,14 +343,6 @@ onUnmounted(() => {
         </div>
       </header>
 
-      <div
-        v-if="statusMsg"
-        class="p-3 rounded-xl border text-xs font-bold"
-        :class="statusIsError ? 'bg-rose-50 border-rose-200 text-rose-800' : 'bg-emerald-50 border-emerald-200 text-emerald-800'"
-      >
-        {{ statusMsg }}
-      </div>
-
       <!-- Main Presenter Console Split -->
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 text-xs">
         <!-- LEFT: Live Stage Preview + Sequential Rundown Stepper + Quick Timer -->
@@ -376,52 +368,54 @@ onUnmounted(() => {
                 <span class="px-2 py-0.5 rounded bg-white/10">{{ stageMode }}</span>
               </div>
 
-              <div class="my-auto text-center space-y-1.5 px-2">
-                <template v-if="stageMode === 'WELCOME'">
-                  <div class="text-[10px] tracking-[0.25em] text-[#FFF1B8]">SELAMAT DATANG</div>
-                  <div class="text-2xl font-black text-[#F5CB5C]">ELOK 2027 XPANSION</div>
-                  <div class="text-xs text-[#E8EEFF]">
-                    Hadir Live: {{ eventStore.info?.active_checkin_session === 'NIGHT' ? adminStore.dashboard?.night_count : adminStore.dashboard?.morning_count }} / {{ adminStore.dashboard?.total_participants || 36 }}
-                  </div>
-                </template>
-                <template v-else-if="stageMode === 'RUNDOWN_DAY1'">
-                  <div class="text-lg font-extrabold text-[#F5CB5C]">Rundown Hari Pertama</div>
-                  <div class="text-[11px] text-[#E8EEFF]">Sabtu, 2 Januari 2027 · 10 Sesi Utama</div>
-                </template>
-                <template v-else-if="stageMode === 'RUNDOWN_DAY2'">
-                  <div class="text-lg font-extrabold text-[#F5CB5C]">Rundown Hari Kedua</div>
-                  <div class="text-[11px] text-[#E8EEFF]">Minggu, 3 Januari 2027 · Free-Q-Me &amp; Check-Out</div>
-                </template>
-                <template v-else-if="stageMode === 'LIVE_AGENDA'">
-                  <div class="text-[10px] font-extrabold text-[#67E8F9] uppercase">Sedang Berlangsung</div>
-                  <div class="text-base font-extrabold text-[#F5CB5C] line-clamp-2">{{ eventStore.timer.session_title }}</div>
-                  <div class="text-3xl font-black tabular-nums">{{ formattedTime }}</div>
-                </template>
-                <template v-else-if="stageMode === 'LAUNCHING'">
-                  <div class="text-[10px] font-bold tracking-widest text-[#67E8F9]">GRAND LAUNCHING</div>
-                  <div v-if="launchStep > 0" class="text-5xl font-black text-[#F5CB5C]">{{ launchStep }}</div>
-                  <div v-else class="text-2xl font-black text-[#F5CB5C]">XPANSION REVEALED!</div>
-                </template>
-                <template v-else-if="stageMode === 'TIMER_FOCUS'">
-                  <div class="text-xs font-bold text-[#FDE68A] truncate">{{ eventStore.timer.session_title }}</div>
-                  <div class="text-4xl font-black tabular-nums">{{ formattedTime }}</div>
-                </template>
-                <template v-else-if="stageMode === 'PHOTO_WALL'">
-                  <div class="text-lg font-extrabold text-[#F5CB5C]">Live Photo Wall</div>
-                  <div class="text-xs text-[#E8EEFF]">{{ wallSummary.photos }} Foto · {{ wallSummary.resolutions }} Resolusi</div>
-                </template>
-                <template v-else-if="stageMode === 'QUIZ_LIVE'">
-                  <div class="text-base font-extrabold text-[#F5CB5C]">Quiz Recall ({{ quizLiveState?.state.status || 'IDLE' }})</div>
-                  <div class="text-xs text-[#E8EEFF] line-clamp-2">
-                    {{ quizLiveState?.active_question?.question_text || 'Siap Bermain Quiz Recall!' }}
-                  </div>
-                </template>
-                <template v-else>
-                  <div class="text-[10px] font-extrabold text-[#F5CB5C] uppercase">{{ customBadge }}</div>
-                  <div class="text-base font-black text-white line-clamp-2">{{ customTitle }}</div>
-                  <div class="text-[11px] text-[#E8EEFF] line-clamp-1">{{ customSubtitle }}</div>
-                </template>
-              </div>
+              <Transition name="mini-morph" mode="out-in">
+                <div :key="`${stageMode}-${launchStep}`" class="my-auto text-center space-y-1.5 px-2">
+                  <template v-if="stageMode === 'WELCOME'">
+                    <div class="text-[10px] tracking-[0.25em] text-[#FFF1B8]">SELAMAT DATANG</div>
+                    <div class="text-2xl font-black text-[#F5CB5C]">ELOK 2027 XPANSION</div>
+                    <div class="text-xs text-[#E8EEFF]">
+                      Hadir Live: {{ eventStore.info?.active_checkin_session === 'NIGHT' ? adminStore.dashboard?.night_count : adminStore.dashboard?.morning_count }} / {{ adminStore.dashboard?.total_participants || 36 }}
+                    </div>
+                  </template>
+                  <template v-else-if="stageMode === 'RUNDOWN_DAY1'">
+                    <div class="text-lg font-extrabold text-[#F5CB5C]">Rundown Hari Pertama</div>
+                    <div class="text-[11px] text-[#E8EEFF]">Sabtu, 2 Januari 2027 · 10 Sesi Utama</div>
+                  </template>
+                  <template v-else-if="stageMode === 'RUNDOWN_DAY2'">
+                    <div class="text-lg font-extrabold text-[#F5CB5C]">Rundown Hari Kedua</div>
+                    <div class="text-[11px] text-[#E8EEFF]">Minggu, 3 Januari 2027 · Free-Q-Me &amp; Check-Out</div>
+                  </template>
+                  <template v-else-if="stageMode === 'LIVE_AGENDA'">
+                    <div class="text-[10px] font-extrabold text-[#67E8F9] uppercase">Sedang Berlangsung</div>
+                    <div class="text-base font-extrabold text-[#F5CB5C] line-clamp-2">{{ eventStore.timer.session_title }}</div>
+                    <div class="text-3xl font-black tabular-nums">{{ formattedTime }}</div>
+                  </template>
+                  <template v-else-if="stageMode === 'LAUNCHING'">
+                    <div class="text-[10px] font-bold tracking-widest text-[#67E8F9]">GRAND LAUNCHING</div>
+                    <div v-if="launchStep > 0" class="text-5xl font-black text-[#F5CB5C]">{{ launchStep }}</div>
+                    <div v-else class="text-2xl font-black text-[#F5CB5C]">XPANSION REVEALED!</div>
+                  </template>
+                  <template v-else-if="stageMode === 'TIMER_FOCUS'">
+                    <div class="text-xs font-bold text-[#FDE68A] truncate">{{ eventStore.timer.session_title }}</div>
+                    <div class="text-4xl font-black tabular-nums">{{ formattedTime }}</div>
+                  </template>
+                  <template v-else-if="stageMode === 'PHOTO_WALL'">
+                    <div class="text-lg font-extrabold text-[#F5CB5C]">Live Photo Wall</div>
+                    <div class="text-xs text-[#E8EEFF]">{{ wallSummary.photos }} Foto · {{ wallSummary.resolutions }} Resolusi</div>
+                  </template>
+                  <template v-else-if="stageMode === 'QUIZ_LIVE'">
+                    <div class="text-base font-extrabold text-[#F5CB5C]">Quiz Recall ({{ quizLiveState?.state.status || 'IDLE' }})</div>
+                    <div class="text-xs text-[#E8EEFF] line-clamp-2">
+                      {{ quizLiveState?.active_question?.question_text || 'Siap Bermain Quiz Recall!' }}
+                    </div>
+                  </template>
+                  <template v-else>
+                    <div class="text-[10px] font-extrabold text-[#F5CB5C] uppercase">{{ customBadge }}</div>
+                    <div class="text-base font-black text-white line-clamp-2">{{ customTitle }}</div>
+                    <div class="text-[11px] text-[#E8EEFF] line-clamp-1">{{ customSubtitle }}</div>
+                  </template>
+                </div>
+              </Transition>
 
               <div class="flex items-center justify-between text-[10px] text-[#B6C0EA]">
                 <span>Timer: {{ formattedTime }} ({{ eventStore.timer.status }})</span>
@@ -642,5 +636,41 @@ onUnmounted(() => {
         </div>
       </div>
     </div>
+
+    <!-- Non-shifting Floating Status Toast -->
+    <Transition name="toast-slide">
+      <div
+        v-if="statusMsg"
+        class="fixed bottom-5 right-5 z-50 pointer-events-none px-4 py-2.5 rounded-2xl border shadow-lg text-xs font-extrabold backdrop-blur-md flex items-center gap-2"
+        :class="statusIsError ? 'bg-rose-600/95 border-rose-300 text-white' : 'bg-[#2B0942]/95 border-[#F5CB5C]/70 text-[#FDE68A]'"
+      >
+        <span class="w-2 h-2 rounded-full" :class="statusIsError ? 'bg-white' : 'bg-emerald-400'"></span>
+        <span>{{ statusMsg }}</span>
+      </div>
+    </Transition>
   </div>
 </template>
+
+<style scoped>
+.toast-slide-enter-active,
+.toast-slide-leave-active {
+  transition: all 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.toast-slide-enter-from,
+.toast-slide-leave-to {
+  opacity: 0;
+  transform: translateY(12px) scale(0.96);
+}
+.mini-morph-enter-active,
+.mini-morph-leave-active {
+  transition: all 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.mini-morph-enter-from {
+  opacity: 0;
+  transform: scale(0.94) translateY(8px);
+}
+.mini-morph-leave-to {
+  opacity: 0;
+  transform: scale(1.03) translateY(-8px);
+}
+</style>

@@ -57,50 +57,173 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="min-h-screen elok-deep-grad text-white p-10 flex flex-col justify-between select-none">
-    <div class="flex items-center justify-between">
-      <div class="flex items-center gap-3">
+  <div class="min-h-screen elok-deep-grad text-white p-8 md:p-10 flex flex-col justify-between select-none relative overflow-hidden">
+    <!-- Subtle Luxury Ambient Orbs & Gold Frame -->
+    <div class="pointer-events-none fixed inset-0 overflow-hidden">
+      <div class="orb-drift absolute -top-24 -left-24 w-[420px] h-[420px] rounded-full bg-[#AF6CDA]/25 blur-[110px]"></div>
+      <div class="orb-drift-rev absolute -bottom-24 -right-24 w-[460px] h-[460px] rounded-full bg-[#F5CB5C]/15 blur-[120px]"></div>
+    </div>
+    <div class="pointer-events-none fixed inset-3 rounded-2xl border border-[#F5CB5C]/55"></div>
+    <div class="pointer-events-none fixed top-2 left-2 w-3.5 h-3.5 rotate-45 bg-[#F5CB5C]"></div>
+    <div class="pointer-events-none fixed top-2 right-2 w-3.5 h-3.5 rotate-45 bg-[#F5CB5C]"></div>
+    <div class="pointer-events-none fixed bottom-2 left-2 w-3.5 h-3.5 rotate-45 bg-[#F5CB5C]"></div>
+    <div class="pointer-events-none fixed bottom-2 right-2 w-3.5 h-3.5 rotate-45 bg-[#F5CB5C]"></div>
+
+    <div class="relative z-10 flex items-center justify-between px-2">
+      <div class="flex items-center gap-3 lux-down" style="--d: 60ms">
         <PhTimer :size="30" weight="duotone" class="text-[#FDE68A]" />
         <span class="text-sm font-extrabold tracking-widest uppercase text-[#FDE68A]">
           ELOK 2027 XPANSION · STAGE TIMEKEEPER
         </span>
       </div>
-      <span class="px-4 py-1.5 rounded-full bg-white/15 text-xs font-bold uppercase tracking-wider">
-        {{ eventStore.timer.status }}
-      </span>
+      <Transition name="attr-swap" mode="out-in">
+        <span
+          :key="eventStore.timer.status"
+          class="px-4 py-1.5 rounded-full border text-xs font-extrabold uppercase tracking-wider flex items-center gap-2"
+          :class="
+            eventStore.timer.status === 'RUNNING'
+              ? 'bg-emerald-500/20 border-emerald-300 text-emerald-200'
+              : eventStore.timer.status === 'PAUSED'
+                ? 'bg-amber-500/20 border-amber-300 text-amber-200'
+                : 'bg-white/15 border-white/25 text-white'
+          "
+        >
+          <span
+            class="w-2 h-2 rounded-full"
+            :class="eventStore.timer.status === 'RUNNING' ? 'bg-emerald-400 animate-ping' : 'bg-current'"
+          ></span>
+          {{ eventStore.timer.status }}
+        </span>
+      </Transition>
     </div>
 
-    <div class="text-center space-y-6 my-auto">
-      <div class="space-y-2">
-        <h1 class="text-3xl md:text-4xl font-extrabold text-[#FDE68A]">
-          {{ eventStore.timer.session_title }}
-        </h1>
-        <p class="text-lg text-[#E9D5FF]">{{ eventStore.timer.pic_label }}</p>
-      </div>
+    <div class="relative z-10 text-center space-y-6 my-auto">
+      <!-- Animated Session Title + Gold Underline + PIC -->
+      <Transition name="attr-swap" mode="out-in">
+        <div :key="`${eventStore.timer.session_title}-${eventStore.timer.pic_label}`" class="space-y-3">
+          <h1 class="gold-shimmer text-3xl md:text-5xl font-extrabold leading-tight">
+            {{ eventStore.timer.session_title }}
+          </h1>
+          <div class="line-draw h-0.5 w-44 mx-auto bg-gradient-to-r from-transparent via-[#F5CB5C] to-transparent"></div>
+          <p class="text-lg text-[#E9D5FF] font-semibold">{{ eventStore.timer.pic_label }}</p>
+        </div>
+      </Transition>
 
-      <div class="text-[120px] md:text-[180px] font-black leading-none tracking-tight tabular-nums" :class="urgencyClass">
-        {{ formattedTime }}
-      </div>
-
-      <div class="max-w-3xl mx-auto h-5 rounded-full bg-white/15 overflow-hidden p-1">
+      <!-- Big Tabular Countdown with Ambient Glow -->
+      <div class="relative inline-block lux-zoom" style="--d: 180ms">
         <div
-          class="h-full rounded-full transition-all duration-300"
-          :class="remSec <= 300 ? 'bg-[#F5CB5C]' : 'bg-[#AF6CDA]'"
+          class="pointer-events-none absolute inset-0 blur-3xl rounded-full transition-colors duration-700"
+          :class="remSec === 0 ? 'bg-rose-500/35' : remSec <= 300 ? 'bg-[#F5CB5C]/25' : 'bg-[#AF6CDA]/30'"
+        ></div>
+        <div
+          class="relative text-[120px] md:text-[180px] font-black leading-none tracking-tight tabular-nums transition-colors duration-300"
+          :class="urgencyClass"
+        >
+          {{ formattedTime }}
+        </div>
+      </div>
+
+      <!-- Progress Bar with Shimmer -->
+      <div class="lux-rise max-w-3xl mx-auto h-5 rounded-full bg-white/15 overflow-hidden p-1 shadow-inner" style="--d: 280ms">
+        <div
+          class="h-full rounded-full transition-all duration-500 bar-sheen"
+          :class="remSec <= 300 ? 'bg-[#F5CB5C]' : 'bg-gradient-to-r from-[#AF6CDA] via-[#F5CB5C] to-[#FFF1B8]'"
           :style="{ width: `${progressPct}%` }"
         ></div>
       </div>
 
-      <div
-        v-if="eventStore.timer.flash_cue_text"
-        class="max-w-2xl mx-auto p-4 rounded-2xl bg-[#FB4E6B] text-white text-2xl font-extrabold flex items-center justify-center gap-3 shadow-xl animate-bounce"
-      >
-        <PhWarningCircle :size="32" weight="duotone" />
-        {{ eventStore.timer.flash_cue_text }}
-      </div>
+      <Transition name="attr-swap" mode="out-in">
+        <div
+          v-if="eventStore.timer.flash_cue_text"
+          :key="eventStore.timer.flash_cue_text"
+          class="max-w-2xl mx-auto p-4 rounded-2xl bg-[#FB4E6B] text-white text-2xl font-extrabold flex items-center justify-center gap-3 shadow-2xl"
+        >
+          <PhWarningCircle :size="32" weight="duotone" />
+          {{ eventStore.timer.flash_cue_text }}
+        </div>
+      </Transition>
     </div>
 
-    <div class="text-center text-xs text-[#E9D5FF] tracking-widest uppercase">
+    <div class="relative z-10 text-center text-xs text-[#E9D5FF] tracking-widest uppercase">
       Timekeeper Control: Adinda · Operator: Zidhan
     </div>
   </div>
 </template>
+
+<style scoped>
+.attr-swap-enter-active,
+.attr-swap-leave-active {
+  transition:
+    opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.48s cubic-bezier(0.22, 1, 0.36, 1),
+    filter 0.42s ease;
+}
+.attr-swap-enter-from {
+  opacity: 0;
+  transform: translateY(18px) scale(0.96);
+  filter: blur(6px);
+}
+.attr-swap-leave-to {
+  opacity: 0;
+  transform: translateY(-16px) scale(0.96);
+  filter: blur(6px);
+}
+
+.lux-down {
+  animation: luxDown 0.6s cubic-bezier(0.16, 1, 0.3, 1) var(--d, 0ms) both;
+}
+.lux-rise {
+  animation: luxRise 0.65s cubic-bezier(0.16, 1, 0.3, 1) var(--d, 0ms) both;
+}
+.lux-zoom {
+  animation: luxZoom 0.7s cubic-bezier(0.16, 1, 0.3, 1) var(--d, 0ms) both;
+}
+.line-draw {
+  animation: lineDraw 0.65s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes luxDown {
+  from { opacity: 0; transform: translateY(-16px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes luxRise {
+  from { opacity: 0; transform: translateY(20px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes luxZoom {
+  from { opacity: 0; transform: scale(0.9); filter: blur(6px); }
+  to { opacity: 1; transform: scale(1); filter: blur(0); }
+}
+@keyframes lineDraw {
+  from { opacity: 0; transform: scaleX(0); }
+  to { opacity: 1; transform: scaleX(1); }
+}
+
+.gold-shimmer {
+  background-image: linear-gradient(110deg, #fff6c6 0%, #f5cb5c 35%, #ffffff 50%, #f5cb5c 70%, #fDE68A 100%);
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: shimmerText 5s ease-in-out infinite;
+}
+@keyframes shimmerText {
+  0%, 100% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+}
+
+.orb-drift {
+  animation: orbDrift 15s ease-in-out infinite alternate;
+}
+.orb-drift-rev {
+  animation: orbDriftRev 18s ease-in-out infinite alternate;
+}
+@keyframes orbDrift {
+  from { transform: translate(0, 0) scale(1); }
+  to { transform: translate(40px, 30px) scale(1.1); }
+}
+@keyframes orbDriftRev {
+  from { transform: translate(0, 0) scale(1); }
+  to { transform: translate(-40px, -30px) scale(1.12); }
+}
+</style>

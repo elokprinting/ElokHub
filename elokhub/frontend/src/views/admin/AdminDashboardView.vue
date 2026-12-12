@@ -599,14 +599,6 @@ onUnmounted(() => {
         </div>
       </div>
 
-      <div
-        v-if="statusMsg"
-        class="p-3 rounded-xl border text-xs font-bold"
-        :class="statusIsError ? 'bg-rose-50 border-rose-200 text-rose-800' : 'bg-emerald-50 border-emerald-200 text-emerald-800'"
-      >
-        {{ statusMsg }}
-      </div>
-
       <!-- Bento Stats -->
       <div v-if="adminStore.dashboard" class="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div class="bg-white p-4 rounded-2xl border border-[#DCDFF2] shadow-xs">
@@ -1438,5 +1430,29 @@ onUnmounted(() => {
         </button>
       </div>
     </div>
+
+    <!-- Non-shifting Floating Status Toast -->
+    <Transition name="toast-slide">
+      <div
+        v-if="statusMsg"
+        class="fixed bottom-5 right-5 z-50 pointer-events-none px-4 py-2.5 rounded-2xl border shadow-lg text-xs font-extrabold backdrop-blur-md flex items-center gap-2"
+        :class="statusIsError ? 'bg-rose-600/95 border-rose-300 text-white' : 'bg-[#2B0942]/95 border-[#F5CB5C]/70 text-[#FDE68A]'"
+      >
+        <span class="w-2 h-2 rounded-full" :class="statusIsError ? 'bg-white' : 'bg-emerald-400'"></span>
+        <span>{{ statusMsg }}</span>
+      </div>
+    </Transition>
   </div>
 </template>
+
+<style scoped>
+.toast-slide-enter-active,
+.toast-slide-leave-active {
+  transition: all 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.toast-slide-enter-from,
+.toast-slide-leave-to {
+  opacity: 0;
+  transform: translateY(12px) scale(0.96);
+}
+</style>
