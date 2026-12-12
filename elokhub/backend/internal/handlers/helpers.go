@@ -1,0 +1,124 @@
+package handlers
+
+import (
+	"database/sql"
+	"encoding/json"
+	"html"
+	"strings"
+	"time"
+
+	"elokhub/backend/internal/config"
+	"elokhub/backend/internal/models"
+	"elokhub/backend/internal/realtime"
+
+	"github.com/gofiber/fiber/v2"
+)
+
+type Handler struct {
+	DB  *sql.DB
+	Cfg *config.Config
+	Hub *realtime.Hub
+}
+
+func New(db *sql.DB, cfg *config.Config, hub *realtime.Hub) *Handler {
+	return &Handler{DB: db, Cfg: cfg, Hub: hub}
+}
+
+func nowWIB() time.Time {
+	return time.Now().In(time.FixedZone("WIB", 7*3600))
+}
+
+func nowWIBString() string {
+	return nowWIB().Format("2006-01-02 15:04:05")
+}
+
+func okJSON(c *fiber.Ctx, msg string, data interface{}) error {
+	return c.JSON(models.APIResponse{
+		Success: true,
+		Message: msg,
+		Data:    data,
+	})
+}
+
+func errJSON(c *fiber.Ctx, status int, msg string) error {
+	return c.Status(status).JSON(models.APIResponse{
+		Success: false,
+		Message: msg,
+	})
+}
+
+func sanitizeText(s string, maxLen int) string {
+	s = strings.TrimSpace(s)
+	s = html.EscapeString(s)
+	runes := []rune(s)
+	if maxLen > 0 && len(runes) > maxLen {
+		return string(runes[:maxLen])
+	}
+	return s
+}
+
+func (h *Handler) getSettingsMap() (map[string]string, error) {
+	rows, err := h.DB.Query(`SELECT key, value FROM event_settings`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	res := make(map[string]string)
+	for rows.Next() {
+		var k, v string
+		if err := rows.Scan(&k, &v); err != nil {
+			return nil, err
+		}
+		res[k] = v
+	}
+	return res, nil
+}
+
+func (h *Handler) setSetting(key, val string) error {
+	_, err := h.DB.Exec(`INSERT INTO event_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, key, val)
+	return err
+}
+
+func (h *Handler) getTimerState() models.TimerState {
+	var raw string
+	_ = h.DB.QueryRow(`SELECT value FROM event_settings WHERE key = 'timer_state_json'`).Scan(&raw)
+	var st models.TimerState
+	_ = json.Unmarshal([]byte(raw), &st)
+	if st.Status == "RUNNING" && st.EndsAtUnixMs > 0 {
+		rem := int((st.EndsAtUnixMs - time.Now().UnixMilli() + 999) / 1000)
+		if rem < 0 {
+			rem = 0
+		}
+		st.RemainingSec = rem
+	}
+	return st
+}
+
+func (h *Handler) saveTimerState(st models.TimerState) error {
+	st.UpdatedAtMs = time.Now().UnixMilli()
+	b, err := json.Marshal(st)
+	if err != nil {
+		return err
+	}
+	return h.setSetting("timer_state_json", string(b))
+}
+
+func (h *Handler) getQuizState() models.QuizLiveState {
+	var raw string
+	_ = h.DB.QueryRow(`SELECT value FROM event_settings WHERE key = 'quiz_state_json'`).Scan(&raw)
+	var st models.QuizLiveState
+	_ = json.Unmarshal([]byte(raw), &st)
+	if st.Status == "" {
+		st.Status = "IDLE"
+	}
+	return st
+}
+
+func (h *Handler) saveQuizState(st models.QuizLiveState) error {
+	b, err := json.Marshal(st)
+	if err != nil {
+		return err
+	}
+	return h.setSetting("quiz_state_json", string(b))
+}

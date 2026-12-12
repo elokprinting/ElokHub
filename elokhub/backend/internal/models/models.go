@@ -1,0 +1,158 @@
+package models
+
+type APIResponse struct {
+	Success bool        `json:"success"`
+	Message string      `json:"message"`
+	Data    interface{} `json:"data,omitempty"`
+}
+
+type Participant struct {
+	ID              int64  `json:"id"`
+	QRToken         string `json:"qr_token,omitempty"`
+	FullName        string `json:"full_name"`
+	ParticipantType string `json:"participant_type"` // "TIM_ELOK" | "PENDAMPING"
+	ArrivalSlot     string `json:"arrival_slot"`     // "PAGI" | "SIANG" | "SORE"
+	Division        string `json:"division"`
+	RoleTitle       string `json:"role_title"`
+	CommitteeNotes  string `json:"committee_notes,omitempty"`
+	TableLabel      string `json:"table_label"`
+	HallName        string `json:"hall_name"`
+	HallFloor       string `json:"hall_floor"`
+	RoomNumber      string `json:"room_number,omitempty"` // Urut 01-17
+	RoomFloor       string `json:"room_floor,omitempty"`
+	RoomNotes       string `json:"room_notes,omitempty"`
+	ChildrenCount   int    `json:"children_count,omitempty"`
+	IsStaying       bool   `json:"is_staying"`
+	CreatedAt       string `json:"created_at,omitempty"`
+	UpdatedAt       string `json:"updated_at,omitempty"`
+}
+
+type ParticipantLookupItem struct {
+	ID               int64  `json:"id"`
+	FullName         string `json:"full_name"`
+	ParticipantType  string `json:"participant_type"`
+	ArrivalSlot      string `json:"arrival_slot"`
+	Division         string `json:"division"`
+	RoleTitle        string `json:"role_title"`
+	MorningCheckedIn bool   `json:"morning_checked_in"`
+	NightCheckedIn   bool   `json:"night_checked_in"`
+}
+
+type Attendance struct {
+	ID            int64  `json:"id"`
+	ParticipantID int64  `json:"participant_id"`
+	SessionCode   string `json:"session_code"` // "MORNING" | "NIGHT"
+	CheckedInAt   string `json:"checked_in_at"`
+	Method        string `json:"method"` // "SELF_QR" | "UNIQUE_QR" | "MANUAL_LO"
+	CheckedBy     string `json:"checked_by"`
+}
+
+type RoomHandover struct {
+	RoomNumber         string `json:"room_number"` // Urut 01-17
+	PhysicalRoomNumber string `json:"physical_room_number"`
+	BedType            string `json:"bed_type"`
+	ChildrenCount      int    `json:"children_count"`
+	Status             string `json:"status"` // "WAITING" | "HANDED_OVER" | "RETURNED"
+	PickedUpByName     string `json:"picked_up_by_name"`
+	PickedUpAt         string `json:"picked_up_at,omitempty"`
+	ReturnedByName     string `json:"returned_by_name"`
+	ReturnedAt         string `json:"returned_at,omitempty"`
+	Notes              string `json:"notes"`
+}
+
+type RundownItem struct {
+	ID           int64  `json:"id"`
+	DayLabel     string `json:"day_label"`
+	BlockName    string `json:"block_name"`
+	StartTime    string `json:"start_time"`
+	EndTime      string `json:"end_time"`
+	DurationMins int    `json:"duration_mins"`
+	Title        string `json:"title"`
+	PublicTitle  string `json:"public_title"`
+	PICLabel     string `json:"pic_label"`
+	DressCode    string `json:"dress_code"`
+	IsPublic     bool   `json:"is_public"`
+	SortOrder    int    `json:"sort_order"`
+	IsActive     bool   `json:"is_active"`
+}
+
+type Photo struct {
+	ID               int64          `json:"id"`
+	FileName         string         `json:"file_name"`
+	URL              string         `json:"url"`
+	SourceType       string         `json:"source_type"` // "INSTAN_CAMERA" | "OFFICIAL_FG" | "UPLOAD"
+	ParticipantID    *int64         `json:"participant_id,omitempty"`
+	UploaderName     string         `json:"uploader_name"`
+	UploaderDivision string         `json:"uploader_division"`
+	Caption          string         `json:"caption"`
+	Category         string         `json:"category"`
+	IsFeatured       bool           `json:"is_featured"`
+	IsApproved       bool           `json:"is_approved"`
+	Reactions        map[string]int `json:"reactions,omitempty"`
+	MyReaction       string         `json:"my_reaction,omitempty"`
+	CreatedAt        string         `json:"created_at"`
+}
+
+type ParticipantNote struct {
+	ID            int64  `json:"id"`
+	ParticipantID int64  `json:"participant_id"`
+	NoteType      string `json:"note_type"` // "SESSION_NOTE" | "RESOLUTION_2027"
+	SessionRef    string `json:"session_ref"`
+	Content       string `json:"content"`
+	ShowOnWall    bool   `json:"show_on_wall"`
+	UpdatedAt     string `json:"updated_at"`
+}
+
+type QuizQuestion struct {
+	ID            int64  `json:"id"`
+	SortOrder     int    `json:"sort_order"`
+	QuestionText  string `json:"question_text"`
+	OptionA       string `json:"option_a"`
+	OptionB       string `json:"option_b"`
+	OptionC       string `json:"option_c"`
+	OptionD       string `json:"option_d"`
+	CorrectOption string `json:"correct_option,omitempty"` // omitted in public payload while QUESTION_OPEN
+	TimeLimitSec  int    `json:"time_limit_sec"`
+	PointsBase    int    `json:"points_base"`
+}
+
+type TimerState struct {
+	Status       string `json:"status"` // "STOPPED" | "RUNNING" | "PAUSED"
+	SessionTitle string `json:"session_title"`
+	PICLabel     string `json:"pic_label"`
+	DurationSec  int    `json:"duration_sec"`
+	RemainingSec int    `json:"remaining_sec"`
+	EndsAtUnixMs int64  `json:"ends_at_unix_ms"`
+	FlashCueText string `json:"flash_cue_text"`
+	UpdatedAtMs  int64  `json:"updated_at_ms"`
+}
+
+type QuizLiveState struct {
+	Status           string `json:"status"` // "IDLE" | "QUESTION_OPEN" | "ANSWER_REVEALED" | "LEADERBOARD"
+	ActiveQuestionID int64  `json:"active_question_id"`
+	OpenedAtUnixMs   int64  `json:"opened_at_unix_ms"`
+	EndsAtUnixMs     int64  `json:"ends_at_unix_ms"`
+}
+
+type LOContact struct {
+	Name  string `json:"name"`
+	Role  string `json:"role"`
+	Phone string `json:"phone"`
+}
+
+type MaterialItem struct {
+	ID           int64  `json:"id"`
+	Title        string `json:"title"`
+	Category     string `json:"category"` // "Materi Paparan" | "Panduan & Starter Pack" | "Video & Media" | "Dokumen Panitia"
+	Description  string `json:"description"`
+	ItemType     string `json:"item_type"` // "FILE" | "LINK"
+	FileName     string `json:"file_name,omitempty"`
+	OriginalName string `json:"original_name,omitempty"`
+	MimeType     string `json:"mime_type,omitempty"`
+	FileSize     int64  `json:"file_size"`
+	DownloadURL  string `json:"download_url"`
+	ExternalURL  string `json:"external_url,omitempty"`
+	IsPublic     bool   `json:"is_public"`
+	UploadedBy   string `json:"uploaded_by"`
+	CreatedAt    string `json:"created_at"`
+}

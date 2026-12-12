@@ -1,0 +1,227 @@
+package app
+
+import (
+	"bytes"
+	"encoding/json"
+	"io"
+	"mime/multipart"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"elokhub/backend/internal/config"
+	"elokhub/backend/internal/database"
+	"elokhub/backend/internal/realtime"
+
+	"github.com/gofiber/fiber/v2"
+)
+
+func setupTestApp(t *testing.T) (*fiber.App, func()) {
+	t.Helper()
+	tmpDir := t.TempDir()
+	cfg := &config.Config{
+		Port:              "0",
+		FrontendOrigin:    "http://localhost:5173",
+		CommitteePasscode: "ELOK2027",
+		JWTSecret:         "test-secret-32-bytes-minimum-len-ok",
+		DBPath:            filepath.Join(tmpDir, "test.db"),
+		UploadDir:         filepath.Join(tmpDir, "photos"),
+		MaterialsDir:      filepath.Join(tmpDir, "materials"),
+	}
+	db, err := database.ConnectAndMigrate(cfg.DBPath)
+	if err != nil {
+		t.Fatalf("db init: %v", err)
+	}
+	if err := database.SeedInitialData(db); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+	hub := realtime.NewHub()
+	fiberApp := NewFiberApp(db, cfg, hub)
+	return fiberApp, func() { _ = db.Close() }
+}
+
+func doJSONReq(t *testing.T, fiberApp *fiber.App, method, url, bearer string, body interface{}) (int, map[string]interface{}) {
+	t.Helper()
+	var reader io.Reader
+	if body != nil {
+		b, _ := json.Marshal(body)
+		reader = bytes.NewReader(b)
+	}
+	req := httptest.NewRequest(method, url, reader)
+	req.Header.Set("Content-Type", "application/json")
+	if bearer != "" {
+		req.Header.Set("Authorization", "Bearer "+bearer)
+	}
+	resp, err := fiberApp.Test(req, -1)
+	if err != nil {
+		t.Fatalf("%s %s failed: %v", method, url, err)
+	}
+	defer resp.Body.Close()
+	raw, _ := io.ReadAll(resp.Body)
+	var out map[string]interface{}
+	_ = json.Unmarshal(raw, &out)
+	return resp.StatusCode, out
+}
+
+func TestElokHubCoreFlowsAndSecurity(t *testing.T) {
+	fiberApp, cleanup := setupTestApp(t)
+	defer cleanup()
+
+	// 1. Admin route must reject unauthenticated requests
+	code, _ := doJSONReq(t, fiberApp, "GET", "/api/admin/dashboard", "", nil)
+	if code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 for unauth admin dashboard, got %d", code)
+	}
+
+	// 2. Public Event Info: venue masked by default & spoiler items hidden
+	code, info := doJSONReq(t, fiberApp, "GET", "/api/public/event-info", "", nil)
+	if code != http.StatusOK {
+		t.Fatalf("event-info status=%d", code)
+	}
+	infoData := info["data"].(map[string]interface{})
+	if infoData["venue_name"] != "Hotel Bintang 4 Jambi" {
+		t.Errorf("expected masked venue 'Hotel Bintang 4 Jambi', got %v", infoData["venue_name"])
+	}
+	rundownBytes, _ := json.Marshal(infoData["rundown"])
+	if strings.Contains(strings.ToLower(string(rundownBytes)), "bonus tahunan") {
+		t.Errorf("spoiler item 'Bonus Tahunan' leaked in public rundown!")
+	}
+
+	// 3. Lookup Participants must NOT leak qr_token or room_number
+	code, lookup := doJSONReq(t, fiberApp, "GET", "/api/public/participants/lookup?q=Yusuf", "", nil)
+	if code != http.StatusOK {
+		t.Fatalf("lookup status=%d", code)
+	}
+	items := lookup["data"].([]interface{})
+	if len(items) == 0 {
+		t.Fatalf("expected Yusuf in lookup")
+	}
+	yusuf := items[0].(map[string]interface{})
+	if _, leaked := yusuf["qr_token"]; leaked {
+		t.Fatalf("qr_token leaked in public lookup!")
+	}
+	yusufID := int64(yusuf["id"].(float64))
+
+	// 4. 1-QR Self Check-In + Room Reveal Lock (must hide room before 17.00)
+	code, checkin := doJSONReq(t, fiberApp, "POST", "/api/public/checkin/self", "", map[string]interface{}{
+		"participant_id": yusufID,
+		"session_code":   "MORNING",
+	})
+	if code != http.StatusOK {
+		t.Fatalf("self checkin status=%d", code)
+	}
+	pass := checkin["data"].(map[string]interface{})
+	if pass["morning_checked_in"] != true || pass["show_gajihub_reminder"] != true {
+		t.Errorf("expected morning_checked_in=true and show_gajihub_reminder=true for TIM_ELOK")
+	}
+	if pass["room_number"] != nil {
+		t.Errorf("Room Reveal Lock violated! room_number=%v before unlock", pass["room_number"])
+	}
+	yusufToken := pass["qr_token"].(string)
+
+	// 5. Admin Login with shared passcode
+	code, loginResp := doJSONReq(t, fiberApp, "POST", "/api/admin/login", "", map[string]string{"passcode": "ELOK2027"})
+	if code != http.StatusOK {
+		t.Fatalf("admin login status=%d", code)
+	}
+	adminJWT := loginResp["data"].(map[string]interface{})["token"].(string)
+
+	// 6. Unlock rooms & reveal venue via Admin Settings
+	code, _ = doJSONReq(t, fiberApp, "PUT", "/api/admin/settings", adminJWT, map[string]string{
+		"room_reveal_enabled": "true",
+		"reveal_venue_name":   "true",
+	})
+	if code != http.StatusOK {
+		t.Fatalf("update settings status=%d", code)
+	}
+
+	// Verify room & roommates now appear on Yusuf's pass
+	code, unlockedPass := doJSONReq(t, fiberApp, "GET", "/api/public/pass/"+yusufToken, "", nil)
+	if code != http.StatusOK {
+		t.Fatalf("get pass status=%d", code)
+	}
+	upData := unlockedPass["data"].(map[string]interface{})
+	if upData["room_number"] != "01" || upData["bed_type"] != "Single Bed" {
+		t.Errorf("expected room 01 Single Bed after unlock, got %v / %v", upData["room_number"], upData["bed_type"])
+	}
+
+	// 7. Live Quiz: open question, verify correct_option hidden, submit answer, reject duplicate
+	code, _ = doJSONReq(t, fiberApp, "POST", "/api/admin/quiz/control", adminJWT, map[string]interface{}{
+		"action":      "open_question",
+		"question_id": 1,
+	})
+	if code != http.StatusOK {
+		t.Fatalf("open_question status=%d", code)
+	}
+	code, qState := doJSONReq(t, fiberApp, "GET", "/api/public/quiz/state?qr_token="+yusufToken, "", nil)
+	if code != http.StatusOK {
+		t.Fatalf("quiz state status=%d", code)
+	}
+	activeQ := qState["data"].(map[string]interface{})["active_question"].(map[string]interface{})
+	if _, leaked := activeQ["correct_option"]; leaked {
+		t.Fatalf("correct_option leaked while QUESTION_OPEN!")
+	}
+	code, _ = doJSONReq(t, fiberApp, "POST", "/api/public/quiz/answer", "", map[string]interface{}{
+		"qr_token":        yusufToken,
+		"question_id":     1,
+		"selected_option": "B",
+	})
+	if code != http.StatusOK {
+		t.Fatalf("submit quiz answer status=%d", code)
+	}
+	code, _ = doJSONReq(t, fiberApp, "POST", "/api/public/quiz/answer", "", map[string]interface{}{
+		"qr_token":        yusufToken,
+		"question_id":     1,
+		"selected_option": "A",
+	})
+	if code != http.StatusConflict {
+		t.Errorf("expected 409 on duplicate quiz answer, got %d", code)
+	}
+
+	// 8. Instan Photo Upload rejects fake HTML disguised as .jpg
+	var fakeBuf bytes.Buffer
+	mw := multipart.NewWriter(&fakeBuf)
+	_ = mw.WriteField("qr_token", yusufToken)
+	fw, _ := mw.CreateFormFile("photo", "evil.jpg")
+	_, _ = fw.Write([]byte("<html><script>alert(1)</script></html>"))
+	_ = mw.Close()
+
+	reqEvil := httptest.NewRequest("POST", "/api/public/photos/instan", &fakeBuf)
+	reqEvil.Header.Set("Content-Type", mw.FormDataContentType())
+	respEvil, err := fiberApp.Test(reqEvil, -1)
+	if err != nil {
+		t.Fatalf("evil upload test failed: %v", err)
+	}
+	if respEvil.StatusCode != http.StatusBadRequest {
+		t.Errorf("expected 400 rejecting fake image magic bytes, got %d", respEvil.StatusCode)
+	}
+
+	// 9. Materials Upload (Admin uploads PPTX/PDF/Video & Link -> visible in public materials)
+	var matBuf bytes.Buffer
+	mmw := multipart.NewWriter(&matBuf)
+	_ = mmw.WriteField("title", "Slide Evaluasi 2026")
+	_ = mmw.WriteField("category", "Materi Paparan")
+	_ = mmw.WriteField("is_public", "true")
+	mfw, _ := mmw.CreateFormFile("file", "evaluasi_2026.pdf")
+	_, _ = mfw.Write([]byte("%PDF-1.4 sample content"))
+	_ = mmw.Close()
+
+	reqMat := httptest.NewRequest("POST", "/api/admin/materials", &matBuf)
+	reqMat.Header.Set("Content-Type", mmw.FormDataContentType())
+	reqMat.Header.Set("Authorization", "Bearer "+adminJWT)
+	respMat, err := fiberApp.Test(reqMat, -1)
+	if err != nil || respMat.StatusCode != http.StatusOK {
+		t.Fatalf("admin material upload failed: err=%v status=%d", err, respMat.StatusCode)
+	}
+
+	code, pubMats := doJSONReq(t, fiberApp, "GET", "/api/public/materials", "", nil)
+	if code != http.StatusOK {
+		t.Fatalf("public materials status=%d", code)
+	}
+	matList := pubMats["data"].([]interface{})
+	if len(matList) != 1 {
+		t.Errorf("expected 1 public material, got %d", len(matList))
+	}
+}

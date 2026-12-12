@@ -1,0 +1,1003 @@
+package handlers
+
+import (
+	"bytes"
+	"encoding/csv"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"elokhub/backend/internal/database"
+	"elokhub/backend/internal/middleware"
+	"elokhub/backend/internal/models"
+
+	"github.com/gofiber/fiber/v2"
+	"github.com/google/uuid"
+)
+
+func (h *Handler) AdminLogin(c *fiber.Ctx) error {
+	var body struct {
+		Passcode string `json:"passcode"`
+	}
+	if err := c.BodyParser(&body); err != nil {
+		return errJSON(c, fiber.StatusBadRequest, "format login tidak valid")
+	}
+
+	if !middleware.VerifyPasscode(strings.TrimSpace(body.Passcode), h.Cfg.CommitteePasscode) {
+		return errJSON(c, fiber.StatusUnauthorized, "kode akses panitia salah")
+	}
+
+	tok, err := middleware.IssueAdminJWT(h.Cfg.JWTSecret, 48*time.Hour)
+	if err != nil {
+		return errJSON(c, fiber.StatusInternalServerError, "gagal menerbitkan sesi panitia")
+	}
+
+	c.Cookie(&fiber.Cookie{
+		Name:     "elokhub_admin_jwt",
+		Value:    tok,
+		HTTPOnly: true,
+		SameSite: "Lax",
+		MaxAge:   48 * 3600,
+		Path:     "/",
+	})
+
+	return okJSON(c, "Mode Panitia aktif", fiber.Map{
+		"token": tok,
+	})
+}
+
+func (h *Handler) AdminLogout(c *fiber.Ctx) error {
+	c.Cookie(&fiber.Cookie{
+		Name:     "elokhub_admin_jwt",
+		Value:    "",
+		HTTPOnly: true,
+		SameSite: "Lax",
+		MaxAge:   -1,
+		Path:     "/",
+	})
+	return okJSON(c, "Keluar dari Mode Panitia", nil)
+}
+
+func (h *Handler) GetAdminDashboard(c *fiber.Ctx) error {
+	var totalParticipants, timElokCount, pendampingCount int
+	var morningCount, nightCount, photosCount, resolutionsCount, materialsCount int
+
+	_ = h.DB.QueryRow(`SELECT COUNT(*) FROM participants`).Scan(&totalParticipants)
+	_ = h.DB.QueryRow(`SELECT COUNT(*) FROM participants WHERE participant_type = 'TIM_ELOK'`).Scan(&timElokCount)
+	_ = h.DB.QueryRow(`SELECT COUNT(*) FROM participants WHERE participant_type = 'PENDAMPING'`).Scan(&pendampingCount)
+	_ = h.DB.QueryRow(`SELECT COUNT(*) FROM attendances WHERE session_code = 'MORNING'`).Scan(&morningCount)
+	_ = h.DB.QueryRow(`SELECT COUNT(*) FROM attendances WHERE session_code = 'NIGHT'`).Scan(&nightCount)
+	_ = h.DB.QueryRow(`SELECT COUNT(*) FROM photos WHERE is_approved = 1`).Scan(&photosCount)
+	_ = h.DB.QueryRow(`SELECT COUNT(*) FROM participant_notes WHERE note_type = 'RESOLUTION_2027'`).Scan(&resolutionsCount)
+	_ = h.DB.QueryRow(`SELECT COUNT(*) FROM materials`).Scan(&materialsCount)
+
+	var totalRooms, handedRooms, returnedRooms int
+	_ = h.DB.QueryRow(`SELECT COUNT(*) FROM room_handovers`).Scan(&totalRooms)
+	_ = h.DB.QueryRow(`SELECT COUNT(*) FROM room_handovers WHERE status = 'HANDED_OVER'`).Scan(&handedRooms)
+	_ = h.DB.QueryRow(`SELECT COUNT(*) FROM room_handovers WHERE status = 'RETURNED'`).Scan(&returnedRooms)
+
+	divRows, err := h.DB.Query(`
+		SELECT p.division, COUNT(p.id) AS total,
+		       SUM(CASE WHEN EXISTS(SELECT 1 FROM attendances a WHERE a.participant_id=p.id AND a.session_code='MORNING') THEN 1 ELSE 0 END) AS morning_in,
+		       SUM(CASE WHEN EXISTS(SELECT 1 FROM attendances a WHERE a.participant_id=p.id AND a.session_code='NIGHT') THEN 1 ELSE 0 END) AS night_in
+		FROM participants p
+		GROUP BY p.division
+		ORDER BY total DESC`)
+	divStats := make([]fiber.Map, 0)
+	if err == nil {
+		defer divRows.Close()
+		for divRows.Next() {
+			var div string
+			var tot, mIn, nIn int
+			if err := divRows.Scan(&div, &tot, &mIn, &nIn); err == nil {
+				divStats = append(divStats, fiber.Map{
+					"division":   div,
+					"total":      tot,
+					"morning_in": mIn,
+					"night_in":   nIn,
+				})
+			}
+		}
+	}
+
+	settings, _ := h.getSettingsMap()
+
+	return okJSON(c, "OK", fiber.Map{
+		"total_participants": totalParticipants,
+		"tim_elok_count":     timElokCount,
+		"pendamping_count":   pendampingCount,
+		"morning_count":      morningCount,
+		"night_count":        nightCount,
+		"total_rooms":        totalRooms,
+		"handed_rooms":       handedRooms,
+		"returned_rooms":     returnedRooms,
+		"photos_count":       photosCount,
+		"resolutions_count":  resolutionsCount,
+		"materials_count":    materialsCount,
+		"division_stats":     divStats,
+		"settings":           settings,
+		"timer":              h.getTimerState(),
+		"quiz":               h.getQuizState(),
+	})
+}
+
+func (h *Handler) AdminListParticipants(c *fiber.Ctx) error {
+	rows, err := h.DB.Query(`
+		SELECT p.id, p.qr_token, p.full_name, p.participant_type, p.arrival_slot, p.division, p.role_title,
+		       p.committee_notes, p.table_label, p.hall_name, p.hall_floor, p.room_number, p.room_floor,
+		       p.room_notes, p.children_count, p.is_staying,
+		       COALESCE((SELECT checked_in_at FROM attendances a WHERE a.participant_id=p.id AND a.session_code='MORNING'), '') AS m_at,
+		       COALESCE((SELECT checked_in_at FROM attendances a WHERE a.participant_id=p.id AND a.session_code='NIGHT'), '') AS n_at
+		FROM participants p
+		ORDER BY p.room_number ASC, p.full_name ASC`)
+	if err != nil {
+		return errJSON(c, fiber.StatusInternalServerError, "gagal memuat daftar peserta")
+	}
+	defer rows.Close()
+
+	list := make([]fiber.Map, 0)
+	for rows.Next() {
+		var p models.Participant
+		var isStay int
+		var mAt, nAt string
+		if err := rows.Scan(&p.ID, &p.QRToken, &p.FullName, &p.ParticipantType, &p.ArrivalSlot, &p.Division, &p.RoleTitle,
+			&p.CommitteeNotes, &p.TableLabel, &p.HallName, &p.HallFloor, &p.RoomNumber, &p.RoomFloor,
+			&p.RoomNotes, &p.ChildrenCount, &isStay, &mAt, &nAt); err == nil {
+			list = append(list, fiber.Map{
+				"id":                 p.ID,
+				"qr_token":           p.QRToken,
+				"full_name":          p.FullName,
+				"participant_type":   p.ParticipantType,
+				"arrival_slot":       p.ArrivalSlot,
+				"division":           p.Division,
+				"role_title":         p.RoleTitle,
+				"committee_notes":    p.CommitteeNotes,
+				"table_label":        p.TableLabel,
+				"hall_name":          p.HallName,
+				"hall_floor":         p.HallFloor,
+				"room_number":        p.RoomNumber,
+				"room_floor":         p.RoomFloor,
+				"room_notes":         p.RoomNotes,
+				"children_count":     p.ChildrenCount,
+				"is_staying":         isStay == 1,
+				"morning_checked_in": mAt != "",
+				"morning_at":         mAt,
+				"night_checked_in":   nAt != "",
+				"night_at":           nAt,
+			})
+		}
+	}
+	return okJSON(c, "OK", list)
+}
+
+func (h *Handler) AdminCreateParticipant(c *fiber.Ctx) error {
+	var body models.Participant
+	if err := c.BodyParser(&body); err != nil {
+		return errJSON(c, fiber.StatusBadRequest, "format data peserta tidak valid")
+	}
+	body.FullName = strings.TrimSpace(body.FullName)
+	if body.FullName == "" {
+		return errJSON(c, fiber.StatusBadRequest, "nama lengkap wajib diisi")
+	}
+	if body.ParticipantType == "" {
+		body.ParticipantType = "TIM_ELOK"
+	}
+	if body.ArrivalSlot == "" {
+		body.ArrivalSlot = "PAGI"
+	}
+	if body.Division == "" {
+		body.Division = "Operational"
+	}
+
+	tok, err := database.GenerateSecureToken(20)
+	if err != nil {
+		return errJSON(c, fiber.StatusInternalServerError, "gagal membuat token peserta")
+	}
+	stayInt := 0
+	if body.IsStaying {
+		stayInt = 1
+	}
+
+	res, err := h.DB.Exec(`
+		INSERT INTO participants (qr_token, full_name, participant_type, arrival_slot, division, role_title, committee_notes, table_label, hall_name, hall_floor, room_number, room_floor, room_notes, children_count, is_staying)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		tok, body.FullName, body.ParticipantType, body.ArrivalSlot, body.Division, body.RoleTitle,
+		body.CommitteeNotes, body.TableLabel, body.HallName, body.HallFloor, body.RoomNumber, body.RoomFloor, body.RoomNotes, body.ChildrenCount, stayInt,
+	)
+	if err != nil {
+		return errJSON(c, fiber.StatusInternalServerError, "gagal menambah peserta")
+	}
+	if body.RoomNumber != "" {
+		_, _ = h.DB.Exec(`INSERT OR IGNORE INTO room_handovers (room_number, status) VALUES (?, 'WAITING')`, body.RoomNumber)
+	}
+	id, _ := res.LastInsertId()
+	return okJSON(c, "Peserta ditambahkan", fiber.Map{"id": id, "qr_token": tok})
+}
+
+func (h *Handler) AdminUpdateParticipant(c *fiber.Ctx) error {
+	id := c.Params("id")
+	var body models.Participant
+	if err := c.BodyParser(&body); err != nil {
+		return errJSON(c, fiber.StatusBadRequest, "format data tidak valid")
+	}
+	stayInt := 0
+	if body.IsStaying {
+		stayInt = 1
+	}
+
+	_, err := h.DB.Exec(`
+		UPDATE participants
+		SET full_name = ?, participant_type = ?, arrival_slot = ?, division = ?, role_title = ?, committee_notes = ?,
+		    table_label = ?, hall_name = ?, hall_floor = ?, room_number = ?, room_floor = ?, room_notes = ?,
+		    children_count = ?, is_staying = ?, updated_at = ?
+		WHERE id = ?`,
+		strings.TrimSpace(body.FullName), body.ParticipantType, body.ArrivalSlot, body.Division, body.RoleTitle, body.CommitteeNotes,
+		body.TableLabel, body.HallName, body.HallFloor, body.RoomNumber, body.RoomFloor, body.RoomNotes,
+		body.ChildrenCount, stayInt, nowWIBString(), id,
+	)
+	if err != nil {
+		return errJSON(c, fiber.StatusInternalServerError, "gagal memperbarui peserta")
+	}
+	if body.RoomNumber != "" {
+		_, _ = h.DB.Exec(`INSERT OR IGNORE INTO room_handovers (room_number, status) VALUES (?, 'WAITING')`, body.RoomNumber)
+	}
+	return okJSON(c, "Data peserta diperbarui", nil)
+}
+
+func (h *Handler) AdminDeleteParticipant(c *fiber.Ctx) error {
+	id := c.Params("id")
+	if _, err := h.DB.Exec(`DELETE FROM participants WHERE id = ?`, id); err != nil {
+		return errJSON(c, fiber.StatusInternalServerError, "gagal menghapus peserta")
+	}
+	return okJSON(c, "Peserta dihapus", nil)
+}
+
+func (h *Handler) AdminImportParticipants(c *fiber.Ctx) error {
+	var body struct {
+		Rows []models.Participant `json:"rows"`
+	}
+	if err := c.BodyParser(&body); err != nil || len(body.Rows) == 0 {
+		return errJSON(c, fiber.StatusBadRequest, "daftar peserta untuk import kosong atau tidak valid")
+	}
+
+	inserted := 0
+	for _, r := range body.Rows {
+		name := strings.TrimSpace(r.FullName)
+		if name == "" {
+			continue
+		}
+		tok, err := database.GenerateSecureToken(20)
+		if err != nil {
+			continue
+		}
+		pType := r.ParticipantType
+		if pType == "" {
+			pType = "TIM_ELOK"
+		}
+		arr := r.ArrivalSlot
+		if arr == "" {
+			arr = "PAGI"
+		}
+		div := r.Division
+		if div == "" {
+			div = "Operational"
+		}
+		_, err = h.DB.Exec(`
+			INSERT INTO participants (qr_token, full_name, participant_type, arrival_slot, division, role_title, table_label, room_number, is_staying)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+			tok, name, pType, arr, div, r.RoleTitle, r.TableLabel, r.RoomNumber,
+		)
+		if err == nil {
+			inserted++
+			if r.RoomNumber != "" {
+				_, _ = h.DB.Exec(`INSERT OR IGNORE INTO room_handovers (room_number, status) VALUES (?, 'WAITING')`, r.RoomNumber)
+			}
+		}
+	}
+	return okJSON(c, fmt.Sprintf("%d peserta berhasil diimport", inserted), fiber.Map{"inserted": inserted})
+}
+
+func (h *Handler) AdminToggleAttendance(c *fiber.Ctx) error {
+	var body struct {
+		ParticipantID int64  `json:"participant_id"`
+		SessionCode   string `json:"session_code"` // MORNING | NIGHT
+		Present       bool   `json:"present"`
+		CheckedBy     string `json:"checked_by"`
+	}
+	if err := c.BodyParser(&body); err != nil {
+		return errJSON(c, fiber.StatusBadRequest, "format tidak valid")
+	}
+	sess := strings.ToUpper(strings.TrimSpace(body.SessionCode))
+	if sess != "MORNING" && sess != "NIGHT" {
+		return errJSON(c, fiber.StatusBadRequest, "session_code harus MORNING atau NIGHT")
+	}
+
+	if body.Present {
+		by := strings.TrimSpace(body.CheckedBy)
+		if by == "" {
+			by = "Panitia / LO"
+		}
+		_, err := h.DB.Exec(`
+			INSERT OR IGNORE INTO attendances (participant_id, session_code, checked_in_at, method, checked_by)
+			VALUES (?, ?, ?, 'MANUAL_LO', ?)`,
+			body.ParticipantID, sess, nowWIBString(), by,
+		)
+		if err != nil {
+			return errJSON(c, fiber.StatusInternalServerError, "gagal mencatat kehadiran")
+		}
+	} else {
+		_, err := h.DB.Exec(`DELETE FROM attendances WHERE participant_id = ? AND session_code = ?`, body.ParticipantID, sess)
+		if err != nil {
+			return errJSON(c, fiber.StatusInternalServerError, "gagal membatalkan kehadiran")
+		}
+	}
+
+	h.Hub.Broadcast("attendance_updated", fiber.Map{
+		"participant_id": body.ParticipantID,
+		"session_code":   sess,
+		"present":        body.Present,
+	})
+	return okJSON(c, "Status kehadiran diperbarui", nil)
+}
+
+func (h *Handler) AdminExportAttendanceCSV(c *fiber.Ctx) error {
+	rows, err := h.DB.Query(`
+		SELECT p.full_name, p.participant_type, p.division, p.table_label, p.room_number,
+		       COALESCE((SELECT checked_in_at FROM attendances a WHERE a.participant_id=p.id AND a.session_code='MORNING'), ''),
+		       COALESCE((SELECT checked_in_at FROM attendances a WHERE a.participant_id=p.id AND a.session_code='NIGHT'), '')
+		FROM participants p
+		ORDER BY p.division ASC, p.full_name ASC`)
+	if err != nil {
+		return errJSON(c, fiber.StatusInternalServerError, "gagal mengekspor data")
+	}
+	defer rows.Close()
+
+	var buf bytes.Buffer
+	w := csv.NewWriter(&buf)
+	_ = w.Write([]string{"Nama", "Kategori", "Divisi", "Meja", "Urut Kamar", "Hadir Pagi (WIB)", "Hadir Malam (WIB)"})
+	for rows.Next() {
+		var name, pType, div, tbl, rm, mAt, nAt string
+		if err := rows.Scan(&name, &pType, &div, &tbl, &rm, &mAt, &nAt); err == nil {
+			_ = w.Write([]string{name, pType, div, tbl, rm, mAt, nAt})
+		}
+	}
+	w.Flush()
+
+	c.Set("Content-Type", "text/csv; charset=utf-8")
+	c.Set("Content-Disposition", `attachment; filename="rekap_kehadiran_elok2027.csv"`)
+	return c.Send(buf.Bytes())
+}
+
+func (h *Handler) AdminListRooms(c *fiber.Ctx) error {
+	rows, err := h.DB.Query(`
+		SELECT room_number, physical_room_number, bed_type, children_count, status,
+		       picked_up_by_name, COALESCE(picked_up_at, ''), returned_by_name, COALESCE(returned_at, ''), notes
+		FROM room_handovers
+		ORDER BY room_number ASC`)
+	if err != nil {
+		return errJSON(c, fiber.StatusInternalServerError, "gagal memuat data 17 kamar")
+	}
+	defer rows.Close()
+
+	rooms := make([]fiber.Map, 0)
+	for rows.Next() {
+		var ho models.RoomHandover
+		if err := rows.Scan(&ho.RoomNumber, &ho.PhysicalRoomNumber, &ho.BedType, &ho.ChildrenCount, &ho.Status,
+			&ho.PickedUpByName, &ho.PickedUpAt, &ho.ReturnedByName, &ho.ReturnedAt, &ho.Notes); err == nil {
+
+			occRows, oErr := h.DB.Query(`SELECT id, full_name, participant_type, arrival_slot FROM participants WHERE room_number = ? ORDER BY id ASC`, ho.RoomNumber)
+			occupants := make([]fiber.Map, 0)
+			if oErr == nil {
+				for occRows.Next() {
+					var oid int64
+					var oname, otype, oarr string
+					if err := occRows.Scan(&oid, &oname, &otype, &oarr); err == nil {
+						occupants = append(occupants, fiber.Map{
+							"id":               oid,
+							"full_name":        oname,
+							"participant_type": otype,
+							"arrival_slot":     oarr,
+						})
+					}
+				}
+				_ = occRows.Close()
+			}
+
+			rooms = append(rooms, fiber.Map{
+				"room_number":          ho.RoomNumber,
+				"physical_room_number": ho.PhysicalRoomNumber,
+				"bed_type":             ho.BedType,
+				"children_count":       ho.ChildrenCount,
+				"status":               ho.Status,
+				"picked_up_by_name":    ho.PickedUpByName,
+				"picked_up_at":         ho.PickedUpAt,
+				"returned_by_name":     ho.ReturnedByName,
+				"returned_at":          ho.ReturnedAt,
+				"notes":                ho.Notes,
+				"occupants":            occupants,
+			})
+		}
+	}
+	return okJSON(c, "OK", rooms)
+}
+
+func (h *Handler) AdminUpdateRoomHandover(c *fiber.Ctx) error {
+	roomNum := strings.TrimSpace(c.Params("room_number"))
+	var body struct {
+		PhysicalRoomNumber string `json:"physical_room_number"`
+		BedType            string `json:"bed_type"`
+		Status             string `json:"status"` // WAITING | HANDED_OVER | RETURNED
+		PickedUpByName     string `json:"picked_up_by_name"`
+		ReturnedByName     string `json:"returned_by_name"`
+		Notes              string `json:"notes"`
+	}
+	if err := c.BodyParser(&body); err != nil {
+		return errJSON(c, fiber.StatusBadRequest, "format tidak valid")
+	}
+
+	st := strings.ToUpper(strings.TrimSpace(body.Status))
+	if st != "WAITING" && st != "HANDED_OVER" && st != "RETURNED" {
+		st = "WAITING"
+	}
+
+	var pickedAt, returnedAt interface{}
+	if st == "HANDED_OVER" {
+		pickedAt = nowWIBString()
+	} else if st == "RETURNED" {
+		returnedAt = nowWIBString()
+	}
+
+	_, err := h.DB.Exec(`
+		UPDATE room_handovers
+		SET physical_room_number = ?,
+		    bed_type = COALESCE(NULLIF(?, ''), bed_type),
+		    status = ?,
+		    picked_up_by_name = ?,
+		    picked_up_at = COALESCE(?, picked_up_at),
+		    returned_by_name = ?,
+		    returned_at = COALESCE(?, returned_at),
+		    notes = ?
+		WHERE room_number = ?`,
+		strings.TrimSpace(body.PhysicalRoomNumber), strings.TrimSpace(body.BedType), st,
+		strings.TrimSpace(body.PickedUpByName), pickedAt,
+		strings.TrimSpace(body.ReturnedByName), returnedAt,
+		sanitizeText(body.Notes, 200), roomNum,
+	)
+	if err != nil {
+		return errJSON(c, fiber.StatusInternalServerError, "gagal memperbarui status kunci kamar")
+	}
+
+	h.Hub.Broadcast("settings_updated", fiber.Map{"room_number": roomNum, "status": st})
+	return okJSON(c, "Status kamar diperbarui", nil)
+}
+
+func (h *Handler) AdminListRundown(c *fiber.Ctx) error {
+	rows, err := h.DB.Query(`
+		SELECT id, day_label, block_name, start_time, end_time, duration_mins, title, public_title, pic_label, dress_code, is_public, sort_order, is_active
+		FROM rundown_items ORDER BY sort_order ASC`)
+	if err != nil {
+		return errJSON(c, fiber.StatusInternalServerError, "gagal memuat rundown lengkap")
+	}
+	defer rows.Close()
+
+	list := make([]models.RundownItem, 0)
+	for rows.Next() {
+		var it models.RundownItem
+		var isPub, isAct int
+		if err := rows.Scan(&it.ID, &it.DayLabel, &it.BlockName, &it.StartTime, &it.EndTime, &it.DurationMins,
+			&it.Title, &it.PublicTitle, &it.PICLabel, &it.DressCode, &isPub, &it.SortOrder, &isAct); err == nil {
+			it.IsPublic = isPub == 1
+			it.IsActive = isAct == 1
+			list = append(list, it)
+		}
+	}
+	return okJSON(c, "OK", list)
+}
+
+func (h *Handler) AdminUpdateRundownItem(c *fiber.Ctx) error {
+	id := c.Params("id")
+	var body models.RundownItem
+	if err := c.BodyParser(&body); err != nil {
+		return errJSON(c, fiber.StatusBadRequest, "format rundown tidak valid")
+	}
+	pubInt := 0
+	if body.IsPublic {
+		pubInt = 1
+	}
+	_, err := h.DB.Exec(`
+		UPDATE rundown_items
+		SET start_time = ?, end_time = ?, duration_mins = ?, title = ?, public_title = ?, pic_label = ?, dress_code = ?, is_public = ?
+		WHERE id = ?`,
+		body.StartTime, body.EndTime, body.DurationMins, body.Title, body.PublicTitle, body.PICLabel, body.DressCode, pubInt, id,
+	)
+	if err != nil {
+		return errJSON(c, fiber.StatusInternalServerError, "gagal memperbarui item rundown")
+	}
+	h.Hub.Broadcast("settings_updated", fiber.Map{"rundown_updated": id})
+	return okJSON(c, "Item rundown diperbarui", nil)
+}
+
+func (h *Handler) AdminActivateRundownItem(c *fiber.Ctx) error {
+	id := c.Params("id")
+	_, _ = h.DB.Exec(`UPDATE rundown_items SET is_active = 0`)
+	_, err := h.DB.Exec(`UPDATE rundown_items SET is_active = 1 WHERE id = ?`, id)
+	if err != nil {
+		return errJSON(c, fiber.StatusInternalServerError, "gagal mengaktifkan sesi rundown")
+	}
+	h.Hub.Broadcast("settings_updated", fiber.Map{"active_rundown_id": id})
+	return okJSON(c, "Sesi aktif rundown diperbarui", nil)
+}
+
+func (h *Handler) AdminUpdateSettings(c *fiber.Ctx) error {
+	var body map[string]string
+	if err := c.BodyParser(&body); err != nil {
+		return errJSON(c, fiber.StatusBadRequest, "format pengaturan tidak valid")
+	}
+
+	allowed := map[string]bool{
+		"event_title":                    true,
+		"venue_name":                     true,
+		"venue_masked_name":              true,
+		"reveal_venue_name":              true,
+		"default_hall_name":              true,
+		"default_hall_floor":             true,
+		"prayer_location":                true,
+		"dining_location":                true,
+		"luggage_location":               true,
+		"checkout_info":                  true,
+		"dresscode_day":                  true,
+		"dresscode_night":                true,
+		"yel_yel_lyrics":                 true,
+		"active_checkin_session":         true,
+		"room_reveal_enabled":            true,
+		"allow_participant_photo_upload": true,
+		"live_announcement":              true,
+		"gdrive_documentation_url":       true,
+	}
+
+	for k, v := range body {
+		if allowed[k] {
+			if err := h.setSetting(k, strings.TrimSpace(v)); err != nil {
+				return errJSON(c, fiber.StatusInternalServerError, "gagal menyimpan pengaturan "+k)
+			}
+		}
+	}
+
+	h.Hub.Broadcast("settings_updated", body)
+	return okJSON(c, "Pengaturan acara diperbarui", nil)
+}
+
+func (h *Handler) AdminTimekeeperControl(c *fiber.Ctx) error {
+	var body struct {
+		Action       string `json:"action"` // start | pause | reset | adjust_sec | set_session | flash_cue
+		SessionTitle string `json:"session_title"`
+		PICLabel     string `json:"pic_label"`
+		DurationSec  int    `json:"duration_sec"`
+		DeltaSec     int    `json:"delta_sec"`
+		FlashCueText string `json:"flash_cue_text"`
+	}
+	if err := c.BodyParser(&body); err != nil {
+		return errJSON(c, fiber.StatusBadRequest, "format perintah timer tidak valid")
+	}
+
+	st := h.getTimerState()
+	nowMs := time.Now().UnixMilli()
+
+	switch strings.ToLower(strings.TrimSpace(body.Action)) {
+	case "set_session":
+		if body.SessionTitle != "" {
+			st.SessionTitle = body.SessionTitle
+		}
+		if body.PICLabel != "" {
+			st.PICLabel = body.PICLabel
+		}
+		if body.DurationSec > 0 {
+			st.DurationSec = body.DurationSec
+			st.RemainingSec = body.DurationSec
+		}
+		st.Status = "STOPPED"
+		st.EndsAtUnixMs = 0
+		st.FlashCueText = ""
+	case "start":
+		if st.RemainingSec <= 0 {
+			st.RemainingSec = st.DurationSec
+		}
+		st.Status = "RUNNING"
+		st.EndsAtUnixMs = nowMs + int64(st.RemainingSec)*1000
+	case "pause":
+		if st.Status == "RUNNING" && st.EndsAtUnixMs > 0 {
+			rem := int((st.EndsAtUnixMs - nowMs + 999) / 1000)
+			if rem < 0 {
+				rem = 0
+			}
+			st.RemainingSec = rem
+		}
+		st.Status = "PAUSED"
+		st.EndsAtUnixMs = 0
+	case "reset":
+		st.Status = "STOPPED"
+		st.RemainingSec = st.DurationSec
+		st.EndsAtUnixMs = 0
+		st.FlashCueText = ""
+	case "adjust_sec":
+		st.RemainingSec += body.DeltaSec
+		if st.RemainingSec < 0 {
+			st.RemainingSec = 0
+		}
+		if st.Status == "RUNNING" {
+			st.EndsAtUnixMs = nowMs + int64(st.RemainingSec)*1000
+		}
+	case "flash_cue":
+		st.FlashCueText = sanitizeText(body.FlashCueText, 120)
+	default:
+		return errJSON(c, fiber.StatusBadRequest, "aksi timekeeper tidak dikenali")
+	}
+
+	if err := h.saveTimerState(st); err != nil {
+		return errJSON(c, fiber.StatusInternalServerError, "gagal menyimpan status timer")
+	}
+	h.Hub.Broadcast("timer_updated", st)
+	return okJSON(c, "Timer diperbarui", st)
+}
+
+func (h *Handler) AdminListQuizQuestions(c *fiber.Ctx) error {
+	rows, err := h.DB.Query(`
+		SELECT id, sort_order, question_text, option_a, option_b, option_c, option_d, correct_option, time_limit_sec, points_base
+		FROM quiz_questions ORDER BY sort_order ASC, id ASC`)
+	if err != nil {
+		return errJSON(c, fiber.StatusInternalServerError, "gagal memuat bank soal quiz")
+	}
+	defer rows.Close()
+
+	qs := make([]models.QuizQuestion, 0)
+	for rows.Next() {
+		var q models.QuizQuestion
+		if err := rows.Scan(&q.ID, &q.SortOrder, &q.QuestionText, &q.OptionA, &q.OptionB, &q.OptionC, &q.OptionD, &q.CorrectOption, &q.TimeLimitSec, &q.PointsBase); err == nil {
+			qs = append(qs, q)
+		}
+	}
+	return okJSON(c, "OK", qs)
+}
+
+func (h *Handler) AdminSaveQuizQuestion(c *fiber.Ctx) error {
+	var body models.QuizQuestion
+	if err := c.BodyParser(&body); err != nil {
+		return errJSON(c, fiber.StatusBadRequest, "format soal tidak valid")
+	}
+	body.CorrectOption = strings.ToUpper(strings.TrimSpace(body.CorrectOption))
+	if body.QuestionText == "" || (body.CorrectOption != "A" && body.CorrectOption != "B" && body.CorrectOption != "C" && body.CorrectOption != "D") {
+		return errJSON(c, fiber.StatusBadRequest, "pertanyaan dan kunci jawaban (A/B/C/D) wajib diisi")
+	}
+	if body.TimeLimitSec <= 0 {
+		body.TimeLimitSec = 20
+	}
+	if body.PointsBase <= 0 {
+		body.PointsBase = 500
+	}
+
+	if body.ID > 0 {
+		_, err := h.DB.Exec(`
+			UPDATE quiz_questions SET sort_order=?, question_text=?, option_a=?, option_b=?, option_c=?, option_d=?, correct_option=?, time_limit_sec=?, points_base=?
+			WHERE id=?`,
+			body.SortOrder, body.QuestionText, body.OptionA, body.OptionB, body.OptionC, body.OptionD, body.CorrectOption, body.TimeLimitSec, body.PointsBase, body.ID,
+		)
+		if err != nil {
+			return errJSON(c, fiber.StatusInternalServerError, "gagal memperbarui soal")
+		}
+		return okJSON(c, "Soal diperbarui", body)
+	}
+
+	res, err := h.DB.Exec(`
+		INSERT INTO quiz_questions (sort_order, question_text, option_a, option_b, option_c, option_d, correct_option, time_limit_sec, points_base)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		body.SortOrder, body.QuestionText, body.OptionA, body.OptionB, body.OptionC, body.OptionD, body.CorrectOption, body.TimeLimitSec, body.PointsBase,
+	)
+	if err != nil {
+		return errJSON(c, fiber.StatusInternalServerError, "gagal menambah soal")
+	}
+	body.ID, _ = res.LastInsertId()
+	return okJSON(c, "Soal ditambahkan", body)
+}
+
+func (h *Handler) AdminDeleteQuizQuestion(c *fiber.Ctx) error {
+	id := c.Params("id")
+	if _, err := h.DB.Exec(`DELETE FROM quiz_questions WHERE id = ?`, id); err != nil {
+		return errJSON(c, fiber.StatusInternalServerError, "gagal menghapus soal")
+	}
+	return okJSON(c, "Soal dihapus", nil)
+}
+
+func (h *Handler) AdminQuizControl(c *fiber.Ctx) error {
+	var body struct {
+		Action     string `json:"action"` // open_question | reveal_answer | show_leaderboard | reset_quiz
+		QuestionID int64  `json:"question_id"`
+	}
+	if err := c.BodyParser(&body); err != nil {
+		return errJSON(c, fiber.StatusBadRequest, "format kontrol quiz tidak valid")
+	}
+
+	st := h.getQuizState()
+	nowMs := time.Now().UnixMilli()
+
+	switch strings.ToLower(strings.TrimSpace(body.Action)) {
+	case "open_question":
+		var timeLimit int
+		if err := h.DB.QueryRow(`SELECT time_limit_sec FROM quiz_questions WHERE id = ?`, body.QuestionID).Scan(&timeLimit); err != nil {
+			return errJSON(c, fiber.StatusNotFound, "soal quiz tidak ditemukan")
+		}
+		if timeLimit <= 0 {
+			timeLimit = 20
+		}
+		st.Status = "QUESTION_OPEN"
+		st.ActiveQuestionID = body.QuestionID
+		st.OpenedAtUnixMs = nowMs
+		st.EndsAtUnixMs = nowMs + int64(timeLimit)*1000
+	case "reveal_answer":
+		st.Status = "ANSWER_REVEALED"
+	case "show_leaderboard":
+		st.Status = "LEADERBOARD"
+	case "reset_quiz":
+		_, _ = h.DB.Exec(`DELETE FROM quiz_answers`)
+		st = models.QuizLiveState{Status: "IDLE", ActiveQuestionID: 0}
+	default:
+		return errJSON(c, fiber.StatusBadRequest, "aksi quiz tidak dikenali")
+	}
+
+	if err := h.saveQuizState(st); err != nil {
+		return errJSON(c, fiber.StatusInternalServerError, "gagal menyimpan status quiz")
+	}
+	h.Hub.Broadcast("quiz_updated", st)
+	return okJSON(c, "Status Quiz diperbarui", st)
+}
+
+func (h *Handler) AdminUploadPhoto(c *fiber.Ctx) error {
+	fh, err := c.FormFile("photo")
+	if err != nil {
+		return errJSON(c, fiber.StatusBadRequest, "file foto tidak ditemukan")
+	}
+	if fh.Size > 10*1024*1024 {
+		return errJSON(c, fiber.StatusRequestEntityTooLarge, "ukuran foto melebihi batas 10 MB")
+	}
+
+	src, err := fh.Open()
+	if err != nil {
+		return errJSON(c, fiber.StatusInternalServerError, "gagal membuka file foto")
+	}
+	defer src.Close()
+
+	sniff := make([]byte, 512)
+	n, _ := io.ReadFull(src, sniff)
+	mimeType := http.DetectContentType(sniff[:n])
+	var ext string
+	switch mimeType {
+	case "image/jpeg":
+		ext = ".jpg"
+	case "image/png":
+		ext = ".png"
+	case "image/webp":
+		ext = ".webp"
+	default:
+		return errJSON(c, fiber.StatusBadRequest, "format foto hanya mendukung JPG, PNG, atau WebP")
+	}
+	_, _ = src.Seek(0, io.SeekStart)
+
+	newName := uuid.NewString() + ext
+	dstPath := filepath.Join(h.Cfg.UploadDir, newName)
+	dst, err := os.Create(dstPath)
+	if err != nil {
+		return errJSON(c, fiber.StatusInternalServerError, "gagal menyimpan file foto")
+	}
+	if _, err := io.Copy(dst, src); err != nil {
+		_ = dst.Close()
+		_ = os.Remove(dstPath)
+		return errJSON(c, fiber.StatusInternalServerError, "gagal menulis foto")
+	}
+	_ = dst.Close()
+
+	caption := sanitizeText(c.FormValue("caption"), 120)
+	category := sanitizeText(c.FormValue("category"), 40)
+	if category == "" {
+		category = "Dokumentasi Panitia"
+	}
+	uploader := sanitizeText(c.FormValue("uploader_name"), 40)
+	if uploader == "" {
+		uploader = "Panitia"
+	}
+
+	res, err := h.DB.Exec(`
+		INSERT INTO photos (file_name, source_type, uploader_name, uploader_division, caption, category, is_featured, is_approved, created_at)
+		VALUES (?, 'OFFICIAL_FG', ?, 'Panitia', ?, ?, 1, 1, ?)`,
+		newName, uploader, caption, category, nowWIBString(),
+	)
+	if err != nil {
+		_ = os.Remove(dstPath)
+		return errJSON(c, fiber.StatusInternalServerError, "gagal menyimpan data foto")
+	}
+	id, _ := res.LastInsertId()
+	h.Hub.Broadcast("photo_added", fiber.Map{"id": id, "url": "/uploads/photos/" + newName})
+	return okJSON(c, "Foto dokumentasi diunggah", fiber.Map{"id": id, "url": "/uploads/photos/" + newName})
+}
+
+func (h *Handler) AdminUpdatePhotoVisibility(c *fiber.Ctx) error {
+	id := c.Params("id")
+	var body struct {
+		IsApproved *bool `json:"is_approved"`
+		IsFeatured *bool `json:"is_featured"`
+	}
+	if err := c.BodyParser(&body); err != nil {
+		return errJSON(c, fiber.StatusBadRequest, "format tidak valid")
+	}
+	if body.IsApproved != nil {
+		val := 0
+		if *body.IsApproved {
+			val = 1
+		}
+		_, _ = h.DB.Exec(`UPDATE photos SET is_approved = ? WHERE id = ?`, val, id)
+	}
+	if body.IsFeatured != nil {
+		val := 0
+		if *body.IsFeatured {
+			val = 1
+		}
+		_, _ = h.DB.Exec(`UPDATE photos SET is_featured = ? WHERE id = ?`, val, id)
+	}
+	h.Hub.Broadcast("photo_moderated", fiber.Map{"id": id})
+	return okJSON(c, "Visibilitas foto diperbarui", nil)
+}
+
+func (h *Handler) AdminDeletePhoto(c *fiber.Ctx) error {
+	id := c.Params("id")
+	var fn string
+	_ = h.DB.QueryRow(`SELECT file_name FROM photos WHERE id = ?`, id).Scan(&fn)
+	if _, err := h.DB.Exec(`DELETE FROM photos WHERE id = ?`, id); err != nil {
+		return errJSON(c, fiber.StatusInternalServerError, "gagal menghapus foto")
+	}
+	if fn != "" {
+		_ = os.Remove(filepath.Join(h.Cfg.UploadDir, fn))
+	}
+	h.Hub.Broadcast("photo_moderated", fiber.Map{"id": id, "deleted": true})
+	return okJSON(c, "Foto dihapus", nil)
+}
+
+// --- F8: Materials, PPT, Documents & Video Importer (Admin) ---
+
+func (h *Handler) AdminListMaterials(c *fiber.Ctx) error {
+	rows, err := h.DB.Query(`
+		SELECT id, title, category, description, item_type, file_name, original_name, mime_type, file_size, external_url, is_public, uploaded_by, created_at
+		FROM materials ORDER BY created_at DESC, id DESC`)
+	if err != nil {
+		return errJSON(c, fiber.StatusInternalServerError, "gagal memuat daftar materi")
+	}
+	defer rows.Close()
+
+	list := make([]models.MaterialItem, 0)
+	for rows.Next() {
+		var m models.MaterialItem
+		var isPub int
+		if err := rows.Scan(&m.ID, &m.Title, &m.Category, &m.Description, &m.ItemType, &m.FileName,
+			&m.OriginalName, &m.MimeType, &m.FileSize, &m.ExternalURL, &isPub, &m.UploadedBy, &m.CreatedAt); err == nil {
+			m.IsPublic = isPub == 1
+			if m.ItemType == "LINK" {
+				m.DownloadURL = m.ExternalURL
+			} else {
+				m.DownloadURL = "/uploads/materials/" + m.FileName
+			}
+			list = append(list, m)
+		}
+	}
+	return okJSON(c, "OK", list)
+}
+
+func (h *Handler) AdminCreateMaterial(c *fiber.Ctx) error {
+	title := sanitizeText(c.FormValue("title"), 120)
+	category := sanitizeText(c.FormValue("category"), 60)
+	if category == "" {
+		category = "Materi Paparan"
+	}
+	description := sanitizeText(c.FormValue("description"), 240)
+	uploadedBy := sanitizeText(c.FormValue("uploaded_by"), 60)
+	if uploadedBy == "" {
+		uploadedBy = "Panitia"
+	}
+	isPublic := 1
+	if strings.ToLower(strings.TrimSpace(c.FormValue("is_public"))) == "false" {
+		isPublic = 0
+	}
+
+	externalURL := strings.TrimSpace(c.FormValue("external_url"))
+	fh, fileErr := c.FormFile("file")
+
+	if fileErr == nil && fh != nil {
+		origName := filepath.Base(fh.Filename)
+		if title == "" {
+			title = origName
+		}
+		ext := strings.ToLower(filepath.Ext(origName))
+		// Block dangerous executable/script extensions while allowing all document, slide, spreadsheet, archive, image, audio, and video formats
+		blockedExt := map[string]bool{".exe": true, ".bat": true, ".cmd": true, ".ps1": true, ".sh": true, ".vbs": true, ".msi": true, ".dll": true, ".html": true, ".htm": true, ".js": true}
+		if blockedExt[ext] {
+			return errJSON(c, fiber.StatusBadRequest, "ekstensi file tersebut diblokir demi keamanan")
+		}
+
+		src, err := fh.Open()
+		if err != nil {
+			return errJSON(c, fiber.StatusInternalServerError, "gagal membuka file")
+		}
+		defer src.Close()
+
+		sniff := make([]byte, 512)
+		n, _ := io.ReadFull(src, sniff)
+		detectedMime := http.DetectContentType(sniff[:n])
+		_, _ = src.Seek(0, io.SeekStart)
+
+		_ = os.MkdirAll(h.Cfg.MaterialsDir, 0755)
+		newName := uuid.NewString() + ext
+		dstPath := filepath.Join(h.Cfg.MaterialsDir, newName)
+		dst, err := os.Create(dstPath)
+		if err != nil {
+			return errJSON(c, fiber.StatusInternalServerError, "gagal menyimpan file materi")
+		}
+		written, err := io.Copy(dst, src)
+		_ = dst.Close()
+		if err != nil {
+			_ = os.Remove(dstPath)
+			return errJSON(c, fiber.StatusInternalServerError, "gagal menulis file materi")
+		}
+
+		res, err := h.DB.Exec(`
+			INSERT INTO materials (title, category, description, item_type, file_name, original_name, mime_type, file_size, external_url, is_public, uploaded_by, created_at)
+			VALUES (?, ?, ?, 'FILE', ?, ?, ?, ?, '', ?, ?, ?)`,
+			title, category, description, newName, origName, detectedMime, written, isPublic, uploadedBy, nowWIBString(),
+		)
+		if err != nil {
+			_ = os.Remove(dstPath)
+			return errJSON(c, fiber.StatusInternalServerError, "gagal menyimpan metadata materi")
+		}
+		id, _ := res.LastInsertId()
+		h.Hub.Broadcast("settings_updated", fiber.Map{"material_added": id})
+		return okJSON(c, "Materi berhasil diunggah", fiber.Map{
+			"id":           id,
+			"title":        title,
+			"download_url": "/uploads/materials/" + newName,
+		})
+	}
+
+	if externalURL != "" {
+		if !strings.HasPrefix(externalURL, "http://") && !strings.HasPrefix(externalURL, "https://") {
+			return errJSON(c, fiber.StatusBadRequest, "tautan eksternal harus diawali http:// atau https://")
+		}
+		if title == "" {
+			title = "Tautan Materi Acara"
+		}
+		res, err := h.DB.Exec(`
+			INSERT INTO materials (title, category, description, item_type, external_url, is_public, uploaded_by, created_at)
+			VALUES (?, ?, ?, 'LINK', ?, ?, ?, ?)`,
+			title, category, description, externalURL, isPublic, uploadedBy, nowWIBString(),
+		)
+		if err != nil {
+			return errJSON(c, fiber.StatusInternalServerError, "gagal menyimpan tautan materi")
+		}
+		id, _ := res.LastInsertId()
+		h.Hub.Broadcast("settings_updated", fiber.Map{"material_added": id})
+		return okJSON(c, "Tautan materi berhasil ditambahkan", fiber.Map{"id": id, "title": title})
+	}
+
+	return errJSON(c, fiber.StatusBadRequest, "pilih file untuk diunggah atau masukkan tautan eksternal")
+}
+
+func (h *Handler) AdminDeleteMaterial(c *fiber.Ctx) error {
+	id := c.Params("id")
+	var fn string
+	_ = h.DB.QueryRow(`SELECT file_name FROM materials WHERE id = ?`, id).Scan(&fn)
+	if _, err := h.DB.Exec(`DELETE FROM materials WHERE id = ?`, id); err != nil {
+		return errJSON(c, fiber.StatusInternalServerError, "gagal menghapus materi")
+	}
+	if fn != "" {
+		_ = os.Remove(filepath.Join(h.Cfg.MaterialsDir, fn))
+	}
+	return okJSON(c, "Materi dihapus", nil)
+}

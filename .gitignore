@@ -1,0 +1,27 @@
+# Office temporary lock files
+~$*.pptx
+~$*.xlsx
+~$*.docx
+
+# Secrets & Environment
+.env
+**/.env
+
+# SQLite Database & WAL files
+elokhub/backend/storage/data/*.db
+elokhub/backend/storage/data/*.db-shm
+elokhub/backend/storage/data/*.db-wal
+
+# Uploaded Media (keep directories via .gitkeep)
+elokhub/backend/storage/uploads/photos/*
+!elokhub/backend/storage/uploads/photos/.gitkeep
+elokhub/backend/storage/uploads/materials/*
+!elokhub/backend/storage/uploads/materials/.gitkeep
+
+# Build Artifacts & Dependencies
+elokhub/backend/*.exe
+elokhub/backend/tmp/
+elokhub/frontend/node_modules/
+elokhub/frontend/dist/
+.DS_Store
+Thumbs.db

@@ -1,0 +1,21 @@
+# Secrets & Environment
+.env
+backend/.env
+frontend/.env
+
+# SQLite Database & WAL files
+backend/storage/data/*.db
+backend/storage/data/*.db-shm
+backend/storage/data/*.db-wal
+
+# Uploaded Photos (keep directory via .gitkeep)
+backend/storage/uploads/photos/*
+!backend/storage/uploads/photos/.gitkeep
+
+# Build Artifacts & Dependencies
+backend/*.exe
+backend/tmp/
+frontend/node_modules/
+frontend/dist/
+.DS_Store
+Thumbs.db

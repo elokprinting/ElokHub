@@ -1,0 +1,200 @@
+package database
+
+import (
+	"database/sql"
+	"fmt"
+	"os"
+	"path/filepath"
+
+	_ "modernc.org/sqlite"
+)
+
+func ConnectAndMigrate(dbPath string) (*sql.DB, error) {
+	dir := filepath.Dir(dbPath)
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		return nil, fmt.Errorf("create db dir: %w", err)
+	}
+
+	db, err := sql.Open("sqlite", dbPath)
+	if err != nil {
+		return nil, fmt.Errorf("open sqlite: %w", err)
+	}
+
+	// Single writer friendliness + WAL concurrency for SQLite
+	db.SetMaxOpenConns(1)
+
+	pragmas := []string{
+		"PRAGMA journal_mode = WAL;",
+		"PRAGMA busy_timeout = 5000;",
+		"PRAGMA synchronous = NORMAL;",
+		"PRAGMA foreign_keys = ON;",
+	}
+	for _, p := range pragmas {
+		if _, err := db.Exec(p); err != nil {
+			_ = db.Close()
+			return nil, fmt.Errorf("exec pragma %s: %w", p, err)
+		}
+	}
+
+	if err := runMigrations(db); err != nil {
+		_ = db.Close()
+		return nil, err
+	}
+
+	return db, nil
+}
+
+func runMigrations(db *sql.DB) error {
+	schema := `
+	CREATE TABLE IF NOT EXISTS participants (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		qr_token TEXT UNIQUE NOT NULL,
+		full_name TEXT NOT NULL,
+		participant_type TEXT NOT NULL DEFAULT 'TIM_ELOK',
+		arrival_slot TEXT NOT NULL DEFAULT 'PAGI',
+		division TEXT NOT NULL,
+		role_title TEXT NOT NULL DEFAULT '',
+		committee_notes TEXT NOT NULL DEFAULT '',
+		table_label TEXT NOT NULL DEFAULT '',
+		hall_name TEXT NOT NULL DEFAULT '',
+		hall_floor TEXT NOT NULL DEFAULT '',
+		room_number TEXT NOT NULL DEFAULT '',
+		room_floor TEXT NOT NULL DEFAULT '',
+		room_notes TEXT NOT NULL DEFAULT '',
+		children_count INTEGER NOT NULL DEFAULT 0,
+		is_staying INTEGER NOT NULL DEFAULT 1,
+		created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+		updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+	);
+
+	CREATE TABLE IF NOT EXISTS attendances (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		participant_id INTEGER NOT NULL,
+		session_code TEXT NOT NULL,
+		checked_in_at DATETIME NOT NULL,
+		method TEXT NOT NULL,
+		checked_by TEXT NOT NULL DEFAULT '',
+		UNIQUE(participant_id, session_code),
+		FOREIGN KEY(participant_id) REFERENCES participants(id) ON DELETE CASCADE
+	);
+
+	CREATE TABLE IF NOT EXISTS room_handovers (
+		room_number TEXT PRIMARY KEY,
+		physical_room_number TEXT NOT NULL DEFAULT '',
+		bed_type TEXT NOT NULL DEFAULT 'Twin Bed',
+		children_count INTEGER NOT NULL DEFAULT 0,
+		status TEXT NOT NULL DEFAULT 'WAITING',
+		picked_up_by_name TEXT NOT NULL DEFAULT '',
+		picked_up_at DATETIME NULL,
+		returned_by_name TEXT NOT NULL DEFAULT '',
+		returned_at DATETIME NULL,
+		notes TEXT NOT NULL DEFAULT ''
+	);
+
+	CREATE TABLE IF NOT EXISTS rundown_items (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		day_label TEXT NOT NULL,
+		block_name TEXT NOT NULL,
+		start_time TEXT NOT NULL,
+		end_time TEXT NOT NULL,
+		duration_mins INTEGER NOT NULL DEFAULT 0,
+		title TEXT NOT NULL,
+		public_title TEXT NOT NULL DEFAULT '',
+		pic_label TEXT NOT NULL DEFAULT '',
+		dress_code TEXT NOT NULL DEFAULT '',
+		is_public INTEGER NOT NULL DEFAULT 1,
+		sort_order INTEGER NOT NULL,
+		is_active INTEGER NOT NULL DEFAULT 0
+	);
+
+	CREATE TABLE IF NOT EXISTS photos (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		file_name TEXT NOT NULL,
+		source_type TEXT NOT NULL DEFAULT 'INSTAN_CAMERA',
+		participant_id INTEGER NULL,
+		uploader_name TEXT NOT NULL DEFAULT 'Panitia',
+		uploader_division TEXT NOT NULL DEFAULT '',
+		caption TEXT NOT NULL DEFAULT '',
+		category TEXT NOT NULL DEFAULT 'Momen Acara',
+		is_featured INTEGER NOT NULL DEFAULT 0,
+		is_approved INTEGER NOT NULL DEFAULT 1,
+		created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+		FOREIGN KEY(participant_id) REFERENCES participants(id) ON DELETE SET NULL
+	);
+
+	CREATE TABLE IF NOT EXISTS photo_reactions (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		photo_id INTEGER NOT NULL,
+		participant_id INTEGER NOT NULL,
+		emoji TEXT NOT NULL,
+		created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+		UNIQUE(photo_id, participant_id),
+		FOREIGN KEY(photo_id) REFERENCES photos(id) ON DELETE CASCADE,
+		FOREIGN KEY(participant_id) REFERENCES participants(id) ON DELETE CASCADE
+	);
+
+	CREATE TABLE IF NOT EXISTS participant_notes (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		participant_id INTEGER NOT NULL,
+		note_type TEXT NOT NULL,
+		session_ref TEXT NOT NULL DEFAULT '',
+		content TEXT NOT NULL,
+		show_on_wall INTEGER NOT NULL DEFAULT 1,
+		updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+		FOREIGN KEY(participant_id) REFERENCES participants(id) ON DELETE CASCADE
+	);
+
+	CREATE TABLE IF NOT EXISTS quiz_questions (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		sort_order INTEGER NOT NULL,
+		question_text TEXT NOT NULL,
+		option_a TEXT NOT NULL,
+		option_b TEXT NOT NULL,
+		option_c TEXT NOT NULL,
+		option_d TEXT NOT NULL,
+		correct_option TEXT NOT NULL,
+		time_limit_sec INTEGER NOT NULL DEFAULT 20,
+		points_base INTEGER NOT NULL DEFAULT 500
+	);
+
+	CREATE TABLE IF NOT EXISTS quiz_answers (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		question_id INTEGER NOT NULL,
+		participant_id INTEGER NOT NULL,
+		selected_option TEXT NOT NULL,
+		is_correct INTEGER NOT NULL DEFAULT 0,
+		response_ms INTEGER NOT NULL DEFAULT 0,
+		score_awarded INTEGER NOT NULL DEFAULT 0,
+		answered_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+		UNIQUE(question_id, participant_id),
+		FOREIGN KEY(question_id) REFERENCES quiz_questions(id) ON DELETE CASCADE,
+		FOREIGN KEY(participant_id) REFERENCES participants(id) ON DELETE CASCADE
+	);
+
+	CREATE TABLE IF NOT EXISTS event_settings (
+		key TEXT PRIMARY KEY,
+		value TEXT NOT NULL
+	);
+
+	CREATE TABLE IF NOT EXISTS materials (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		title TEXT NOT NULL,
+		category TEXT NOT NULL DEFAULT 'Materi Paparan',
+		description TEXT NOT NULL DEFAULT '',
+		item_type TEXT NOT NULL DEFAULT 'FILE',
+		file_name TEXT NOT NULL DEFAULT '',
+		original_name TEXT NOT NULL DEFAULT '',
+		mime_type TEXT NOT NULL DEFAULT '',
+		file_size INTEGER NOT NULL DEFAULT 0,
+		external_url TEXT NOT NULL DEFAULT '',
+		is_public INTEGER NOT NULL DEFAULT 1,
+		uploaded_by TEXT NOT NULL DEFAULT 'Panitia',
+		created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+	);
+	`
+
+	if _, err := db.Exec(schema); err != nil {
+		return fmt.Errorf("migrate schema: %w", err)
+	}
+	return nil
+}

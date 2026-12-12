@@ -1,0 +1,138 @@
+package app
+
+import (
+	"bufio"
+	"database/sql"
+	"time"
+
+	"elokhub/backend/internal/config"
+	"elokhub/backend/internal/handlers"
+	"elokhub/backend/internal/middleware"
+	"elokhub/backend/internal/models"
+	"elokhub/backend/internal/realtime"
+
+	"github.com/gofiber/fiber/v2"
+	"github.com/gofiber/fiber/v2/middleware/cors"
+	"github.com/gofiber/fiber/v2/middleware/logger"
+	"github.com/gofiber/fiber/v2/middleware/recover"
+)
+
+func NewFiberApp(db *sql.DB, cfg *config.Config, hub *realtime.Hub) *fiber.App {
+	app := fiber.New(fiber.Config{
+		AppName:   "ElokHub Backend API v1",
+		BodyLimit: 150 * 1024 * 1024, // 150 MB max for video/presentation materials; photo handlers enforce 10 MB
+	})
+
+	app.Use(recover.New())
+	app.Use(logger.New())
+	app.Use(middleware.SecurityHeaders())
+	app.Use(cors.New(cors.Config{
+		AllowOrigins:     cfg.FrontendOrigin,
+		AllowHeaders:     "Origin, Content-Type, Accept, Authorization",
+		AllowMethods:     "GET, POST, PUT, DELETE, OPTIONS",
+		AllowCredentials: true,
+	}))
+
+	// Public uploaded photo serving with Canvas-safe CORS header
+	app.Use("/uploads/photos", func(c *fiber.Ctx) error {
+		c.Set("Access-Control-Allow-Origin", "*")
+		c.Set("Cache-Control", "public, max-age=86400")
+		return c.Next()
+	})
+	app.Static("/uploads/photos", cfg.UploadDir)
+
+	// Public uploaded materials serving with nosniff + download-friendly headers
+	app.Use("/uploads/materials", func(c *fiber.Ctx) error {
+		c.Set("X-Content-Type-Options", "nosniff")
+		c.Set("Cache-Control", "public, max-age=3600")
+		return c.Next()
+	})
+	app.Static("/uploads/materials", cfg.MaterialsDir)
+
+	h := handlers.New(db, cfg, hub)
+
+	app.Get("/api/health", func(c *fiber.Ctx) error {
+		var pCount, rCount, qCount, rmCount int
+		_ = db.QueryRow(`SELECT COUNT(*) FROM participants`).Scan(&pCount)
+		_ = db.QueryRow(`SELECT COUNT(*) FROM rundown_items`).Scan(&rCount)
+		_ = db.QueryRow(`SELECT COUNT(*) FROM quiz_questions`).Scan(&qCount)
+		_ = db.QueryRow(`SELECT COUNT(*) FROM room_handovers`).Scan(&rmCount)
+
+		wib := time.FixedZone("WIB", 7*3600)
+		return c.JSON(models.APIResponse{
+			Success: true,
+			Message: "ElokHub Go Fiber + SQLite ready",
+			Data: fiber.Map{
+				"server_time_wib":    time.Now().In(wib).Format("2006-01-02 15:04:05 WIB"),
+				"participants_count": pCount,
+				"rundown_count":      rCount,
+				"quiz_count":         qCount,
+				"rooms_count":        rmCount,
+				"sse_clients":        hub.ClientCount(),
+			},
+		})
+	})
+
+	// Public & Participant Routes
+	pub := app.Group("/api/public")
+	pub.Get("/stream", func(c *fiber.Ctx) error {
+		c.Set("Content-Type", "text/event-stream")
+		c.Set("Cache-Control", "no-cache")
+		c.Set("Connection", "keep-alive")
+		c.Set("Transfer-Encoding", "chunked")
+		c.Context().SetBodyStreamWriter(func(w *bufio.Writer) {
+			hub.StreamWriter(w)
+		})
+		return nil
+	})
+	pub.Get("/event-info", h.GetEventInfo)
+	pub.Get("/materials", h.GetPublicMaterials)
+	pub.Get("/participants/lookup", h.LookupParticipants)
+	pub.Post("/checkin/self", h.SelfCheckIn)
+	pub.Get("/pass/:qr_token", h.GetParticipantPass)
+	pub.Get("/photos", h.GetPhotos)
+	photoUploadLimiter := middleware.NewRateLimiter(12, 5*time.Minute, "Terlalu banyak unggahan foto Instan. Tunggu sebentar.")
+	pub.Post("/photos/instan", photoUploadLimiter, h.UploadInstanPhoto)
+	pub.Post("/photos/:id/react", h.ReactToPhoto)
+	pub.Get("/wall", h.GetWallData)
+	pub.Get("/timer", h.GetTimerState)
+	pub.Get("/quiz/state", h.GetQuizState)
+	pub.Post("/quiz/answer", h.SubmitQuizAnswer)
+	pub.Get("/notes/:qr_token", h.GetParticipantNotes)
+	pub.Post("/notes/:qr_token", h.SaveParticipantNote)
+
+	// Admin Auth (Rate-Limited)
+	loginLimiter := middleware.NewRateLimiter(5, 1*time.Minute, "Terlalu banyak percobaan kode panitia. Coba lagi dalam 1 menit.")
+	app.Post("/api/admin/login", loginLimiter, h.AdminLogin)
+	app.Post("/api/admin/logout", h.AdminLogout)
+
+	// Protected Committee / LO / Timekeeper Routes
+	adm := app.Group("/api/admin", middleware.RequireAdminAuth(cfg.JWTSecret))
+	adm.Get("/dashboard", h.GetAdminDashboard)
+	adm.Get("/participants", h.AdminListParticipants)
+	adm.Post("/participants", h.AdminCreateParticipant)
+	adm.Put("/participants/:id", h.AdminUpdateParticipant)
+	adm.Delete("/participants/:id", h.AdminDeleteParticipant)
+	adm.Post("/participants/import", h.AdminImportParticipants)
+	adm.Post("/attendance/toggle", h.AdminToggleAttendance)
+	adm.Get("/attendance/export", h.AdminExportAttendanceCSV)
+	adm.Get("/rooms", h.AdminListRooms)
+	adm.Put("/rooms/:room_number/handover", h.AdminUpdateRoomHandover)
+	adm.Get("/rundown", h.AdminListRundown)
+	adm.Put("/rundown/:id", h.AdminUpdateRundownItem)
+	adm.Post("/rundown/:id/activate", h.AdminActivateRundownItem)
+	adm.Put("/settings", h.AdminUpdateSettings)
+	adm.Post("/timekeeper/control", h.AdminTimekeeperControl)
+	adm.Get("/quiz/questions", h.AdminListQuizQuestions)
+	adm.Post("/quiz/questions", h.AdminSaveQuizQuestion)
+	adm.Delete("/quiz/questions/:id", h.AdminDeleteQuizQuestion)
+	adm.Post("/quiz/control", h.AdminQuizControl)
+	adm.Post("/photos", h.AdminUploadPhoto)
+	adm.Put("/photos/:id/visibility", h.AdminUpdatePhotoVisibility)
+	adm.Delete("/photos/:id", h.AdminDeletePhoto)
+	adm.Get("/materials", h.AdminListMaterials)
+	adm.Post("/materials", h.AdminCreateMaterial)
+	adm.Delete("/materials/:id", h.AdminDeleteMaterial)
+
+	return app
+}
