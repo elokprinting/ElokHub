@@ -9,25 +9,32 @@ const photos = ref<any[]>([])
 const resolutions = ref<any[]>([])
 const resIdx = ref(0)
 let rotTimer: number | null = null
+let syncTimer: number | null = null
 
 async function loadWall() {
-  const res = await apiRequest<{ photos: any[]; resolutions: any[] }>('/api/public/wall')
-  photos.value = res.data.photos
-  resolutions.value = res.data.resolutions
+  try {
+    const res = await apiRequest<{ photos: any[]; resolutions: any[] }>('/api/public/wall')
+    photos.value = res.data.photos
+    resolutions.value = res.data.resolutions
+  } catch {
+    // ignore transient error
+  }
 }
 
 onMounted(async () => {
   await loadWall()
-  eventStore.connectSSE({ onWallUpdated: loadWall })
+  eventStore.connectSSE({ onWallUpdated: loadWall, onSettingsUpdated: loadWall })
   rotTimer = window.setInterval(() => {
     if (resolutions.value.length > 0) {
       resIdx.value = (resIdx.value + 1) % resolutions.value.length
     }
   }, 6000)
+  syncTimer = window.setInterval(loadWall, 3000)
 })
 
 onUnmounted(() => {
   if (rotTimer) clearInterval(rotTimer)
+  if (syncTimer) clearInterval(syncTimer)
 })
 </script>
 
@@ -49,7 +56,14 @@ onUnmounted(() => {
     </div>
 
     <!-- Photo Grid -->
-    <div class="grid grid-cols-2 md:grid-cols-4 gap-5 my-6">
+    <div v-if="photos.length === 0" class="my-auto max-w-2xl mx-auto p-10 rounded-3xl bg-white/10 border border-[#FDE68A]/40 text-center space-y-3">
+      <PhAperture :size="52" weight="duotone" class="mx-auto text-[#FDE68A]" />
+      <h2 class="text-2xl font-extrabold text-[#FDE68A]">Belum Ada Foto di Photo Wall</h2>
+      <p class="text-sm text-[#E9D5FF]">
+        Ambil momen melalui menu <strong>Instan</strong> di HP peserta atau unggah dokumentasi melalui Mode Panitia tab <strong>Materi, Video &amp; Galeri</strong>.
+      </p>
+    </div>
+    <div v-else class="grid grid-cols-2 md:grid-cols-4 gap-5 my-6">
       <div
         v-for="ph in photos.slice(0, 8)"
         :key="ph.id"

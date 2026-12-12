@@ -14,6 +14,7 @@ export async function apiRequest<T>(
   }
 
   const resp = await fetch(url, {
+    cache: 'no-store',
     ...options,
     headers,
     credentials: 'include',
@@ -24,6 +25,10 @@ export async function apiRequest<T>(
     message: `HTTP ${resp.status}`,
     data: null,
   }))) as APIResponse<T>
+
+  if (resp.status === 401 && adminToken && typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('elokhub:unauthorized', { detail: data.message }))
+  }
 
   if (!resp.ok || !data.success) {
     throw new Error(data.message || `Request failed (${resp.status})`)

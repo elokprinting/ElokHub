@@ -27,10 +27,56 @@ export const useEventStore = defineStore('event', () => {
   })
   const sseConnected = ref(false)
   let eventSource: EventSource | null = null
+  let syncChannel: BroadcastChannel | null = null
+  let activeCallbacks: {
+    onQuizUpdated?: () => void
+    onAttendanceUpdated?: () => void
+    onWallUpdated?: () => void
+    onSettingsUpdated?: () => void
+    onStageUpdated?: () => void
+    onTimerUpdated?: () => void
+  } = {}
 
   const activeRundownItem = computed(() => {
     return info.value?.rundown.find((r) => r.is_active) || null
   })
+
+  function ensureSyncChannel() {
+    if (typeof window === 'undefined' || !('BroadcastChannel' in window) || syncChannel) return
+    syncChannel = new BroadcastChannel('elokhub_sync')
+    syncChannel.onmessage = async (ev: MessageEvent) => {
+      const { type, payload } = ev.data || {}
+      if (type === 'stage_updated') {
+        if (payload) stage.value = payload
+        activeCallbacks.onStageUpdated?.()
+      } else if (type === 'timer_updated') {
+        if (payload) timer.value = payload
+        activeCallbacks.onTimerUpdated?.()
+      } else if (type === 'quiz_updated') {
+        activeCallbacks.onQuizUpdated?.()
+      } else if (type === 'wall_updated') {
+        await fetchPhotos()
+        activeCallbacks.onWallUpdated?.()
+      } else if (type === 'settings_updated') {
+        await fetchEventInfo()
+        await fetchMaterials()
+        activeCallbacks.onSettingsUpdated?.()
+      } else if (type === 'attendance_updated') {
+        activeCallbacks.onAttendanceUpdated?.()
+      }
+    }
+  }
+
+  function broadcastLocalSync(type: string, payload?: any) {
+    if (typeof window === 'undefined' || !('BroadcastChannel' in window)) return
+    try {
+      const ch = new BroadcastChannel('elokhub_sync')
+      ch.postMessage({ type, payload })
+      ch.close()
+    } catch {
+      // ignore broadcast failures
+    }
+  }
 
   async function fetchEventInfo() {
     const res = await apiRequest<EventInfo>('/api/public/event-info')
@@ -62,7 +108,12 @@ export const useEventStore = defineStore('event', () => {
     onWallUpdated?: () => void
     onSettingsUpdated?: () => void
     onStageUpdated?: () => void
+    onTimerUpdated?: () => void
   }) {
+    if (callbacks) {
+      activeCallbacks = callbacks
+    }
+    ensureSyncChannel()
     if (eventSource) return
     eventSource = new EventSource('/api/public/stream')
 
@@ -73,7 +124,7 @@ export const useEventStore = defineStore('event', () => {
     eventSource.addEventListener('settings_updated', async () => {
       await fetchEventInfo()
       await fetchMaterials()
-      callbacks?.onSettingsUpdated?.()
+      activeCallbacks.onSettingsUpdated?.()
     })
 
     eventSource.addEventListener('timer_updated', (e: MessageEvent) => {
@@ -85,6 +136,7 @@ export const useEventStore = defineStore('event', () => {
       } catch {
         // ignore parse error
       }
+      activeCallbacks.onTimerUpdated?.()
     })
 
     eventSource.addEventListener('stage_updated', (e: MessageEvent) => {
@@ -96,29 +148,29 @@ export const useEventStore = defineStore('event', () => {
       } catch {
         // ignore parse error
       }
-      callbacks?.onStageUpdated?.()
+      activeCallbacks.onStageUpdated?.()
     })
 
     eventSource.addEventListener('photo_added', async () => {
       await fetchPhotos()
-      callbacks?.onWallUpdated?.()
+      activeCallbacks.onWallUpdated?.()
     })
 
     eventSource.addEventListener('photo_moderated', async () => {
       await fetchPhotos()
-      callbacks?.onWallUpdated?.()
+      activeCallbacks.onWallUpdated?.()
     })
 
     eventSource.addEventListener('wall_updated', () => {
-      callbacks?.onWallUpdated?.()
+      activeCallbacks.onWallUpdated?.()
     })
 
     eventSource.addEventListener('quiz_updated', () => {
-      callbacks?.onQuizUpdated?.()
+      activeCallbacks.onQuizUpdated?.()
     })
 
     eventSource.addEventListener('attendance_updated', () => {
-      callbacks?.onAttendanceUpdated?.()
+      activeCallbacks.onAttendanceUpdated?.()
     })
 
     eventSource.onerror = () => {
@@ -131,6 +183,10 @@ export const useEventStore = defineStore('event', () => {
       eventSource.close()
       eventSource = null
       sseConnected.value = false
+    }
+    if (syncChannel) {
+      syncChannel.close()
+      syncChannel = null
     }
   }
 
@@ -147,5 +203,6 @@ export const useEventStore = defineStore('event', () => {
     fetchPhotos,
     connectSSE,
     disconnectSSE,
+    broadcastLocalSync,
   }
 })

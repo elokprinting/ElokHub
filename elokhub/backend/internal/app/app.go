@@ -30,7 +30,7 @@ func NewFiberApp(db *sql.DB, cfg *config.Config, hub *realtime.Hub) *fiber.App {
 	app.Use(logger.New())
 	app.Use(middleware.SecurityHeaders())
 	app.Use(cors.New(cors.Config{
-		AllowOrigins:     cfg.FrontendOrigin,
+		AllowOrigins:     buildAllowedOrigins(cfg.FrontendOrigin, cfg.Port),
 		AllowHeaders:     "Origin, Content-Type, Accept, Authorization",
 		AllowMethods:     "GET, POST, PUT, DELETE, OPTIONS",
 		AllowCredentials: true,
@@ -154,4 +154,26 @@ func NewFiberApp(db *sql.DB, cfg *config.Config, hub *realtime.Hub) *fiber.App {
 	}
 
 	return app
+}
+
+func buildAllowedOrigins(configuredOrigin, port string) string {
+	seen := map[string]bool{}
+	origins := make([]string, 0, 5)
+	candidates := []string{
+		configuredOrigin,
+		"http://localhost:5173",
+		"http://127.0.0.1:5173",
+		"http://localhost:" + port,
+		"http://127.0.0.1:" + port,
+	}
+	for _, raw := range candidates {
+		for _, item := range strings.Split(raw, ",") {
+			o := strings.TrimSpace(item)
+			if o != "" && !seen[o] {
+				seen[o] = true
+				origins = append(origins, o)
+			}
+		}
+	}
+	return strings.Join(origins, ", ")
 }

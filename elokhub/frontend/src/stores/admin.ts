@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import { apiRequest } from '../api/client'
+import { useEventStore } from './event'
 
 const ADMIN_TOKEN_KEY = 'elokhub_admin_token'
 
@@ -84,7 +85,9 @@ export const useAdminStore = defineStore('admin', () => {
       },
       token.value
     )
-    await fetchDashboard()
+    const eventStore = useEventStore()
+    await Promise.all([fetchDashboard(), eventStore.fetchEventInfo()])
+    eventStore.broadcastLocalSync('settings_updated')
   }
 
   async function updateRoomHandover(roomNumber: string, payload: Record<string, any>) {
@@ -100,7 +103,7 @@ export const useAdminStore = defineStore('admin', () => {
   }
 
   async function controlTimekeeper(payload: Record<string, any>) {
-    const res = await apiRequest(
+    const res = await apiRequest<any>(
       '/api/admin/timekeeper/control',
       {
         method: 'POST',
@@ -108,6 +111,11 @@ export const useAdminStore = defineStore('admin', () => {
       },
       token.value
     )
+    const eventStore = useEventStore()
+    if (res.data) {
+      eventStore.timer = res.data
+    }
+    eventStore.broadcastLocalSync('timer_updated', res.data)
     return res.data
   }
 
@@ -120,11 +128,13 @@ export const useAdminStore = defineStore('admin', () => {
       },
       token.value
     )
+    const eventStore = useEventStore()
+    eventStore.broadcastLocalSync('quiz_updated', res.data)
     return res.data
   }
 
   async function controlStage(payload: Record<string, any>) {
-    const res = await apiRequest(
+    const res = await apiRequest<any>(
       '/api/admin/stage/control',
       {
         method: 'POST',
@@ -132,9 +142,14 @@ export const useAdminStore = defineStore('admin', () => {
       },
       token.value
     )
+    const eventStore = useEventStore()
+    if (res.data) {
+      eventStore.stage = res.data
+    }
     if (dashboard.value) {
       dashboard.value.stage = res.data
     }
+    eventStore.broadcastLocalSync('stage_updated', res.data)
     return res.data
   }
 

@@ -23,6 +23,7 @@ const resIdx = ref(0)
 
 let tickTimer: number | null = null
 let rotTimer: number | null = null
+let syncTimer: number | null = null
 
 const stage = computed(() => eventStore.stage)
 const timer = computed(() => eventStore.timer)
@@ -64,21 +65,29 @@ const nextRundown = computed(() => {
   return list[0]
 })
 
-async function refreshStageExtra() {
-  const [stRes, wRes, qRes] = await Promise.all([
-    apiRequest<any>('/api/public/stage'),
-    apiRequest<{ photos: any[]; resolutions: any[] }>('/api/public/wall'),
-    apiRequest<QuizPayload>('/api/public/quiz/state'),
-  ])
-  stageStats.value = {
-    total_pax: stRes.data.total_pax,
-    morning_count: stRes.data.morning_count,
-    night_count: stRes.data.night_count,
+async function refreshStageExtra(includeInfo = false) {
+  try {
+    const reqs: Promise<any>[] = [
+      apiRequest<any>('/api/public/stage'),
+      apiRequest<{ photos: any[]; resolutions: any[] }>('/api/public/wall'),
+      apiRequest<QuizPayload>('/api/public/quiz/state'),
+    ]
+    if (includeInfo) {
+      reqs.push(eventStore.fetchEventInfo())
+    }
+    const [stRes, wRes, qRes] = await Promise.all(reqs)
+    stageStats.value = {
+      total_pax: stRes.data.total_pax,
+      morning_count: stRes.data.morning_count,
+      night_count: stRes.data.night_count,
+    }
+    if (stRes.data.stage) eventStore.stage = stRes.data.stage
+    if (stRes.data.timer) eventStore.timer = stRes.data.timer
+    wallData.value = wRes.data
+    quizData.value = qRes.data
+  } catch {
+    // keep current frame on transient network hiccup
   }
-  if (stRes.data.stage) eventStore.stage = stRes.data.stage
-  if (stRes.data.timer) eventStore.timer = stRes.data.timer
-  wallData.value = wRes.data
-  quizData.value = qRes.data
 }
 
 function toggleFullscreen() {
@@ -93,11 +102,12 @@ onMounted(async () => {
   await eventStore.fetchEventInfo()
   await refreshStageExtra()
   eventStore.connectSSE({
-    onStageUpdated: refreshStageExtra,
-    onSettingsUpdated: refreshStageExtra,
-    onAttendanceUpdated: refreshStageExtra,
-    onWallUpdated: refreshStageExtra,
-    onQuizUpdated: refreshStageExtra,
+    onStageUpdated: () => refreshStageExtra(true),
+    onSettingsUpdated: () => refreshStageExtra(true),
+    onAttendanceUpdated: () => refreshStageExtra(),
+    onWallUpdated: () => refreshStageExtra(),
+    onQuizUpdated: () => refreshStageExtra(),
+    onTimerUpdated: () => refreshStageExtra(true),
   })
   tickTimer = window.setInterval(() => {
     nowMs.value = Date.now()
@@ -107,11 +117,15 @@ onMounted(async () => {
       resIdx.value = (resIdx.value + 1) % wallData.value.resolutions.length
     }
   }, 6000)
+  syncTimer = window.setInterval(() => {
+    refreshStageExtra(true)
+  }, 2500)
 })
 
 onUnmounted(() => {
   if (tickTimer) clearInterval(tickTimer)
   if (rotTimer) clearInterval(rotTimer)
+  if (syncTimer) clearInterval(syncTimer)
 })
 </script>
 
@@ -376,7 +390,12 @@ onUnmounted(() => {
             </h1>
             <span class="text-sm font-bold text-[#B6C0EA]">{{ wallData.photos.length }} Foto</span>
           </div>
-          <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+          <div v-if="wallData.photos.length === 0" class="p-10 rounded-3xl bg-[#090D30]/70 border border-[#F5CB5C]/40 text-center space-y-2">
+            <PhAperture :size="48" weight="duotone" class="mx-auto text-[#F5CB5C]" />
+            <div class="text-xl font-extrabold text-[#FDE68A]">Belum Ada Foto di Dinding Momen</div>
+            <p class="text-sm text-[#E8EEFF]">Peserta dapat mengirim foto langsung lewat tab Instan, atau Panitia dapat mengunggah lewat menu Materi &amp; Galeri.</p>
+          </div>
+          <div v-else class="grid grid-cols-2 md:grid-cols-4 gap-4">
             <div v-for="ph in wallData.photos.slice(0, 8)" :key="ph.id" class="p-2 rounded-2xl bg-white/10 border border-white/15">
               <img :src="ph.url" class="w-full aspect-square object-cover rounded-xl" />
               <div class="pt-2 text-xs font-bold text-[#FDE68A] truncate">{{ ph.uploader_name }}</div>

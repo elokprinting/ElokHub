@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { ref, onMounted, onUnmounted } from 'vue'
 import { apiRequest } from '../../api/client'
 import { useEventStore } from '../../stores/event'
 import type { QuizPayload } from '../../types/elok'
@@ -7,15 +7,25 @@ import { PhTrophy } from '@phosphor-icons/vue'
 
 const eventStore = useEventStore()
 const quizData = ref<QuizPayload | null>(null)
+let syncTimer: number | null = null
 
 async function loadQuiz() {
-  const res = await apiRequest<QuizPayload>('/api/public/quiz/state')
-  quizData.value = res.data
+  try {
+    const res = await apiRequest<QuizPayload>('/api/public/quiz/state')
+    quizData.value = res.data
+  } catch {
+    // ignore transient error
+  }
 }
 
 onMounted(async () => {
   await loadQuiz()
   eventStore.connectSSE({ onQuizUpdated: loadQuiz })
+  syncTimer = window.setInterval(loadQuiz, 2000)
+})
+
+onUnmounted(() => {
+  if (syncTimer) clearInterval(syncTimer)
 })
 </script>
 

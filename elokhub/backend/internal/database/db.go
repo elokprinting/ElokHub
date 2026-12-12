@@ -242,3 +242,20 @@ func ensureColumn(db *sql.DB, table, col, def string) error {
 	}
 	return nil
 }
+
+// EnsureJWTSecret returns a persistent JWT signing key stored in SQLite so admin
+// sessions survive server restarts when JWT_SECRET is not explicitly configured.
+func EnsureJWTSecret(db *sql.DB, fallbackSecret string) (string, error) {
+	_, err := db.Exec(`INSERT OR IGNORE INTO event_settings (key, value) VALUES ('system_jwt_secret', ?)`, fallbackSecret)
+	if err != nil {
+		return fallbackSecret, fmt.Errorf("store jwt secret: %w", err)
+	}
+	var stored string
+	if err := db.QueryRow(`SELECT value FROM event_settings WHERE key = 'system_jwt_secret'`).Scan(&stored); err != nil {
+		return fallbackSecret, fmt.Errorf("read jwt secret: %w", err)
+	}
+	if stored != "" {
+		return stored, nil
+	}
+	return fallbackSecret, nil
+}

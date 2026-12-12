@@ -30,6 +30,12 @@ func main() {
 		log.Fatalf("database seed failed: %v", err)
 	}
 
+	if os.Getenv("JWT_SECRET") == "" {
+		if persistedSecret, err := database.EnsureJWTSecret(db, cfg.JWTSecret); err == nil {
+			cfg.JWTSecret = persistedSecret
+		}
+	}
+
 	hub := realtime.NewHub()
 	fiberApp := app.NewFiberApp(db, cfg, hub)
 

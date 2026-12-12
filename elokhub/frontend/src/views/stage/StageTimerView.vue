@@ -6,6 +6,7 @@ import { PhTimer, PhWarningCircle } from '@phosphor-icons/vue'
 const eventStore = useEventStore()
 const nowMs = ref(Date.now())
 let ticker: number | null = null
+let syncTimer: number | null = null
 
 const remSec = computed(() => {
   const st = eventStore.timer
@@ -32,16 +33,26 @@ const urgencyClass = computed(() => {
   return 'text-white'
 })
 
+async function syncTimerState() {
+  try {
+    await eventStore.fetchEventInfo()
+  } catch {
+    // ignore transient errors
+  }
+}
+
 onMounted(async () => {
-  await eventStore.fetchEventInfo()
-  eventStore.connectSSE()
+  await syncTimerState()
+  eventStore.connectSSE({ onTimerUpdated: syncTimerState, onSettingsUpdated: syncTimerState })
   ticker = window.setInterval(() => {
     nowMs.value = Date.now()
   }, 250)
+  syncTimer = window.setInterval(syncTimerState, 2500)
 })
 
 onUnmounted(() => {
   if (ticker) clearInterval(ticker)
+  if (syncTimer) clearInterval(syncTimer)
 })
 </script>
 

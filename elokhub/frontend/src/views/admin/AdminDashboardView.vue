@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import QRCode from 'qrcode'
 import { useAdminStore } from '../../stores/admin'
 import { useEventStore } from '../../stores/event'
 import { apiRequest } from '../../api/client'
+import type { QuizPayload } from '../../types/elok'
 import {
   PhShieldCheck,
   PhKey,
@@ -26,6 +27,7 @@ import {
   PhX,
   PhSparkle,
   PhCamera,
+  PhAperture,
 } from '@phosphor-icons/vue'
 
 const router = useRouter()
@@ -48,6 +50,24 @@ const qrPosterDataUrl = ref('')
 const searchParticipant = ref('')
 const attendanceFilter = ref<'ALL' | 'UNCHECKED_MORNING' | 'UNCHECKED_NIGHT'>('ALL')
 const statusMsg = ref('')
+const statusIsError = ref(false)
+const nowMs = ref(Date.now())
+const quizLiveState = ref<QuizPayload | null>(null)
+let adminTicker: number | null = null
+
+const adminRemSec = computed(() => {
+  const st = eventStore.timer
+  if (st.status === 'RUNNING' && st.ends_at_unix_ms > 0) {
+    return Math.max(0, Math.ceil((st.ends_at_unix_ms - nowMs.value) / 1000))
+  }
+  return Math.max(0, st.remaining_sec || 0)
+})
+
+const formattedAdminTime = computed(() => {
+  const m = Math.floor(adminRemSec.value / 60)
+  const s = adminRemSec.value % 60
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
+})
 
 // Participant Modal (Add / Edit)
 const showParticipantModal = ref(false)
@@ -108,11 +128,21 @@ const filteredParticipants = computed(() => {
   })
 })
 
-function notify(msg: string) {
+function notify(msg: string, isError = false) {
   statusMsg.value = msg
+  statusIsError.value = isError
   setTimeout(() => {
     if (statusMsg.value === msg) statusMsg.value = ''
-  }, 3500)
+  }, 4000)
+}
+
+async function refreshQuizLiveState() {
+  try {
+    const res = await apiRequest<QuizPayload>('/api/public/quiz/state')
+    quizLiveState.value = res.data
+  } catch {
+    // ignore transient fetch error
+  }
 }
 
 async function loadAll() {
@@ -125,6 +155,7 @@ async function loadAll() {
     adminStore.fetchMaterials(),
     eventStore.fetchPhotos(),
     eventStore.fetchEventInfo(),
+    refreshQuizLiveState(),
   ])
   const s = adminStore.dashboard?.settings || {}
   settingsDraft.value = {
@@ -156,44 +187,87 @@ async function loadAll() {
 }
 
 async function setStageMode(mode: string, step?: number) {
-  stageMode.value = mode
-  const payload: Record<string, any> = { mode }
-  if (typeof step === 'number') {
-    launchStep.value = step
-    payload.launch_step = step
+  try {
+    const payload: Record<string, any> = { mode }
+    if (typeof step === 'number') {
+      payload.launch_step = step
+    }
+    const res = await adminStore.controlStage(payload)
+    stageMode.value = res?.mode || mode
+    if (typeof res?.launch_step === 'number') {
+      launchStep.value = res.launch_step
+    } else if (typeof step === 'number') {
+      launchStep.value = step
+    }
+    notify(`Layar Proyektor (/stage) → ${stageMode.value}`)
+  } catch (e: any) {
+    notify(e.message || 'Gagal mengganti layar proyektor', true)
   }
-  await adminStore.controlStage(payload)
-  notify(`Layar Proyektor (/stage) → ${mode}`)
 }
 
 async function sendCustomSlide(badge?: string, title?: string, subtitle?: string) {
-  if (badge !== undefined) customBadge.value = badge
-  if (title !== undefined) customTitle.value = title
-  if (subtitle !== undefined) customSubtitle.value = subtitle
-  stageMode.value = 'CUSTOM_SLIDE'
-  await adminStore.controlStage({
-    mode: 'CUSTOM_SLIDE',
-    custom_badge: customBadge.value,
-    custom_title: customTitle.value,
-    custom_subtitle: customSubtitle.value,
-  })
-  notify('Slide Custom ditayangkan ke /stage!')
+  try {
+    if (badge !== undefined) customBadge.value = badge
+    if (title !== undefined) customTitle.value = title
+    if (subtitle !== undefined) customSubtitle.value = subtitle
+    const res = await adminStore.controlStage({
+      mode: 'CUSTOM_SLIDE',
+      custom_badge: customBadge.value,
+      custom_title: customTitle.value,
+      custom_subtitle: customSubtitle.value,
+    })
+    stageMode.value = res?.mode || 'CUSTOM_SLIDE'
+    notify('Slide Custom ditayangkan ke /stage!')
+  } catch (e: any) {
+    notify(e.message || 'Gagal menayangkan slide custom', true)
+  }
+}
+
+async function runTimerAction(payload: Record<string, any>, successMsg: string) {
+  try {
+    await adminStore.controlTimekeeper(payload)
+    notify(successMsg)
+  } catch (e: any) {
+    notify(e.message || 'Gagal mengontrol timer', true)
+  }
+}
+
+async function runQuizAction(action: string, questionId = 0, successMsg = 'Status quiz diperbarui!') {
+  try {
+    await adminStore.controlQuiz(action, questionId)
+    await refreshQuizLiveState()
+    notify(successMsg)
+  } catch (e: any) {
+    notify(e.message || 'Gagal mengontrol quiz', true)
+  }
 }
 
 async function toggleSetting(key: string, currentVal: string) {
-  const next = currentVal === 'true' ? 'false' : 'true'
-  await adminStore.updateSettings({ [key]: next })
-  notify(`Pengaturan ${key} diubah ke ${next}`)
+  try {
+    const next = currentVal === 'true' ? 'false' : 'true'
+    await adminStore.updateSettings({ [key]: next })
+    notify(`Pengaturan ${key} diubah ke ${next}`)
+  } catch (e: any) {
+    notify(e.message || 'Gagal mengubah pengaturan', true)
+  }
 }
 
 async function saveQuickSettings() {
-  await adminStore.updateSettings(settingsDraft.value)
-  notify('Seluruh pengaturan & info acara berhasil disimpan & disiarkan!')
+  try {
+    await adminStore.updateSettings(settingsDraft.value)
+    notify('Seluruh pengaturan & info acara berhasil disimpan & disiarkan!')
+  } catch (e: any) {
+    notify(e.message || 'Gagal menyimpan pengaturan', true)
+  }
 }
 
 async function switchCheckinSession(sess: 'MORNING' | 'NIGHT') {
-  await adminStore.updateSettings({ active_checkin_session: sess })
-  notify(`Sesi presensi aktif: ${sess}`)
+  try {
+    await adminStore.updateSettings({ active_checkin_session: sess })
+    notify(`Sesi presensi aktif: ${sess}`)
+  } catch (e: any) {
+    notify(e.message || 'Gagal mengganti sesi presensi', true)
+  }
 }
 
 function openAddParticipant() {
@@ -218,49 +292,69 @@ function openEditParticipant(p: any) {
 }
 
 async function submitParticipant() {
-  await adminStore.saveParticipant(participantForm.value)
-  showParticipantModal.value = false
-  notify('Data peserta disimpan!')
+  try {
+    await adminStore.saveParticipant(participantForm.value)
+    showParticipantModal.value = false
+    notify('Data peserta disimpan!')
+  } catch (e: any) {
+    notify(e.message || 'Gagal menyimpan peserta', true)
+  }
 }
 
 async function removeParticipant(p: any) {
   if (!confirm(`Hapus peserta "${p.full_name}"?`)) return
-  await adminStore.deleteParticipant(p.id)
-  notify(`Peserta ${p.full_name} dihapus`)
+  try {
+    await adminStore.deleteParticipant(p.id)
+    notify(`Peserta ${p.full_name} dihapus`)
+  } catch (e: any) {
+    notify(e.message || 'Gagal menghapus peserta', true)
+  }
 }
 
 async function saveRundownEdit() {
   if (!editingRundown.value) return
-  await adminStore.updateRundownItem(editingRundown.value.id, editingRundown.value)
-  editingRundown.value = null
-  notify('Jadwal rundown diperbarui!')
+  try {
+    await adminStore.updateRundownItem(editingRundown.value.id, editingRundown.value)
+    editingRundown.value = null
+    notify('Jadwal rundown diperbarui!')
+  } catch (e: any) {
+    notify(e.message || 'Gagal memperbarui rundown', true)
+  }
 }
 
 async function saveRoom(rm: any, status: string) {
-  await adminStore.updateRoomHandover(rm.room_number, {
-    physical_room_number: rm.physical_room_number,
-    bed_type: rm.bed_type,
-    status,
-    picked_up_by_name: rm.picked_up_by_name,
-    returned_by_name: rm.returned_by_name,
-    notes: rm.notes,
-  })
-  notify(`Kamar ${rm.room_number} diperbarui (${status})`)
+  try {
+    await adminStore.updateRoomHandover(rm.room_number, {
+      physical_room_number: rm.physical_room_number,
+      bed_type: rm.bed_type,
+      status,
+      picked_up_by_name: rm.picked_up_by_name,
+      returned_by_name: rm.returned_by_name,
+      notes: rm.notes,
+    })
+    notify(`Kamar ${rm.room_number} diperbarui (${status})`)
+  } catch (e: any) {
+    notify(e.message || 'Gagal menyimpan data kamar', true)
+  }
 }
 
 async function selectRundownForTimer(item: any, switchToLiveAgenda = false) {
-  await apiRequest(`/api/admin/rundown/${item.id}/activate`, { method: 'POST' }, adminStore.token)
-  await adminStore.controlTimekeeper({
-    action: 'set_session',
-    session_title: item.public_title || item.title,
-    pic_label: item.pic_label,
-    duration_sec: (item.duration_mins || 15) * 60,
-  })
-  if (switchToLiveAgenda) {
-    await setStageMode('LIVE_AGENDA')
+  try {
+    await apiRequest(`/api/admin/rundown/${item.id}/activate`, { method: 'POST' }, adminStore.token)
+    await adminStore.controlTimekeeper({
+      action: 'set_session',
+      session_title: item.public_title || item.title,
+      pic_label: item.pic_label,
+      duration_sec: (item.duration_mins || 15) * 60,
+    })
+    if (switchToLiveAgenda) {
+      await setStageMode('LIVE_AGENDA')
+    }
+    await adminStore.fetchRundown()
+    notify(`Timer disetel ke: ${item.title} (${item.duration_mins} mnt)`)
+  } catch (e: any) {
+    notify(e.message || 'Gagal menyetel sesi timer', true)
   }
-  await adminStore.fetchRundown()
-  notify(`Timer disetel ke: ${item.title} (${item.duration_mins} mnt)`)
 }
 
 async function handleMaterialSubmit() {
@@ -350,59 +444,120 @@ async function handleLogout() {
   router.push('/')
 }
 
+async function handleUnauthorizedEvent() {
+  await adminStore.logout()
+  router.replace('/admin/login')
+}
+
 onMounted(async () => {
   if (!adminStore.isAuthenticated) {
     router.replace('/admin/login')
     return
   }
+  window.addEventListener('elokhub:unauthorized', handleUnauthorizedEvent)
   try {
     await loadAll()
+    eventStore.connectSSE({
+      onStageUpdated: () => {
+        if (eventStore.stage) {
+          stageMode.value = eventStore.stage.mode
+          launchStep.value = eventStore.stage.launch_step
+        }
+      },
+      onQuizUpdated: refreshQuizLiveState,
+      onWallUpdated: () => adminStore.fetchDashboard(),
+      onAttendanceUpdated: () => adminStore.fetchDashboard(),
+    })
+    adminTicker = window.setInterval(() => {
+      nowMs.value = Date.now()
+    }, 500)
   } catch {
     await adminStore.logout()
     router.replace('/admin/login')
   }
+})
+
+onUnmounted(() => {
+  window.removeEventListener('elokhub:unauthorized', handleUnauthorizedEvent)
+  if (adminTicker) clearInterval(adminTicker)
 })
 </script>
 
 <template>
   <div class="min-h-[100dvh] elok-grid-bg text-[#2B0942] p-3 sm:p-6 pb-16">
     <div class="max-w-6xl mx-auto space-y-4">
-      <!-- Top Bar -->
-      <div class="bg-white rounded-2xl border border-[#DCDFF2] p-4 flex flex-wrap items-center justify-between gap-3 shadow-xs">
-        <div class="flex items-center gap-3">
-          <div class="w-10 h-10 rounded-xl elok-purple-grad text-white flex items-center justify-center shrink-0">
-            <PhShieldCheck :size="22" weight="duotone" />
+      <!-- Top Bar (Clean Header + Screen Launcher Strip) -->
+      <div class="bg-white rounded-2xl border border-[#DCDFF2] p-4 space-y-3 shadow-xs">
+        <div class="flex items-center justify-between gap-3">
+          <div class="flex items-center gap-3 min-w-0">
+            <div class="w-10 h-10 rounded-xl elok-purple-grad text-white flex items-center justify-center shrink-0">
+              <PhShieldCheck :size="22" weight="duotone" />
+            </div>
+            <div class="min-w-0">
+              <div class="text-[11px] font-extrabold tracking-wider uppercase text-[#911CCB] truncate">
+                ELOKHUB · MODE PANITIA
+              </div>
+              <h1 class="text-base sm:text-lg font-extrabold truncate">Dashboard Kontrol Panitia</h1>
+            </div>
           </div>
-          <div>
-            <div class="text-[11px] font-extrabold tracking-wider uppercase text-[#911CCB]">ELOKHUB · MODE PANITIA</div>
-            <h1 class="text-base sm:text-lg font-extrabold">Bento Control Dashboard</h1>
-          </div>
-        </div>
 
-        <div class="flex flex-wrap items-center gap-2 text-xs">
-          <RouterLink
-            to="/stage"
-            target="_blank"
-            class="px-3.5 py-2 rounded-xl elok-purple-grad text-white font-bold flex items-center gap-1.5 shadow-xs"
+          <button
+            @click="handleLogout"
+            class="px-3 py-2 rounded-xl border border-[#DCDFF2] hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200 text-[#6B5B7B] text-xs font-bold flex items-center gap-1.5 shrink-0 whitespace-nowrap transition-colors"
           >
-            <PhMonitorPlay :size="16" weight="duotone" /> Buka Layar Proyektor (/stage)
-          </RouterLink>
-          <RouterLink to="/wall" target="_blank" class="px-2.5 py-2 rounded-xl bg-[#F4F2FA] text-[#661190] font-bold">
-            /wall
-          </RouterLink>
-          <RouterLink to="/stage-timer" target="_blank" class="px-2.5 py-2 rounded-xl bg-[#F4F2FA] text-[#661190] font-bold">
-            /timer
-          </RouterLink>
-          <RouterLink to="/stage-quiz" target="_blank" class="px-2.5 py-2 rounded-xl bg-[#F4F2FA] text-[#661190] font-bold">
-            /quiz
-          </RouterLink>
-          <button @click="handleLogout" class="px-2.5 py-2 rounded-xl border border-[#DCDFF2] text-[#6B5B7B] font-bold flex items-center gap-1">
             <PhSignOut :size="15" weight="bold" /> Keluar
           </button>
         </div>
+
+        <div class="pt-3 border-t border-[#DCDFF2]/70 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div class="flex flex-wrap items-center gap-2">
+            <RouterLink
+              to="/stage"
+              target="_blank"
+              class="px-3.5 py-2 rounded-xl elok-purple-grad text-white font-bold flex items-center gap-1.5 shadow-xs whitespace-nowrap"
+            >
+              <PhMonitorPlay :size="16" weight="duotone" /> Buka Proyektor Utama
+            </RouterLink>
+
+            <div class="inline-flex items-center rounded-xl bg-[#F4F2FA] p-1 gap-1 border border-[#DCDFF2]/80">
+              <RouterLink
+                to="/wall"
+                target="_blank"
+                class="px-2.5 py-1.5 rounded-lg hover:bg-white text-[#661190] font-bold flex items-center gap-1.5 whitespace-nowrap transition-colors"
+              >
+                <PhAperture :size="14" weight="duotone" /> Photo Wall
+              </RouterLink>
+              <RouterLink
+                to="/stage-timer"
+                target="_blank"
+                class="px-2.5 py-1.5 rounded-lg hover:bg-white text-[#661190] font-bold flex items-center gap-1.5 whitespace-nowrap transition-colors"
+              >
+                <PhTimer :size="14" weight="duotone" /> Layar Timer
+              </RouterLink>
+              <RouterLink
+                to="/stage-quiz"
+                target="_blank"
+                class="px-2.5 py-1.5 rounded-lg hover:bg-white text-[#661190] font-bold flex items-center gap-1.5 whitespace-nowrap transition-colors"
+              >
+                <PhTrophy :size="14" weight="duotone" /> Layar Quiz
+              </RouterLink>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2] text-[11px] font-bold text-[#661190]">
+            <span class="w-2 h-2 rounded-full" :class="eventStore.sseConnected ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500'"></span>
+            <span>Proyektor: {{ stageMode }}</span>
+            <span class="text-[#DCDFF2]">|</span>
+            <span class="tabular-nums">Timer: {{ formattedAdminTime }} ({{ eventStore.timer.status }})</span>
+          </div>
+        </div>
       </div>
 
-      <div v-if="statusMsg" class="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold">
+      <div
+        v-if="statusMsg"
+        class="p-3 rounded-xl border text-xs font-bold"
+        :class="statusIsError ? 'bg-rose-50 border-rose-200 text-rose-800' : 'bg-emerald-50 border-emerald-200 text-emerald-800'"
+      >
         {{ statusMsg }}
       </div>
 
@@ -497,16 +652,69 @@ onMounted(async () => {
             </button>
           </div>
 
+          <!-- Quick Live Mini Monitor + Direct Timer Shortcut -->
+          <div class="p-3.5 rounded-2xl bg-[#F4F2FA] border border-[#DCDFF2] flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div class="text-[11px] font-bold text-[#6B5B7B]">Timer Aktif: {{ eventStore.timer.session_title }}</div>
+              <div class="text-lg font-black text-[#661190] tabular-nums">
+                {{ formattedAdminTime }}
+                <span class="text-xs font-bold px-2 py-0.5 rounded-md bg-white border border-[#DCDFF2] ml-1">{{ eventStore.timer.status }}</span>
+              </div>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <button
+                @click="runTimerAction({ action: eventStore.timer.status === 'RUNNING' ? 'pause' : 'start' }, eventStore.timer.status === 'RUNNING' ? 'Timer dijeda' : 'Timer dijalankan!')"
+                class="px-3 py-2 rounded-xl font-bold text-white flex items-center gap-1"
+                :class="eventStore.timer.status === 'RUNNING' ? 'bg-amber-500' : 'bg-emerald-600'"
+              >
+                <PhPause v-if="eventStore.timer.status === 'RUNNING'" :size="14" weight="fill" />
+                <PhPlay v-else :size="14" weight="fill" />
+                {{ eventStore.timer.status === 'RUNNING' ? 'Pause' : 'Start Timer' }}
+              </button>
+              <RouterLink
+                to="/stage"
+                target="_blank"
+                class="px-3 py-2 rounded-xl bg-white border border-[#DCDFF2] text-[#661190] font-bold"
+              >
+                Lihat /stage
+              </RouterLink>
+            </div>
+          </div>
+
           <!-- Grand Launching 3-2-1-Reveal Controller -->
           <div class="p-4 rounded-2xl elok-deep-grad text-white space-y-2.5">
             <div class="font-extrabold text-[#FDE68A] flex items-center gap-1.5">
               <PhSparkle :size="16" weight="duotone" /> Grand Launching Elok 2027 Xpansion (13.00 WIB)
             </div>
             <div class="grid grid-cols-4 gap-2">
-              <button @click="setStageMode('LAUNCHING', 3)" class="py-2.5 rounded-xl bg-white/15 hover:bg-white/25 font-extrabold">Hitungan 3</button>
-              <button @click="setStageMode('LAUNCHING', 2)" class="py-2.5 rounded-xl bg-white/15 hover:bg-white/25 font-extrabold">Hitungan 2</button>
-              <button @click="setStageMode('LAUNCHING', 1)" class="py-2.5 rounded-xl bg-white/15 hover:bg-white/25 font-extrabold">Hitungan 1</button>
-              <button @click="setStageMode('LAUNCHING', 0)" class="py-2.5 rounded-xl bg-[#F5CB5C] text-[#2B0942] font-extrabold">REVEAL!</button>
+              <button
+                @click="setStageMode('LAUNCHING', 3)"
+                class="py-2.5 rounded-xl font-extrabold transition-all"
+                :class="stageMode === 'LAUNCHING' && launchStep === 3 ? 'bg-white text-[#2B0942] ring-2 ring-[#F5CB5C]' : 'bg-white/15 hover:bg-white/25'"
+              >
+                Hitungan 3
+              </button>
+              <button
+                @click="setStageMode('LAUNCHING', 2)"
+                class="py-2.5 rounded-xl font-extrabold transition-all"
+                :class="stageMode === 'LAUNCHING' && launchStep === 2 ? 'bg-white text-[#2B0942] ring-2 ring-[#F5CB5C]' : 'bg-white/15 hover:bg-white/25'"
+              >
+                Hitungan 2
+              </button>
+              <button
+                @click="setStageMode('LAUNCHING', 1)"
+                class="py-2.5 rounded-xl font-extrabold transition-all"
+                :class="stageMode === 'LAUNCHING' && launchStep === 1 ? 'bg-white text-[#2B0942] ring-2 ring-[#F5CB5C]' : 'bg-white/15 hover:bg-white/25'"
+              >
+                Hitungan 1
+              </button>
+              <button
+                @click="setStageMode('LAUNCHING', 0)"
+                class="py-2.5 rounded-xl bg-[#F5CB5C] text-[#2B0942] font-extrabold transition-all"
+                :class="stageMode === 'LAUNCHING' && launchStep === 0 ? 'ring-2 ring-white scale-[1.02]' : ''"
+              >
+                REVEAL!
+              </button>
             </div>
           </div>
         </div>
@@ -799,33 +1007,53 @@ onMounted(async () => {
       <!-- TAB 4: REMOTE TIMEKEEPER ADINDA & EDIT RUNDOWN -->
       <div v-if="activeTab === 'timekeeper'" class="grid grid-cols-1 lg:grid-cols-12 gap-4 text-xs">
         <div class="lg:col-span-5 bg-white rounded-2xl border border-[#DCDFF2] p-5 space-y-4">
-          <h2 class="text-sm font-extrabold">Remote Control Adinda → /stage &amp; /stage-timer</h2>
+          <div class="flex items-center justify-between gap-2">
+            <h2 class="text-sm font-extrabold">Remote Timekeeper Adinda</h2>
+            <button @click="setStageMode('TIMER_FOCUS')" class="px-2.5 py-1.5 rounded-lg bg-[#F3E8FF] text-[#661190] font-bold">
+              Tayangkan di /stage
+            </button>
+          </div>
+
+          <!-- Live Countdown Preview right inside Admin -->
+          <div class="p-4 rounded-2xl elok-deep-grad text-white text-center space-y-1.5">
+            <div class="text-[11px] font-bold tracking-wider uppercase text-[#FDE68A] truncate">
+              {{ eventStore.timer.session_title || 'Sesi Acara' }}
+            </div>
+            <div class="text-4xl font-black tabular-nums tracking-tight">{{ formattedAdminTime }}</div>
+            <div class="flex items-center justify-center gap-2 text-[11px]">
+              <span class="px-2 py-0.5 rounded-full bg-white/15 font-bold">{{ eventStore.timer.status }}</span>
+              <span v-if="eventStore.timer.flash_cue_text" class="px-2 py-0.5 rounded-full bg-[#FB4E6B] font-bold">
+                Cue: {{ eventStore.timer.flash_cue_text }}
+              </span>
+            </div>
+          </div>
+
           <div class="grid grid-cols-3 gap-2">
-            <button @click="adminStore.controlTimekeeper({ action: 'start' })" class="py-3 rounded-xl bg-emerald-600 text-white font-bold flex items-center justify-center gap-1">
+            <button @click="runTimerAction({ action: 'start' }, 'Timer dimulai!')" class="py-3 rounded-xl bg-emerald-600 text-white font-bold flex items-center justify-center gap-1">
               <PhPlay :size="16" weight="fill" /> Start
             </button>
-            <button @click="adminStore.controlTimekeeper({ action: 'pause' })" class="py-3 rounded-xl bg-amber-500 text-white font-bold flex items-center justify-center gap-1">
+            <button @click="runTimerAction({ action: 'pause' }, 'Timer dijeda')" class="py-3 rounded-xl bg-amber-500 text-white font-bold flex items-center justify-center gap-1">
               <PhPause :size="16" weight="fill" /> Pause
             </button>
-            <button @click="adminStore.controlTimekeeper({ action: 'reset' })" class="py-3 rounded-xl bg-[#F4F2FA] text-[#2B0942] font-bold flex items-center justify-center gap-1">
+            <button @click="runTimerAction({ action: 'reset' }, 'Timer di-reset')" class="py-3 rounded-xl bg-[#F4F2FA] text-[#2B0942] font-bold flex items-center justify-center gap-1">
               <PhArrowCounterClockwise :size="16" weight="bold" /> Reset
             </button>
           </div>
           <div class="grid grid-cols-3 gap-2">
-            <button @click="adminStore.controlTimekeeper({ action: 'adjust_sec', delta_sec: -60 })" class="py-2 rounded-xl border border-[#DCDFF2] font-bold">-1 Menit</button>
-            <button @click="adminStore.controlTimekeeper({ action: 'adjust_sec', delta_sec: 60 })" class="py-2 rounded-xl border border-[#DCDFF2] font-bold">+1 Menit</button>
-            <button @click="adminStore.controlTimekeeper({ action: 'adjust_sec', delta_sec: 300 })" class="py-2 rounded-xl border border-[#DCDFF2] font-bold">+5 Menit</button>
+            <button @click="runTimerAction({ action: 'adjust_sec', delta_sec: -60 }, 'Durasi dikurangi 1 menit')" class="py-2 rounded-xl border border-[#DCDFF2] font-bold">-1 Menit</button>
+            <button @click="runTimerAction({ action: 'adjust_sec', delta_sec: 60 }, 'Durasi ditambah 1 menit')" class="py-2 rounded-xl border border-[#DCDFF2] font-bold">+1 Menit</button>
+            <button @click="runTimerAction({ action: 'adjust_sec', delta_sec: 300 }, 'Durasi ditambah 5 menit')" class="py-2 rounded-xl border border-[#DCDFF2] font-bold">+5 Menit</button>
           </div>
           <div class="space-y-2 pt-2 border-t border-[#DCDFF2]">
             <div class="font-bold">Flash Cue ke Pemateri:</div>
             <div class="flex flex-wrap gap-1.5">
-              <button @click="adminStore.controlTimekeeper({ action: 'flash_cue', flash_cue_text: 'SISA 5 MENIT' })" class="px-2.5 py-1.5 rounded-lg bg-amber-100 text-amber-900 font-bold">Sisa 5 Menit</button>
-              <button @click="adminStore.controlTimekeeper({ action: 'flash_cue', flash_cue_text: 'WAKTU HABIS — MOHON DIRANGKUM' })" class="px-2.5 py-1.5 rounded-lg bg-rose-100 text-rose-900 font-bold">Waktu Habis</button>
-              <button @click="adminStore.controlTimekeeper({ action: 'flash_cue', flash_cue_text: '' })" class="px-2.5 py-1.5 rounded-lg bg-[#F4F2FA] font-bold">Bersihkan</button>
+              <button @click="runTimerAction({ action: 'flash_cue', flash_cue_text: 'SISA 5 MENIT' }, 'Cue Sisa 5 Menit dikirim!')" class="px-2.5 py-1.5 rounded-lg bg-amber-100 text-amber-900 font-bold">Sisa 5 Menit</button>
+              <button @click="runTimerAction({ action: 'flash_cue', flash_cue_text: 'WAKTU HABIS — MOHON DIRANGKUM' }, 'Cue Waktu Habis dikirim!')" class="px-2.5 py-1.5 rounded-lg bg-rose-100 text-rose-900 font-bold">Waktu Habis</button>
+              <button @click="runTimerAction({ action: 'flash_cue', flash_cue_text: '' }, 'Cue dibersihkan')" class="px-2.5 py-1.5 rounded-lg bg-[#F4F2FA] font-bold">Bersihkan</button>
             </div>
             <div class="flex gap-2">
               <input v-model="customCue" type="text" placeholder="Pesan cue singkat..." class="flex-1 p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
-              <button @click="adminStore.controlTimekeeper({ action: 'flash_cue', flash_cue_text: customCue })" class="px-3 py-2 rounded-xl elok-purple-grad text-white font-bold">Kirim</button>
+              <button @click="runTimerAction({ action: 'flash_cue', flash_cue_text: customCue }, 'Cue kustom dikirim!')" class="px-3 py-2 rounded-xl elok-purple-grad text-white font-bold">Kirim</button>
             </div>
           </div>
         </div>
@@ -861,11 +1089,25 @@ onMounted(async () => {
             <h2 class="text-sm font-extrabold">Bank Soal &amp; Kontrol Panggung</h2>
             <div class="flex flex-wrap gap-2">
               <button @click="setStageMode('QUIZ_LIVE')" class="px-3 py-1.5 rounded-xl bg-[#F3E8FF] text-[#661190] font-bold">Tayangkan ke /stage</button>
-              <button @click="adminStore.controlQuiz('show_leaderboard')" class="px-3 py-1.5 rounded-xl bg-[#F5CB5C] text-[#2B0942] font-bold">Tampil Klasemen</button>
-              <button @click="adminStore.controlQuiz('reset_quiz')" class="px-3 py-1.5 rounded-xl bg-rose-100 text-rose-800 font-bold">Reset Skor</button>
+              <button @click="runQuizAction('show_leaderboard', 0, 'Klasemen Quiz ditampilkan!')" class="px-3 py-1.5 rounded-xl bg-[#F5CB5C] text-[#2B0942] font-bold">Tampil Klasemen</button>
+              <button @click="runQuizAction('reset_quiz', 0, 'Skor & status quiz di-reset!')" class="px-3 py-1.5 rounded-xl bg-rose-100 text-rose-800 font-bold">Reset Skor</button>
             </div>
           </div>
-          <div v-for="q in adminStore.quizQuestions" :key="q.id" class="p-3.5 rounded-2xl bg-[#F4F2FA] space-y-2">
+
+          <div v-if="quizLiveState" class="p-3 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2] flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <span class="font-extrabold text-[#661190]">Status Live: {{ quizLiveState.state.status }}</span>
+              <span v-if="quizLiveState.active_question" class="text-[#6B5B7B] ml-2">· Soal #{{ quizLiveState.active_question.sort_order }}</span>
+            </div>
+            <span class="font-bold text-[#661190]">{{ quizLiveState.total_answers }} Jawaban Masuk</span>
+          </div>
+
+          <div
+            v-for="q in adminStore.quizQuestions"
+            :key="q.id"
+            class="p-3.5 rounded-2xl space-y-2 border"
+            :class="quizLiveState?.active_question?.id === q.id ? 'bg-[#F3E8FF] border-[#911CCB]' : 'bg-[#F4F2FA] border-transparent'"
+          >
             <div class="flex items-start justify-between gap-2">
               <div class="font-bold text-sm">{{ q.sort_order }}. {{ q.question_text }}</div>
               <button @click="adminStore.deleteQuizQuestion(q.id)" class="p-1 rounded-lg text-rose-600 hover:bg-rose-50" title="Hapus Soal">
@@ -874,8 +1116,8 @@ onMounted(async () => {
             </div>
             <div class="text-[#6B5B7B]">Kunci: <strong>{{ q.correct_option }}</strong> · {{ q.time_limit_sec }} detik</div>
             <div class="flex gap-2">
-              <button @click="adminStore.controlQuiz('open_question', q.id)" class="px-3 py-1.5 rounded-xl elok-purple-grad text-white font-bold">Buka Soal</button>
-              <button @click="adminStore.controlQuiz('reveal_answer', q.id)" class="px-3 py-1.5 rounded-xl bg-emerald-600 text-white font-bold">Buka Jawaban</button>
+              <button @click="runQuizAction('open_question', q.id, `Soal #${q.sort_order} dibuka ke layar & HP peserta!`)" class="px-3 py-1.5 rounded-xl elok-purple-grad text-white font-bold">Buka Soal</button>
+              <button @click="runQuizAction('reveal_answer', q.id, `Jawaban benar (${q.correct_option}) dibuka!`)" class="px-3 py-1.5 rounded-xl bg-emerald-600 text-white font-bold">Buka Jawaban</button>
             </div>
           </div>
         </div>
