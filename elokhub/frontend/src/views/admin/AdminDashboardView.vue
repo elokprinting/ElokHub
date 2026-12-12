@@ -28,14 +28,53 @@ import {
   PhSparkle,
   PhCamera,
   PhAperture,
+  PhCalendarCheck,
+  PhSlidersHorizontal,
 } from '@phosphor-icons/vue'
 
 const router = useRouter()
 const adminStore = useAdminStore()
 const eventStore = useEventStore()
 
-type AdminTab = 'stage' | 'overview' | 'attendance' | 'rooms' | 'timekeeper' | 'quiz' | 'materials'
-const activeTab = ref<AdminTab>('stage')
+type RoleKey = 'acara' | 'operator' | 'dokumentasi'
+type AdminTab = 'overview' | 'attendance' | 'rooms' | 'timekeeper' | 'stage' | 'quiz' | 'materials' | 'dokumentasi'
+const activeRole = ref<RoleKey>('acara')
+const activeTab = ref<AdminTab>('overview')
+
+const ROLE_CONFIG: Record<RoleKey, { title: string; subtitle: string; defaultTab: AdminTab; tabs: { id: AdminTab; label: string }[] }> = {
+  acara: {
+    title: 'Kendali Acara & LO',
+    subtitle: 'Registrasi, 17 Kamar & Timekeeper',
+    defaultTab: 'overview',
+    tabs: [
+      { id: 'overview', label: 'Sakelar Hari-H & 1-QR' },
+      { id: 'attendance', label: 'Presensi & Data Peserta' },
+      { id: 'rooms', label: 'Pembagian 17 Kamar' },
+      { id: 'timekeeper', label: 'Timekeeper & Rundown' },
+    ],
+  },
+  operator: {
+    title: 'Operator Panggung',
+    subtitle: 'Proyektor, Quiz & Materi Paparan',
+    defaultTab: 'stage',
+    tabs: [
+      { id: 'stage', label: 'Kendali Layar Proyektor' },
+      { id: 'quiz', label: 'Live Quiz Recall' },
+      { id: 'materials', label: 'Bank Materi, PPT & Video' },
+    ],
+  },
+  dokumentasi: {
+    title: 'Tim Dokumentasi',
+    subtitle: 'Foto Resmi Andra, Galeri & Photo Wall',
+    defaultTab: 'dokumentasi',
+    tabs: [],
+  },
+}
+
+function selectRole(role: RoleKey) {
+  activeRole.value = role
+  activeTab.value = ROLE_CONFIG[role].defaultTab
+}
 
 // Stage Operator State
 const stageMode = ref('WELCOME')
@@ -169,6 +208,7 @@ async function loadAll() {
     dresscode_day: s.dresscode_day || '',
     dresscode_night: s.dresscode_night || '',
     yel_yel_lyrics: s.yel_yel_lyrics || '',
+    gdrive_documentation_url: s.gdrive_documentation_url || '',
   }
   if (eventStore.stage) {
     stageMode.value = eventStore.stage.mode
@@ -512,9 +552,15 @@ onUnmounted(() => {
         <div class="pt-3 border-t border-[#DCDFF2]/70 flex flex-wrap items-center justify-between gap-2 text-xs">
           <div class="flex flex-wrap items-center gap-2">
             <RouterLink
+              to="/operator"
+              class="px-3.5 py-2 rounded-xl elok-purple-grad text-white font-bold flex items-center gap-1.5 shadow-xs whitespace-nowrap"
+            >
+              <PhSlidersHorizontal :size="16" weight="duotone" /> Konsol Operator (/operator)
+            </RouterLink>
+            <RouterLink
               to="/stage"
               target="_blank"
-              class="px-3.5 py-2 rounded-xl elok-purple-grad text-white font-bold flex items-center gap-1.5 shadow-xs whitespace-nowrap"
+              class="px-3.5 py-2 rounded-xl bg-[#2B0942] text-[#FDE68A] font-bold flex items-center gap-1.5 shadow-xs whitespace-nowrap"
             >
               <PhMonitorPlay :size="16" weight="duotone" /> Buka Proyektor Utama
             </RouterLink>
@@ -597,25 +643,80 @@ onUnmounted(() => {
         </div>
       </div>
 
-      <!-- Navigation Tabs -->
-      <div class="flex gap-2 overflow-x-auto whitespace-nowrap pb-1">
-        <button
-          v-for="t in ([
-            { id: 'stage', label: 'Operator Proyektor (/stage)' },
-            { id: 'overview', label: 'Kontrol Live & 1-QR' },
-            { id: 'attendance', label: 'Checklist LO & Peserta' },
-            { id: 'rooms', label: 'Tracker 17 Kamar' },
-            { id: 'timekeeper', label: 'Remote Timekeeper' },
-            { id: 'quiz', label: 'Live Quiz Recall' },
-            { id: 'materials', label: 'Materi, Video & Galeri' },
-          ] as const)"
-          :key="t.id"
-          @click="activeTab = t.id"
-          class="px-4 py-2.5 rounded-xl text-xs font-bold transition-all border"
-          :class="activeTab === t.id ? 'elok-purple-grad text-white border-transparent shadow-xs' : 'bg-white text-[#6B5B7B] border-[#DCDFF2]'"
-        >
-          {{ t.label }}
-        </button>
+      <!-- Role Workspace Switcher (Acara · Operator · Dokumentasi) -->
+      <div class="bg-white rounded-2xl border border-[#DCDFF2] p-3 space-y-3 shadow-xs">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <button
+            @click="selectRole('acara')"
+            class="p-3 rounded-2xl border text-left transition-all flex items-center gap-3"
+            :class="activeRole === 'acara' ? 'elok-purple-grad text-white border-transparent shadow-sm' : 'bg-[#F4F2FA] border-[#DCDFF2] hover:border-[#911CCB]'"
+          >
+            <div class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0" :class="activeRole === 'acara' ? 'bg-white/20 text-white' : 'bg-white text-[#661190]'">
+              <PhCalendarCheck :size="22" weight="duotone" />
+            </div>
+            <div class="min-w-0">
+              <div class="text-xs font-extrabold truncate">{{ ROLE_CONFIG.acara.title }}</div>
+              <div class="text-[11px] truncate" :class="activeRole === 'acara' ? 'text-[#E9D5FF]' : 'text-[#6B5B7B]'">
+                {{ ROLE_CONFIG.acara.subtitle }}
+              </div>
+            </div>
+          </button>
+
+          <button
+            @click="selectRole('operator')"
+            class="p-3 rounded-2xl border text-left transition-all flex items-center gap-3"
+            :class="activeRole === 'operator' ? 'elok-purple-grad text-white border-transparent shadow-sm' : 'bg-[#F4F2FA] border-[#DCDFF2] hover:border-[#911CCB]'"
+          >
+            <div class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0" :class="activeRole === 'operator' ? 'bg-white/20 text-white' : 'bg-white text-[#661190]'">
+              <PhMonitorPlay :size="22" weight="duotone" />
+            </div>
+            <div class="min-w-0">
+              <div class="text-xs font-extrabold truncate">{{ ROLE_CONFIG.operator.title }}</div>
+              <div class="text-[11px] truncate" :class="activeRole === 'operator' ? 'text-[#E9D5FF]' : 'text-[#6B5B7B]'">
+                {{ ROLE_CONFIG.operator.subtitle }}
+              </div>
+            </div>
+          </button>
+
+          <button
+            @click="selectRole('dokumentasi')"
+            class="p-3 rounded-2xl border text-left transition-all flex items-center gap-3"
+            :class="activeRole === 'dokumentasi' ? 'elok-purple-grad text-white border-transparent shadow-sm' : 'bg-[#F4F2FA] border-[#DCDFF2] hover:border-[#911CCB]'"
+          >
+            <div class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0" :class="activeRole === 'dokumentasi' ? 'bg-white/20 text-white' : 'bg-white text-[#661190]'">
+              <PhCamera :size="22" weight="duotone" />
+            </div>
+            <div class="min-w-0">
+              <div class="text-xs font-extrabold truncate">{{ ROLE_CONFIG.dokumentasi.title }}</div>
+              <div class="text-[11px] truncate" :class="activeRole === 'dokumentasi' ? 'text-[#E9D5FF]' : 'text-[#6B5B7B]'">
+                {{ ROLE_CONFIG.dokumentasi.subtitle }}
+              </div>
+            </div>
+          </button>
+        </div>
+
+        <!-- Sub-Menu per Role -->
+        <div v-if="ROLE_CONFIG[activeRole].tabs.length > 0" class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#DCDFF2]/70">
+          <div class="flex gap-2 overflow-x-auto whitespace-nowrap pb-0.5">
+            <button
+              v-for="t in ROLE_CONFIG[activeRole].tabs"
+              :key="t.id"
+              @click="activeTab = t.id"
+              class="px-3.5 py-2 rounded-xl text-xs font-bold transition-all border"
+              :class="activeTab === t.id ? 'bg-[#2B0942] text-[#FDE68A] border-transparent shadow-xs' : 'bg-[#F4F2FA] text-[#6B5B7B] border-[#DCDFF2] hover:text-[#2B0942]'"
+            >
+              {{ t.label }}
+            </button>
+          </div>
+
+          <RouterLink
+            v-if="activeRole === 'operator'"
+            to="/operator"
+            class="px-3.5 py-2 rounded-xl elok-purple-grad text-white text-xs font-bold flex items-center gap-1.5 whitespace-nowrap shadow-xs"
+          >
+            <PhSlidersHorizontal :size="15" weight="duotone" /> Buka Mode Khusus Operator (Full)
+          </RouterLink>
+        </div>
       </div>
 
       <!-- TAB 0: OPERATOR LAYAR PROYEKTOR (/stage) — PENGGANTI PPT -->
@@ -1142,13 +1243,14 @@ onUnmounted(() => {
         </div>
       </div>
 
-      <!-- TAB 6: MATERIALS UPLOAD & PHOTO MODERATION -->
+      <!-- TAB OPERATOR: BANK MATERI, PPT & VIDEO -->
       <div v-if="activeTab === 'materials'" class="grid grid-cols-1 lg:grid-cols-12 gap-4 text-xs">
-        <div class="lg:col-span-6 bg-white rounded-2xl border border-[#DCDFF2] p-5 space-y-3">
+        <div class="lg:col-span-5 bg-white rounded-2xl border border-[#DCDFF2] p-5 space-y-3">
           <h2 class="text-sm font-extrabold flex items-center gap-2">
             <PhFolderOpen :size="18" weight="duotone" class="text-[#911CCB]" />
-            Import Materi, Bahan, PPT, atau Video (Tanpa Database)
+            Unggah Materi, PPT &amp; Video Acara
           </h2>
+          <p class="text-[#6B5B7B]">Import file paparan, PDF panduan, video malam, atau tautan eksternal untuk ditampilkan ke peserta maupun panitia.</p>
           <input v-model="matTitle" placeholder="Judul materi / file" class="w-full p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
           <div class="grid grid-cols-2 gap-2">
             <select v-model="matCategory" class="p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]">
@@ -1176,52 +1278,101 @@ onUnmounted(() => {
           >
             {{ uploadingMat ? 'Mengunggah...' : 'Simpan Materi / Bahan' }}
           </button>
-
-          <div class="pt-3 border-t border-[#DCDFF2] space-y-2">
-            <div v-for="m in adminStore.materials" :key="m.id" class="p-2.5 rounded-xl bg-[#F4F2FA] flex items-center justify-between gap-2">
-              <div class="min-w-0">
-                <div class="font-bold truncate">{{ m.title }}</div>
-                <div class="text-[11px] text-[#6B5B7B]">{{ m.category }} · {{ m.is_public ? 'Publik' : 'Khusus Panitia' }}</div>
-              </div>
-              <button @click="deleteMaterial(m.id)" class="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50">
-                <PhTrash :size="16" weight="duotone" />
-              </button>
-            </div>
-          </div>
         </div>
 
-        <div class="lg:col-span-6 bg-white rounded-2xl border border-[#DCDFF2] p-5 space-y-3">
-          <h2 class="text-sm font-extrabold flex items-center gap-2">
-            <PhCamera :size="18" weight="duotone" class="text-[#911CCB]" />
-            Unggah Foto Resmi (FG Andra) &amp; Moderasi ({{ eventStore.photos.length }})
-          </h2>
-          <div class="p-3 rounded-2xl bg-[#F4F2FA] space-y-2">
-            <input type="file" accept="image/*" @change="(e: any) => (officialPhotoFile = e.target.files?.[0] || null)" class="w-full" />
-            <div class="grid grid-cols-2 gap-2">
-              <input v-model="officialPhotoCaption" placeholder="Caption momen..." class="p-2 rounded-xl bg-white border border-[#DCDFF2]" />
-              <select v-model="officialPhotoCat" class="p-2 rounded-xl bg-white border border-[#DCDFF2]">
-                <option>Dokumentasi Panitia</option>
-                <option>Pembukaan</option>
-                <option>Evaluasi &amp; Launching</option>
-                <option>Acara Malam</option>
-              </select>
+        <div class="lg:col-span-7 bg-white rounded-2xl border border-[#DCDFF2] p-5 space-y-2.5">
+          <h2 class="text-sm font-extrabold">Daftar Materi &amp; Bahan Tersimpan ({{ adminStore.materials.length }})</h2>
+          <div v-if="adminStore.materials.length === 0" class="p-6 rounded-2xl bg-[#F4F2FA] text-center text-[#6B5B7B]">
+            Belum ada file materi atau video yang diunggah.
+          </div>
+          <div v-for="m in adminStore.materials" :key="m.id" class="p-3 rounded-xl bg-[#F4F2FA] flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <div class="font-bold truncate">{{ m.title }}</div>
+              <div class="text-[11px] text-[#6B5B7B]">{{ m.category }} · {{ m.is_public ? 'Publik' : 'Khusus Panitia' }}</div>
             </div>
-            <button @click="handleOfficialPhotoUpload" :disabled="uploadingPhoto" class="w-full py-2 rounded-xl elok-purple-grad text-white font-bold">
-              {{ uploadingPhoto ? 'Mengunggah...' : 'Unggah ke Galeri & Photobooth' }}
+            <button @click="deleteMaterial(m.id)" class="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50" title="Hapus Materi">
+              <PhTrash :size="16" weight="duotone" />
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ROLE DOKUMENTASI: FOTO RESMI FG ANDRA, WALL & ARSIP DRIVE -->
+      <div v-if="activeTab === 'dokumentasi'" class="space-y-4 text-xs">
+        <div class="bg-white rounded-2xl border border-[#DCDFF2] p-4 flex flex-wrap items-center justify-between gap-3">
+          <div class="flex flex-wrap items-center gap-2">
+            <RouterLink to="/wall" target="_blank" class="px-3.5 py-2 rounded-xl elok-purple-grad text-white font-bold flex items-center gap-1.5">
+              <PhAperture :size="16" weight="duotone" /> Buka Live Photo Wall
+            </RouterLink>
+            <button @click="setStageMode('PHOTO_WALL')" class="px-3.5 py-2 rounded-xl bg-[#F3E8FF] text-[#661190] font-bold">
+              Tayangkan Wall di /stage
             </button>
           </div>
 
-          <div class="grid grid-cols-3 gap-2 max-h-[380px] overflow-y-auto">
-            <div v-for="ph in eventStore.photos" :key="ph.id" class="rounded-xl border border-[#DCDFF2] overflow-hidden">
-              <img :src="ph.url" class="w-full aspect-square object-cover" />
-              <div class="p-1.5 flex items-center justify-between bg-[#F4F2FA]">
-                <button @click="togglePhotoApprove(ph)" class="p-1 rounded text-[#661190]" title="Toggle Tampil">
-                  <PhEye v-if="ph.is_approved" :size="15" weight="duotone" />
-                  <PhEyeSlash v-else :size="15" weight="duotone" />
+          <button
+            v-if="adminStore.dashboard"
+            @click="toggleSetting('allow_participant_photo_upload', adminStore.dashboard.settings.allow_participant_photo_upload || 'true')"
+            class="px-3.5 py-2 rounded-xl border font-bold"
+            :class="(adminStore.dashboard.settings.allow_participant_photo_upload || 'true') === 'true' ? 'bg-emerald-50 border-emerald-300 text-emerald-800' : 'bg-rose-50 border-rose-300 text-rose-800'"
+          >
+            Unggah Foto Instan Peserta: {{ (adminStore.dashboard.settings.allow_participant_photo_upload || 'true') === 'true' ? 'DIIZINKAN' : 'DITUTUP' }}
+          </button>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <div class="lg:col-span-5 space-y-4">
+            <div class="bg-white rounded-2xl border border-[#DCDFF2] p-5 space-y-3">
+              <h2 class="text-sm font-extrabold flex items-center gap-2">
+                <PhCamera :size="18" weight="duotone" class="text-[#911CCB]" />
+                Unggah Foto Resmi (FG Andra / Panitia)
+              </h2>
+              <div class="p-3 rounded-2xl bg-[#F4F2FA] space-y-2.5">
+                <input type="file" accept="image/*" @change="(e: any) => (officialPhotoFile = e.target.files?.[0] || null)" class="w-full" />
+                <div class="grid grid-cols-2 gap-2">
+                  <input v-model="officialPhotoCaption" placeholder="Caption momen..." class="p-2 rounded-xl bg-white border border-[#DCDFF2]" />
+                  <select v-model="officialPhotoCat" class="p-2 rounded-xl bg-white border border-[#DCDFF2]">
+                    <option>Dokumentasi Panitia</option>
+                    <option>Pembukaan</option>
+                    <option>Evaluasi &amp; Launching</option>
+                    <option>Acara Malam</option>
+                  </select>
+                </div>
+                <button @click="handleOfficialPhotoUpload" :disabled="uploadingPhoto" class="w-full py-2.5 rounded-xl elok-purple-grad text-white font-bold">
+                  {{ uploadingPhoto ? 'Mengunggah...' : 'Unggah ke Galeri & Photobooth' }}
                 </button>
-                <button @click="deletePhoto(ph.id)" class="p-1 rounded text-rose-600" title="Hapus">
-                  <PhTrash :size="15" weight="duotone" />
-                </button>
+              </div>
+            </div>
+
+            <div class="bg-white rounded-2xl border border-[#DCDFF2] p-5 space-y-3">
+              <h2 class="text-sm font-extrabold">Tautan Google Drive Dokumentasi Utama</h2>
+              <p class="text-[#6B5B7B]">Tautan ini tampil langsung di menu Galeri peserta untuk mengunduh hasil foto &amp; video resolusi asli.</p>
+              <input v-model="settingsDraft.gdrive_documentation_url" placeholder="https://drive.google.com/..." class="w-full p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
+              <button @click="saveQuickSettings" class="w-full py-2.5 rounded-xl bg-[#2B0942] text-[#FDE68A] font-bold">
+                Simpan Tautan Dokumentasi
+              </button>
+            </div>
+          </div>
+
+          <div class="lg:col-span-7 bg-white rounded-2xl border border-[#DCDFF2] p-5 space-y-3">
+            <h2 class="text-sm font-extrabold">Moderasi Galeri &amp; Foto Instan ({{ eventStore.photos.length }} Foto)</h2>
+            <div v-if="eventStore.photos.length === 0" class="p-8 rounded-2xl bg-[#F4F2FA] text-center text-[#6B5B7B]">
+              Belum ada foto terunggah. Unggah foto FG Andra atau foto Instan peserta akan muncul di sini.
+            </div>
+            <div v-else class="grid grid-cols-2 sm:grid-cols-3 gap-2.5 max-h-[500px] overflow-y-auto">
+              <div v-for="ph in eventStore.photos" :key="ph.id" class="rounded-xl border border-[#DCDFF2] overflow-hidden">
+                <img :src="ph.url" class="w-full aspect-square object-cover" />
+                <div class="p-2 flex items-center justify-between bg-[#F4F2FA]">
+                  <span class="truncate font-semibold text-[11px] max-w-[90px]">{{ ph.uploader_name }}</span>
+                  <div class="flex items-center gap-1">
+                    <button @click="togglePhotoApprove(ph)" class="p-1 rounded text-[#661190]" title="Toggle Tampil">
+                      <PhEye v-if="ph.is_approved" :size="15" weight="duotone" />
+                      <PhEyeSlash v-else :size="15" weight="duotone" />
+                    </button>
+                    <button @click="deletePhoto(ph.id)" class="p-1 rounded text-rose-600" title="Hapus">
+                      <PhTrash :size="15" weight="duotone" />
+                    </button>
+                  </div>
+                </div>
               </div>
             </div>
           </div>

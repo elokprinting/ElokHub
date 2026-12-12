@@ -1,15 +1,17 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRouter, useRoute } from 'vue-router'
 import { useAdminStore } from '../../stores/admin'
-import { PhShieldCheck, PhLockKey, PhArrowLeft } from '@phosphor-icons/vue'
+import { PhShieldCheck, PhLockKey, PhArrowLeft, PhMonitorPlay, PhSlidersHorizontal } from '@phosphor-icons/vue'
 
 const router = useRouter()
+const route = useRoute()
 const adminStore = useAdminStore()
 
 const passcode = ref('')
 const loading = ref(false)
 const errMsg = ref('')
+const targetWorkspace = ref<'admin' | 'operator'>(route.query.redirect === '/operator' ? 'operator' : 'admin')
 
 async function handleLogin() {
   if (!passcode.value.trim()) return
@@ -17,7 +19,7 @@ async function handleLogin() {
   errMsg.value = ''
   try {
     await adminStore.login(passcode.value.trim())
-    router.push('/admin')
+    router.push(targetWorkspace.value === 'operator' ? '/operator' : '/admin')
   } catch (e: any) {
     errMsg.value = e.message || 'Kode akses salah'
   } finally {
@@ -47,6 +49,25 @@ async function handleLogin() {
       </div>
 
       <form @submit.prevent="handleLogin" class="space-y-3">
+        <div class="grid grid-cols-2 gap-2 text-xs">
+          <button
+            type="button"
+            @click="targetWorkspace = 'admin'"
+            class="p-2.5 rounded-2xl border font-bold flex items-center justify-center gap-1.5 transition-all"
+            :class="targetWorkspace === 'admin' ? 'elok-purple-grad text-white border-transparent' : 'bg-[#F4F2FA] border-[#DCDFF2] text-[#6B5B7B]'"
+          >
+            <PhSlidersHorizontal :size="15" weight="duotone" /> Panel Panitia
+          </button>
+          <button
+            type="button"
+            @click="targetWorkspace = 'operator'"
+            class="p-2.5 rounded-2xl border font-bold flex items-center justify-center gap-1.5 transition-all"
+            :class="targetWorkspace === 'operator' ? 'elok-purple-grad text-white border-transparent' : 'bg-[#F4F2FA] border-[#DCDFF2] text-[#6B5B7B]'"
+          >
+            <PhMonitorPlay :size="15" weight="duotone" /> Konsol Operator
+          </button>
+        </div>
+
         <div class="relative">
           <PhLockKey :size="18" weight="duotone" class="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#911CCB]" />
           <input

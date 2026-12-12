@@ -11,6 +11,7 @@ import StageQuizView from '../views/stage/StageQuizView.vue'
 import StageMasterView from '../views/stage/StageMasterView.vue'
 import AdminLoginView from '../views/admin/AdminLoginView.vue'
 import AdminDashboardView from '../views/admin/AdminDashboardView.vue'
+import OperatorConsoleView from '../views/operator/OperatorConsoleView.vue'
 
 const router = createRouter({
   history: createWebHistory(),
@@ -28,6 +29,7 @@ const router = createRouter({
     { path: '/stage-quiz', component: StageQuizView },
     { path: '/admin/login', component: AdminLoginView },
     { path: '/admin', component: AdminDashboardView },
+    { path: '/operator', component: OperatorConsoleView },
   ],
 })
 

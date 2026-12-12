@@ -1,0 +1,646 @@
+<script setup lang="ts">
+import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { useRouter } from 'vue-router'
+import { useAdminStore } from '../../stores/admin'
+import { useEventStore } from '../../stores/event'
+import { apiRequest } from '../../api/client'
+import type { QuizPayload } from '../../types/elok'
+import {
+  PhMonitorPlay,
+  PhSlidersHorizontal,
+  PhSignOut,
+  PhCaretLeft,
+  PhCaretRight,
+  PhPlay,
+  PhPause,
+  PhArrowCounterClockwise,
+  PhSparkle,
+  PhTrophy,
+  PhAperture,
+  PhTimer,
+  PhBroadcast,
+  PhKeyboard,
+} from '@phosphor-icons/vue'
+
+const router = useRouter()
+const adminStore = useAdminStore()
+const eventStore = useEventStore()
+
+const DECK_MODES = [
+  { id: 'WELCOME', num: 1, title: 'Cover Pembuka', desc: 'Logo & Kehadiran Live' },
+  { id: 'RUNDOWN_DAY1', num: 2, title: 'Rundown Hari 1', desc: 'Jadwal Sabtu, 2 Jan' },
+  { id: 'RUNDOWN_DAY2', num: 3, title: 'Rundown Hari 2', desc: 'Free-Q-Me & Check-Out' },
+  { id: 'LIVE_AGENDA', num: 4, title: 'Agenda + Timer', desc: 'Sekarang & Berikutnya' },
+  { id: 'LAUNCHING', num: 5, title: 'Grand Launching', desc: 'Hitung Mundur 3-2-1' },
+  { id: 'TIMER_FOCUS', num: 6, title: 'Timer Penuh', desc: 'Fokus Sisa Waktu' },
+  { id: 'PHOTO_WALL', num: 7, title: 'Dinding Foto', desc: 'Momen & Resolusi 2027' },
+  { id: 'QUIZ_LIVE', num: 8, title: 'Live Quiz Recall', desc: 'Soal & Klasemen' },
+  { id: 'CUSTOM_SLIDE', num: 9, title: 'Slide Kustom', desc: 'Wisuda / Awarding / Info' },
+] as const
+
+const stageMode = ref('WELCOME')
+const launchStep = ref(3)
+const customBadge = ref('WISUDA LDP BATCH 1')
+const customTitle = ref('Prosesi Wisuda & Penyerahan Sertifikat')
+const customSubtitle = ref('Leadership Development Program · Annual Meeting Elok 2027')
+const customCue = ref('')
+
+const statusMsg = ref('')
+const statusIsError = ref(false)
+const nowMs = ref(Date.now())
+const quizLiveState = ref<QuizPayload | null>(null)
+const wallSummary = ref({ photos: 0, resolutions: 0 })
+let opTicker: number | null = null
+
+const remSec = computed(() => {
+  const st = eventStore.timer
+  if (st.status === 'RUNNING' && st.ends_at_unix_ms > 0) {
+    return Math.max(0, Math.ceil((st.ends_at_unix_ms - nowMs.value) / 1000))
+  }
+  return Math.max(0, st.remaining_sec || 0)
+})
+
+const formattedTime = computed(() => {
+  const m = Math.floor(remSec.value / 60)
+  const s = remSec.value % 60
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
+})
+
+const activeRundownIndex = computed(() => {
+  return adminStore.rundown.findIndex((r) => r.is_active)
+})
+
+const activeRundown = computed(() => {
+  if (activeRundownIndex.value >= 0) return adminStore.rundown[activeRundownIndex.value]
+  return adminStore.rundown[0] || null
+})
+
+const nextRundown = computed(() => {
+  const list = adminStore.rundown
+  if (!list.length) return null
+  if (activeRundownIndex.value >= 0 && activeRundownIndex.value + 1 < list.length) {
+    return list[activeRundownIndex.value + 1]
+  }
+  return null
+})
+
+function notify(msg: string, isError = false) {
+  statusMsg.value = msg
+  statusIsError.value = isError
+  setTimeout(() => {
+    if (statusMsg.value === msg) statusMsg.value = ''
+  }, 3200)
+}
+
+async function refreshExtras() {
+  try {
+    const [qRes, wRes] = await Promise.all([
+      apiRequest<QuizPayload>('/api/public/quiz/state'),
+      apiRequest<{ photos: any[]; resolutions: any[] }>('/api/public/wall'),
+    ])
+    quizLiveState.value = qRes.data
+    wallSummary.value = {
+      photos: wRes.data.photos?.length || 0,
+      resolutions: wRes.data.resolutions?.length || 0,
+    }
+  } catch {
+    // ignore transient error
+  }
+}
+
+async function loadOperatorData() {
+  await Promise.all([
+    adminStore.fetchDashboard(),
+    adminStore.fetchRundown(),
+    adminStore.fetchQuizQuestions(),
+    eventStore.fetchEventInfo(),
+    refreshExtras(),
+  ])
+  if (eventStore.stage) {
+    stageMode.value = eventStore.stage.mode
+    launchStep.value = eventStore.stage.launch_step
+    if (eventStore.stage.custom_badge) customBadge.value = eventStore.stage.custom_badge
+    if (eventStore.stage.custom_title) customTitle.value = eventStore.stage.custom_title
+    if (eventStore.stage.custom_subtitle) customSubtitle.value = eventStore.stage.custom_subtitle
+  }
+}
+
+async function switchMode(mode: string, step?: number) {
+  try {
+    const payload: Record<string, any> = { mode }
+    if (typeof step === 'number') payload.launch_step = step
+    const res = await adminStore.controlStage(payload)
+    stageMode.value = res?.mode || mode
+    if (typeof res?.launch_step === 'number') {
+      launchStep.value = res.launch_step
+    } else if (typeof step === 'number') {
+      launchStep.value = step
+    }
+    const label = DECK_MODES.find((d) => d.id === stageMode.value)?.title || stageMode.value
+    notify(`Proyektor → ${label}`)
+  } catch (e: any) {
+    notify(e.message || 'Gagal mengganti layar proyektor', true)
+  }
+}
+
+async function stepDeck(delta: number) {
+  const idx = DECK_MODES.findIndex((d) => d.id === stageMode.value)
+  const curr = idx >= 0 ? idx : 0
+  const next = (curr + delta + DECK_MODES.length) % DECK_MODES.length
+  const target = DECK_MODES[next]
+  if (target) {
+    await switchMode(target.id)
+  }
+}
+
+async function sendCustomSlide(badge?: string, title?: string, subtitle?: string) {
+  try {
+    if (badge !== undefined) customBadge.value = badge
+    if (title !== undefined) customTitle.value = title
+    if (subtitle !== undefined) customSubtitle.value = subtitle
+    const res = await adminStore.controlStage({
+      mode: 'CUSTOM_SLIDE',
+      custom_badge: customBadge.value,
+      custom_title: customTitle.value,
+      custom_subtitle: customSubtitle.value,
+    })
+    stageMode.value = res?.mode || 'CUSTOM_SLIDE'
+    notify(`Slide Kustom → ${customTitle.value}`)
+  } catch (e: any) {
+    notify(e.message || 'Gagal menayangkan slide kustom', true)
+  }
+}
+
+async function activateRundownSession(item: any, switchToStage = true) {
+  if (!item) return
+  try {
+    await apiRequest(`/api/admin/rundown/${item.id}/activate`, { method: 'POST' }, adminStore.token)
+    await adminStore.controlTimekeeper({
+      action: 'set_session',
+      session_title: item.public_title || item.title,
+      pic_label: item.pic_label,
+      duration_sec: (item.duration_mins || 15) * 60,
+    })
+    await adminStore.fetchRundown()
+    if (switchToStage) {
+      await switchMode('LIVE_AGENDA')
+    }
+    notify(`Sesi aktif: ${item.start_time} · ${item.title}`)
+  } catch (e: any) {
+    notify(e.message || 'Gagal berpindah sesi rundown', true)
+  }
+}
+
+async function stepRundown(delta: number) {
+  const list = adminStore.rundown
+  if (!list.length) return
+  const curr = activeRundownIndex.value >= 0 ? activeRundownIndex.value : 0
+  const targetIdx = Math.min(list.length - 1, Math.max(0, curr + delta))
+  if (targetIdx === curr && activeRundownIndex.value >= 0) return
+  await activateRundownSession(list[targetIdx], true)
+}
+
+async function runTimer(payload: Record<string, any>, msg: string) {
+  try {
+    await adminStore.controlTimekeeper(payload)
+    notify(msg)
+  } catch (e: any) {
+    notify(e.message || 'Gagal mengontrol timer', true)
+  }
+}
+
+async function runQuiz(action: string, qId = 0, msg = 'Quiz diperbarui') {
+  try {
+    await adminStore.controlQuiz(action, qId)
+    await refreshExtras()
+    notify(msg)
+  } catch (e: any) {
+    notify(e.message || 'Gagal mengontrol quiz', true)
+  }
+}
+
+function handleKeydown(e: KeyboardEvent) {
+  const tag = (e.target as HTMLElement)?.tagName
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
+  if (e.key === 'ArrowRight') {
+    e.preventDefault()
+    stepDeck(1)
+  } else if (e.key === 'ArrowLeft') {
+    e.preventDefault()
+    stepDeck(-1)
+  } else if (e.key >= '1' && e.key <= '9') {
+    const idx = Number(e.key) - 1
+    const target = DECK_MODES[idx]
+    if (target) switchMode(target.id)
+  }
+}
+
+async function handleUnauthorized() {
+  await adminStore.logout()
+  router.replace('/admin/login?redirect=/operator')
+}
+
+async function handleLogout() {
+  await adminStore.logout()
+  router.push('/')
+}
+
+onMounted(async () => {
+  if (!adminStore.isAuthenticated) {
+    router.replace('/admin/login?redirect=/operator')
+    return
+  }
+  window.addEventListener('elokhub:unauthorized', handleUnauthorized)
+  window.addEventListener('keydown', handleKeydown)
+  try {
+    await loadOperatorData()
+    eventStore.connectSSE({
+      onStageUpdated: () => {
+        if (eventStore.stage) {
+          stageMode.value = eventStore.stage.mode
+          launchStep.value = eventStore.stage.launch_step
+        }
+      },
+      onQuizUpdated: refreshExtras,
+      onWallUpdated: refreshExtras,
+    })
+    opTicker = window.setInterval(() => {
+      nowMs.value = Date.now()
+    }, 500)
+  } catch {
+    await adminStore.logout()
+    router.replace('/admin/login?redirect=/operator')
+  }
+})
+
+onUnmounted(() => {
+  window.removeEventListener('elokhub:unauthorized', handleUnauthorized)
+  window.removeEventListener('keydown', handleKeydown)
+  if (opTicker) clearInterval(opTicker)
+})
+</script>
+
+<template>
+  <div class="min-h-[100dvh] elok-grid-bg text-[#2B0942] p-3 sm:p-6 pb-16">
+    <div class="max-w-7xl mx-auto space-y-4">
+      <!-- Top Bar Operator -->
+      <header class="bg-white rounded-2xl border border-[#DCDFF2] p-4 shadow-xs space-y-3">
+        <div class="flex items-center justify-between gap-3">
+          <div class="flex items-center gap-3 min-w-0">
+            <div class="w-10 h-10 rounded-xl elok-purple-grad text-white flex items-center justify-center shrink-0">
+              <PhMonitorPlay :size="22" weight="duotone" />
+            </div>
+            <div class="min-w-0">
+              <div class="text-[11px] font-extrabold tracking-wider uppercase text-[#911CCB]">
+                PERAN OPERATOR · KENDALI PROYEKTOR
+              </div>
+              <h1 class="text-base sm:text-lg font-extrabold truncate">Konsol Operator Panggung</h1>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-2 shrink-0">
+            <RouterLink
+              to="/admin"
+              class="px-3 py-2 rounded-xl bg-[#F4F2FA] hover:bg-[#E9D5FF]/50 text-[#661190] text-xs font-bold flex items-center gap-1.5 whitespace-nowrap"
+            >
+              <PhSlidersHorizontal :size="15" weight="duotone" /> Panel Panitia
+            </RouterLink>
+            <button
+              @click="handleLogout"
+              class="px-3 py-2 rounded-xl border border-[#DCDFF2] hover:bg-rose-50 hover:text-rose-700 text-[#6B5B7B] text-xs font-bold flex items-center gap-1 whitespace-nowrap"
+            >
+              <PhSignOut :size="15" weight="bold" /> Keluar
+            </button>
+          </div>
+        </div>
+
+        <div class="pt-3 border-t border-[#DCDFF2]/70 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div class="flex flex-wrap items-center gap-2">
+            <RouterLink
+              to="/stage"
+              target="_blank"
+              class="px-3.5 py-2 rounded-xl elok-purple-grad text-white font-bold flex items-center gap-1.5 shadow-xs whitespace-nowrap"
+            >
+              <PhMonitorPlay :size="16" weight="duotone" /> Buka Layar Proyektor
+            </RouterLink>
+            <div class="inline-flex items-center rounded-xl bg-[#F4F2FA] p-1 gap-1 border border-[#DCDFF2]/80">
+              <RouterLink to="/wall" target="_blank" class="px-2.5 py-1.5 rounded-lg hover:bg-white text-[#661190] font-bold flex items-center gap-1 whitespace-nowrap">
+                <PhAperture :size="14" weight="duotone" /> Photo Wall
+              </RouterLink>
+              <RouterLink to="/stage-timer" target="_blank" class="px-2.5 py-1.5 rounded-lg hover:bg-white text-[#661190] font-bold flex items-center gap-1 whitespace-nowrap">
+                <PhTimer :size="14" weight="duotone" /> Layar Timer
+              </RouterLink>
+              <RouterLink to="/stage-quiz" target="_blank" class="px-2.5 py-1.5 rounded-lg hover:bg-white text-[#661190] font-bold flex items-center gap-1 whitespace-nowrap">
+                <PhTrophy :size="14" weight="duotone" /> Layar Quiz
+              </RouterLink>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2] text-[11px] font-bold text-[#661190]">
+            <PhKeyboard :size="15" weight="duotone" />
+            <span>Pintasan: Panah Kiri/Kanan atau Angka 1–9</span>
+          </div>
+        </div>
+      </header>
+
+      <div
+        v-if="statusMsg"
+        class="p-3 rounded-xl border text-xs font-bold"
+        :class="statusIsError ? 'bg-rose-50 border-rose-200 text-rose-800' : 'bg-emerald-50 border-emerald-200 text-emerald-800'"
+      >
+        {{ statusMsg }}
+      </div>
+
+      <!-- Main Presenter Console Split -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 text-xs">
+        <!-- LEFT: Live Stage Preview + Sequential Rundown Stepper + Quick Timer -->
+        <div class="lg:col-span-5 space-y-4">
+          <!-- Live Mirror Preview (16:9) -->
+          <div class="bg-white rounded-2xl border border-[#DCDFF2] p-4 space-y-3">
+            <div class="flex items-center justify-between">
+              <div class="font-extrabold text-sm flex items-center gap-1.5">
+                <PhBroadcast :size="18" weight="duotone" class="text-emerald-600" />
+                Pratinjau Layar Proyektor
+              </div>
+              <span class="px-2.5 py-1 rounded-lg bg-[#F3E8FF] text-[#661190] font-extrabold text-[11px]">
+                {{ stageMode }}
+              </span>
+            </div>
+
+            <div
+              class="aspect-video rounded-2xl p-5 flex flex-col justify-between text-white border-2 border-[#F5CB5C]/80 relative overflow-hidden"
+              style="background: radial-gradient(circle at 20% 25%, #4A1985 0%, #192260 48%, #070A24 100%)"
+            >
+              <div class="flex items-center justify-between text-[10px] font-bold tracking-widest text-[#FDE68A]">
+                <span>ELOK 2027 XPANSION</span>
+                <span class="px-2 py-0.5 rounded bg-white/10">{{ stageMode }}</span>
+              </div>
+
+              <div class="my-auto text-center space-y-1.5 px-2">
+                <template v-if="stageMode === 'WELCOME'">
+                  <div class="text-[10px] tracking-[0.25em] text-[#FFF1B8]">SELAMAT DATANG</div>
+                  <div class="text-2xl font-black text-[#F5CB5C]">ELOK 2027 XPANSION</div>
+                  <div class="text-xs text-[#E8EEFF]">
+                    Hadir Live: {{ eventStore.info?.active_checkin_session === 'NIGHT' ? adminStore.dashboard?.night_count : adminStore.dashboard?.morning_count }} / {{ adminStore.dashboard?.total_participants || 36 }}
+                  </div>
+                </template>
+                <template v-else-if="stageMode === 'RUNDOWN_DAY1'">
+                  <div class="text-lg font-extrabold text-[#F5CB5C]">Rundown Hari Pertama</div>
+                  <div class="text-[11px] text-[#E8EEFF]">Sabtu, 2 Januari 2027 · 10 Sesi Utama</div>
+                </template>
+                <template v-else-if="stageMode === 'RUNDOWN_DAY2'">
+                  <div class="text-lg font-extrabold text-[#F5CB5C]">Rundown Hari Kedua</div>
+                  <div class="text-[11px] text-[#E8EEFF]">Minggu, 3 Januari 2027 · Free-Q-Me &amp; Check-Out</div>
+                </template>
+                <template v-else-if="stageMode === 'LIVE_AGENDA'">
+                  <div class="text-[10px] font-extrabold text-[#67E8F9] uppercase">Sedang Berlangsung</div>
+                  <div class="text-base font-extrabold text-[#F5CB5C] line-clamp-2">{{ eventStore.timer.session_title }}</div>
+                  <div class="text-3xl font-black tabular-nums">{{ formattedTime }}</div>
+                </template>
+                <template v-else-if="stageMode === 'LAUNCHING'">
+                  <div class="text-[10px] font-bold tracking-widest text-[#67E8F9]">GRAND LAUNCHING</div>
+                  <div v-if="launchStep > 0" class="text-5xl font-black text-[#F5CB5C]">{{ launchStep }}</div>
+                  <div v-else class="text-2xl font-black text-[#F5CB5C]">XPANSION REVEALED!</div>
+                </template>
+                <template v-else-if="stageMode === 'TIMER_FOCUS'">
+                  <div class="text-xs font-bold text-[#FDE68A] truncate">{{ eventStore.timer.session_title }}</div>
+                  <div class="text-4xl font-black tabular-nums">{{ formattedTime }}</div>
+                </template>
+                <template v-else-if="stageMode === 'PHOTO_WALL'">
+                  <div class="text-lg font-extrabold text-[#F5CB5C]">Live Photo Wall</div>
+                  <div class="text-xs text-[#E8EEFF]">{{ wallSummary.photos }} Foto · {{ wallSummary.resolutions }} Resolusi</div>
+                </template>
+                <template v-else-if="stageMode === 'QUIZ_LIVE'">
+                  <div class="text-base font-extrabold text-[#F5CB5C]">Quiz Recall ({{ quizLiveState?.state.status || 'IDLE' }})</div>
+                  <div class="text-xs text-[#E8EEFF] line-clamp-2">
+                    {{ quizLiveState?.active_question?.question_text || 'Siap Bermain Quiz Recall!' }}
+                  </div>
+                </template>
+                <template v-else>
+                  <div class="text-[10px] font-extrabold text-[#F5CB5C] uppercase">{{ customBadge }}</div>
+                  <div class="text-base font-black text-white line-clamp-2">{{ customTitle }}</div>
+                  <div class="text-[11px] text-[#E8EEFF] line-clamp-1">{{ customSubtitle }}</div>
+                </template>
+              </div>
+
+              <div class="flex items-center justify-between text-[10px] text-[#B6C0EA]">
+                <span>Timer: {{ formattedTime }} ({{ eventStore.timer.status }})</span>
+                <span>{{ eventStore.timer.flash_cue_text || 'Proyektor Siap' }}</span>
+              </div>
+            </div>
+
+            <!-- Deck Navigation Prev / Next -->
+            <div class="grid grid-cols-2 gap-2">
+              <button
+                @click="stepDeck(-1)"
+                class="py-2.5 px-3 rounded-xl bg-[#F4F2FA] hover:bg-[#E9D5FF]/60 text-[#2B0942] font-bold flex items-center justify-center gap-1"
+              >
+                <PhCaretLeft :size="15" weight="bold" /> Layar Sebelumnya
+              </button>
+              <button
+                @click="stepDeck(1)"
+                class="py-2.5 px-3 rounded-xl elok-purple-grad text-white font-bold flex items-center justify-center gap-1"
+              >
+                Layar Berikutnya <PhCaretRight :size="15" weight="bold" />
+              </button>
+            </div>
+          </div>
+
+          <!-- Sequential Rundown Session Stepper -->
+          <div class="bg-white rounded-2xl border border-[#DCDFF2] p-4 space-y-3">
+            <h2 class="text-sm font-extrabold">Perpindahan Sesi Rundown Berurutan</h2>
+            <div class="p-3 rounded-xl bg-[#F3E8FF] border border-[#911CCB]/40 space-y-1">
+              <div class="text-[10px] font-extrabold uppercase text-[#911CCB]">Sesi Aktif Sekarang</div>
+              <div class="font-extrabold text-[#2B0942]">
+                {{ activeRundown ? `${activeRundown.start_time} · ${activeRundown.title}` : 'Belum dipilih' }}
+              </div>
+              <div v-if="nextRundown" class="text-[11px] text-[#6B5B7B]">
+                Berikutnya: <strong>{{ nextRundown.start_time }} · {{ nextRundown.title }}</strong> ({{ nextRundown.duration_mins }} mnt)
+              </div>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <button
+                @click="stepRundown(-1)"
+                class="py-2.5 px-3 rounded-xl border border-[#DCDFF2] hover:bg-[#F4F2FA] font-bold flex items-center justify-center gap-1"
+              >
+                <PhCaretLeft :size="14" weight="bold" /> Sesi Sebelumnya
+              </button>
+              <button
+                @click="stepRundown(1)"
+                class="py-2.5 px-3 rounded-xl elok-purple-grad text-white font-bold flex items-center justify-center gap-1"
+              >
+                Lanjut Sesi Berikutnya <PhCaretRight :size="14" weight="bold" />
+              </button>
+            </div>
+
+            <!-- Quick Timer Controls -->
+            <div class="pt-3 border-t border-[#DCDFF2] space-y-2">
+              <div class="flex items-center justify-between">
+                <span class="font-bold text-[#2B0942]">Kontrol Cepat Timer</span>
+                <span class="font-black text-sm text-[#661190] tabular-nums">{{ formattedTime }}</span>
+              </div>
+              <div class="grid grid-cols-5 gap-1.5">
+                <button @click="runTimer({ action: 'start' }, 'Timer dimulai')" class="py-2 rounded-xl bg-emerald-600 text-white font-bold flex items-center justify-center">
+                  <PhPlay :size="14" weight="fill" />
+                </button>
+                <button @click="runTimer({ action: 'pause' }, 'Timer dijeda')" class="py-2 rounded-xl bg-amber-500 text-white font-bold flex items-center justify-center">
+                  <PhPause :size="14" weight="fill" />
+                </button>
+                <button @click="runTimer({ action: 'reset' }, 'Timer di-reset')" class="py-2 rounded-xl bg-[#F4F2FA] text-[#2B0942] font-bold flex items-center justify-center">
+                  <PhArrowCounterClockwise :size="14" weight="bold" />
+                </button>
+                <button @click="runTimer({ action: 'adjust_sec', delta_sec: -60 }, '-1 menit')" class="py-2 rounded-xl border border-[#DCDFF2] font-bold">
+                  -1m
+                </button>
+                <button @click="runTimer({ action: 'adjust_sec', delta_sec: 60 }, '+1 menit')" class="py-2 rounded-xl border border-[#DCDFF2] font-bold">
+                  +1m
+                </button>
+              </div>
+              <div class="flex gap-1.5">
+                <input v-model="customCue" placeholder="Pesan cue singkat ke pemateri..." class="flex-1 p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
+                <button @click="runTimer({ action: 'flash_cue', flash_cue_text: customCue }, 'Cue terkirim')" class="px-3 py-2 rounded-xl bg-[#661190] text-white font-bold">Kirim Cue</button>
+                <button v-if="eventStore.timer.flash_cue_text" @click="runTimer({ action: 'flash_cue', flash_cue_text: '' }, 'Cue dibersihkan')" class="px-2.5 py-2 rounded-xl bg-rose-100 text-rose-700 font-bold">Hapus</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- RIGHT: 9-Deck Visual Switcher + Launching + Quick Quiz + Custom Slides -->
+        <div class="lg:col-span-7 space-y-4">
+          <!-- Deck Grid -->
+          <div class="bg-white rounded-2xl border border-[#DCDFF2] p-5 space-y-3">
+            <h2 class="text-sm font-extrabold">Pilih Layar Utama (Klik atau Tekan Angka 1–9)</h2>
+            <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+              <button
+                v-for="m in DECK_MODES"
+                :key="m.id"
+                @click="switchMode(m.id)"
+                class="p-3 rounded-2xl border text-left transition-all relative"
+                :class="stageMode === m.id ? 'elok-purple-grad text-white border-transparent shadow-md' : 'bg-[#F4F2FA] border-[#DCDFF2] hover:border-[#911CCB]'"
+              >
+                <span
+                  class="inline-block px-1.5 py-0.5 rounded text-[10px] font-black mb-1"
+                  :class="stageMode === m.id ? 'bg-white/20 text-white' : 'bg-white text-[#661190] border border-[#DCDFF2]'"
+                >
+                  {{ m.num }}
+                </span>
+                <div class="font-extrabold text-sm">{{ m.title }}</div>
+                <div class="text-[11px] mt-0.5" :class="stageMode === m.id ? 'text-[#E9D5FF]' : 'text-[#6B5B7B]'">{{ m.desc }}</div>
+              </button>
+            </div>
+
+            <!-- Launching Cue -->
+            <div class="p-4 rounded-2xl elok-deep-grad text-white space-y-2.5">
+              <div class="font-extrabold text-[#FDE68A] flex items-center gap-1.5">
+                <PhSparkle :size="16" weight="duotone" /> Grand Launching Countdown (13.00 WIB)
+              </div>
+              <div class="grid grid-cols-4 gap-2">
+                <button
+                  @click="switchMode('LAUNCHING', 3)"
+                  class="py-2.5 rounded-xl font-extrabold"
+                  :class="stageMode === 'LAUNCHING' && launchStep === 3 ? 'bg-white text-[#2B0942] ring-2 ring-[#F5CB5C]' : 'bg-white/15 hover:bg-white/25'"
+                >
+                  Hitungan 3
+                </button>
+                <button
+                  @click="switchMode('LAUNCHING', 2)"
+                  class="py-2.5 rounded-xl font-extrabold"
+                  :class="stageMode === 'LAUNCHING' && launchStep === 2 ? 'bg-white text-[#2B0942] ring-2 ring-[#F5CB5C]' : 'bg-white/15 hover:bg-white/25'"
+                >
+                  Hitungan 2
+                </button>
+                <button
+                  @click="switchMode('LAUNCHING', 1)"
+                  class="py-2.5 rounded-xl font-extrabold"
+                  :class="stageMode === 'LAUNCHING' && launchStep === 1 ? 'bg-white text-[#2B0942] ring-2 ring-[#F5CB5C]' : 'bg-white/15 hover:bg-white/25'"
+                >
+                  Hitungan 1
+                </button>
+                <button
+                  @click="switchMode('LAUNCHING', 0)"
+                  class="py-2.5 rounded-xl bg-[#F5CB5C] text-[#2B0942] font-extrabold"
+                  :class="stageMode === 'LAUNCHING' && launchStep === 0 ? 'ring-2 ring-white' : ''"
+                >
+                  REVEAL!
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Quick Quiz + Custom Slide in 2 Columns -->
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <!-- Quick Quiz Trigger -->
+            <div class="bg-white rounded-2xl border border-[#DCDFF2] p-4 space-y-2.5">
+              <div class="flex items-center justify-between">
+                <h2 class="text-sm font-extrabold">Kendali Cepat Quiz</h2>
+                <button @click="switchMode('QUIZ_LIVE')" class="px-2.5 py-1 rounded-lg bg-[#F3E8FF] text-[#661190] font-bold">
+                  Tampil Quiz
+                </button>
+              </div>
+              <div class="p-2.5 rounded-xl bg-[#F4F2FA] flex items-center justify-between">
+                <span class="font-bold text-[#661190]">{{ quizLiveState?.state.status || 'IDLE' }}</span>
+                <span class="text-[#6B5B7B]">{{ quizLiveState?.total_answers || 0 }} Jawaban</span>
+              </div>
+              <div class="space-y-1.5 max-h-44 overflow-y-auto">
+                <div
+                  v-for="q in adminStore.quizQuestions"
+                  :key="q.id"
+                  class="p-2 rounded-xl border border-[#DCDFF2] flex items-center justify-between gap-2"
+                >
+                  <span class="truncate font-semibold">{{ q.sort_order }}. {{ q.question_text }}</span>
+                  <div class="flex gap-1 shrink-0">
+                    <button @click="runQuiz('open_question', q.id, `Soal #${q.sort_order} dibuka`)" class="px-2 py-1 rounded-lg elok-purple-grad text-white font-bold">Buka</button>
+                    <button @click="runQuiz('reveal_answer', q.id, 'Jawaban dibuka')" class="px-2 py-1 rounded-lg bg-emerald-600 text-white font-bold">Kunci</button>
+                  </div>
+                </div>
+              </div>
+              <button @click="runQuiz('show_leaderboard', 0, 'Klasemen ditampilkan')" class="w-full py-2 rounded-xl bg-[#F5CB5C] text-[#2B0942] font-extrabold">
+                Tampil Klasemen Quiz
+              </button>
+            </div>
+
+            <!-- Custom Night Slides & Presets -->
+            <div class="bg-white rounded-2xl border border-[#DCDFF2] p-4 space-y-2.5">
+              <h2 class="text-sm font-extrabold">Slide Kustom &amp; Acara Malam</h2>
+              <div class="flex flex-wrap gap-1">
+                <button @click="sendCustomSlide('COFFEE BREAK', 'Coffee Break & Ramah Tamah', 'Silakan nikmati hidangan di area coffee break')" class="px-2 py-1 rounded-lg bg-[#F4F2FA] text-[#661190] font-bold">Coffee Break</button>
+                <button @click="sendCustomSlide('WISUDA LDP BATCH 1', 'Prosesi Wisuda & Penyerahan Sertifikat', 'Leadership Development Program · Annual Meeting Elok 2027')" class="px-2 py-1 rounded-lg bg-[#F4F2FA] text-[#661190] font-bold">Wisuda LDP</button>
+                <button @click="sendCustomSlide('AWARDING NIGHT', 'Penghargaan Insan Terbaik Elok', 'Apresiasi Kontribusi & Karya Berdampak 2026')" class="px-2 py-1 rounded-lg bg-[#F4F2FA] text-[#661190] font-bold">Awarding</button>
+                <button @click="sendCustomSlide('PEMBAGIAN KAMAR 17.00', 'Pengumuman Pasangan & Kunci Kamar', 'Cek nomor kamar Anda di ElokHub sekarang!')" class="px-2 py-1 rounded-lg bg-[#F4F2FA] text-[#661190] font-bold">Info Kamar</button>
+                <button @click="sendCustomSlide('FREE-Q-ME TIME', 'Minggu Pagi · Free-Q-Me Time', 'Waktu santai hingga check-out pukul 12.00 WIB')" class="px-2 py-1 rounded-lg bg-[#F4F2FA] text-[#661190] font-bold">Free-Q-Me</button>
+              </div>
+              <input v-model="customBadge" placeholder="Label Atas" class="w-full p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2] font-bold" />
+              <input v-model="customTitle" placeholder="Judul Slide" class="w-full p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2] font-bold" />
+              <input v-model="customSubtitle" placeholder="Subjudul" class="w-full p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
+              <button @click="sendCustomSlide()" class="w-full py-2.5 rounded-xl elok-purple-grad text-white font-bold">
+                Tayangkan Slide Kustom
+              </button>
+            </div>
+          </div>
+
+          <!-- Quick List Rundown Click-to-Jump -->
+          <div class="bg-white rounded-2xl border border-[#DCDFF2] p-4 space-y-2.5">
+            <h2 class="text-sm font-extrabold">Loncat Langsung ke Sesi Rundown (Klik untuk Muat ke /stage)</h2>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-60 overflow-y-auto pr-1">
+              <button
+                v-for="r in adminStore.rundown"
+                :key="r.id"
+                @click="activateRundownSession(r, true)"
+                class="p-2.5 rounded-xl border text-left transition-all flex items-center justify-between gap-2"
+                :class="r.is_active ? 'bg-[#F3E8FF] border-[#911CCB]' : 'border-[#DCDFF2] hover:border-[#911CCB]'"
+              >
+                <div class="min-w-0">
+                  <div class="font-bold truncate">{{ r.start_time }} · {{ r.title }}</div>
+                  <div class="text-[10px] text-[#6B5B7B]">{{ r.duration_mins }} mnt · {{ r.pic_label }}</div>
+                </div>
+                <span class="px-2 py-0.5 rounded bg-white border border-[#DCDFF2] text-[10px] font-bold text-[#661190] shrink-0">
+                  {{ r.is_active ? 'AKTIF' : 'Muat' }}
+                </span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</template>
