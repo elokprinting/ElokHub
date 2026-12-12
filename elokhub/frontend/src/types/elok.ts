@@ -1,0 +1,196 @@
+export interface APIResponse<T = any> {
+  success: boolean
+  message: string
+  data: T
+}
+
+export interface RundownItem {
+  id: number
+  day_label: string
+  block_name: string
+  start_time: string
+  end_time: string
+  duration_mins: number
+  title: string
+  public_title: string
+  pic_label: string
+  dress_code: string
+  is_public: boolean
+  sort_order: number
+  is_active: boolean
+}
+
+export interface LOContact {
+  name: string
+  role: string
+  phone: string
+}
+
+export interface TimerState {
+  status: 'STOPPED' | 'RUNNING' | 'PAUSED'
+  session_title: string
+  pic_label: string
+  duration_sec: number
+  remaining_sec: number
+  ends_at_unix_ms: number
+  flash_cue_text: string
+  updated_at_ms: number
+}
+
+export interface EventInfo {
+  event_title: string
+  venue_name: string
+  reveal_venue_name: boolean
+  event_dates: string
+  default_hall_name: string
+  default_hall_floor: string
+  prayer_location: string
+  dining_location: string
+  luggage_location: string
+  checkout_info: string
+  dresscode_day: string
+  dresscode_night: string
+  yel_yel_lyrics: string
+  active_checkin_session: 'MORNING' | 'NIGHT'
+  room_reveal_enabled: boolean
+  allow_participant_photo_upload: boolean
+  live_announcement: string
+  gdrive_documentation_url: string
+  contacts: LOContact[]
+  rundown: RundownItem[]
+  timer: TimerState
+}
+
+export interface ParticipantLookupItem {
+  id: number
+  full_name: string
+  participant_type: 'TIM_ELOK' | 'PENDAMPING'
+  arrival_slot: 'PAGI' | 'SIANG' | 'SORE'
+  division: string
+  role_title: string
+  morning_checked_in: boolean
+  night_checked_in: boolean
+}
+
+export interface RoomHandover {
+  room_number: string
+  physical_room_number: string
+  bed_type: string
+  children_count: number
+  status: 'WAITING' | 'HANDED_OVER' | 'RETURNED'
+  picked_up_by_name: string
+  picked_up_at?: string
+  returned_by_name: string
+  returned_at?: string
+  notes: string
+}
+
+export interface ParticipantPass {
+  id: number
+  qr_token: string
+  full_name: string
+  participant_type: 'TIM_ELOK' | 'PENDAMPING'
+  arrival_slot: 'PAGI' | 'SIANG' | 'SORE'
+  division: string
+  role_title: string
+  committee_notes: string
+  table_label: string
+  hall_name: string
+  hall_floor: string
+  is_staying: boolean
+  show_gajihub_reminder: boolean
+  morning_checked_in: boolean
+  morning_checked_in_at: string
+  night_checked_in: boolean
+  night_checked_in_at: string
+  room_revealed: boolean
+  room_number: string | null
+  physical_room_number: string | null
+  bed_type: string | null
+  room_floor: string | null
+  room_notes: string | null
+  roommates: string[]
+  room_children_count: number
+  room_handover: RoomHandover | null
+}
+
+export type ReactionCode = 'FIRE' | 'HEART' | 'CLAP' | 'SPARKLE'
+
+export interface PhotoItem {
+  id: number
+  file_name: string
+  url: string
+  source_type: string
+  uploader_name: string
+  uploader_division: string
+  caption: string
+  category: string
+  is_featured: boolean
+  is_approved: boolean
+  reactions: Record<ReactionCode, number>
+  my_reaction?: ReactionCode | ''
+  created_at: string
+}
+
+export interface MaterialItem {
+  id: number
+  title: string
+  category: string
+  description: string
+  item_type: 'FILE' | 'LINK'
+  file_name?: string
+  original_name?: string
+  mime_type?: string
+  file_size: number
+  download_url: string
+  external_url?: string
+  is_public: boolean
+  uploaded_by: string
+  created_at: string
+}
+
+export interface ParticipantNote {
+  id: number
+  participant_id: number
+  note_type: 'SESSION_NOTE' | 'RESOLUTION_2027'
+  session_ref: string
+  content: string
+  show_on_wall: boolean
+  updated_at: string
+}
+
+export interface QuizQuestion {
+  id: number
+  sort_order: number
+  question_text: string
+  option_a: string
+  option_b: string
+  option_c: string
+  option_d: string
+  correct_option?: 'A' | 'B' | 'C' | 'D'
+  time_limit_sec: number
+  points_base: number
+}
+
+export interface QuizLeaderboardRow {
+  rank: number
+  participant_id: number
+  full_name: string
+  division: string
+  total_score: number
+  correct_count: number
+}
+
+export interface QuizPayload {
+  state: {
+    status: 'IDLE' | 'QUESTION_OPEN' | 'ANSWER_REVEALED' | 'LEADERBOARD'
+    active_question_id: number
+    opened_at_unix_ms: number
+    ends_at_unix_ms: number
+  }
+  active_question: QuizQuestion | null
+  my_answer: string
+  total_answers: number
+  option_counts: Record<string, number>
+  leaderboard: QuizLeaderboardRow[]
+}

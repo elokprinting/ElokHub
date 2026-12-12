@@ -1,0 +1,116 @@
+import { defineStore } from 'pinia'
+import { ref, computed } from 'vue'
+import { apiRequest } from '../api/client'
+import type { ParticipantLookupItem, ParticipantNote, ParticipantPass, ReactionCode } from '../types/elok'
+
+const TOKEN_STORAGE_KEY = 'elokhub_pass_token'
+
+export const useParticipantStore = defineStore('participant', () => {
+  const token = ref<string>(localStorage.getItem(TOKEN_STORAGE_KEY) || '')
+  const pass = ref<ParticipantPass | null>(null)
+  const notes = ref<ParticipantNote[]>([])
+  const loading = ref(false)
+
+  const isLoggedIn = computed(() => Boolean(token.value && pass.value))
+
+  async function lookup(query = '') {
+    const res = await apiRequest<ParticipantLookupItem[]>(
+      `/api/public/participants/lookup?q=${encodeURIComponent(query)}`
+    )
+    return res.data
+  }
+
+  async function selfCheckIn(participantId: number, sessionCode?: 'MORNING' | 'NIGHT') {
+    loading.value = true
+    try {
+      const res = await apiRequest<ParticipantPass>('/api/public/checkin/self', {
+        method: 'POST',
+        body: JSON.stringify({
+          participant_id: participantId,
+          session_code: sessionCode || '',
+        }),
+      })
+      pass.value = res.data
+      token.value = res.data.qr_token
+      localStorage.setItem(TOKEN_STORAGE_KEY, res.data.qr_token)
+      return res.data
+    } finally {
+      loading.value = false
+    }
+  }
+
+  async function confirmSession(sessionCode: 'MORNING' | 'NIGHT') {
+    if (!pass.value) return null
+    return selfCheckIn(pass.value.id, sessionCode)
+  }
+
+  async function refreshPass(overrideToken?: string) {
+    const t = overrideToken || token.value
+    if (!t) return null
+    loading.value = true
+    try {
+      const res = await apiRequest<ParticipantPass>(`/api/public/pass/${encodeURIComponent(t)}`)
+      pass.value = res.data
+      token.value = res.data.qr_token
+      localStorage.setItem(TOKEN_STORAGE_KEY, res.data.qr_token)
+      return res.data
+    } catch {
+      clearSession()
+      return null
+    } finally {
+      loading.value = false
+    }
+  }
+
+  async function fetchNotes() {
+    if (!token.value) return
+    const res = await apiRequest<ParticipantNote[]>(`/api/public/notes/${encodeURIComponent(token.value)}`)
+    notes.value = res.data
+  }
+
+  async function saveNote(payload: {
+    id?: number
+    note_type: 'SESSION_NOTE' | 'RESOLUTION_2027'
+    session_ref?: string
+    content: string
+    show_on_wall?: boolean
+  }) {
+    if (!token.value) throw new Error('Silakan pilih nama peserta terlebih dahulu')
+    await apiRequest(`/api/public/notes/${encodeURIComponent(token.value)}`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+    await fetchNotes()
+  }
+
+  async function reactPhoto(photoId: number, emoji: ReactionCode) {
+    if (!token.value) throw new Error('Silakan absen terlebih dahulu untuk memberi apresiasi')
+    return apiRequest(`/api/public/photos/${photoId}/react`, {
+      method: 'POST',
+      body: JSON.stringify({ qr_token: token.value, emoji }),
+    })
+  }
+
+  function clearSession() {
+    token.value = ''
+    pass.value = null
+    notes.value = []
+    localStorage.removeItem(TOKEN_STORAGE_KEY)
+  }
+
+  return {
+    token,
+    pass,
+    notes,
+    loading,
+    isLoggedIn,
+    lookup,
+    selfCheckIn,
+    confirmSession,
+    refreshPass,
+    fetchNotes,
+    saveNote,
+    reactPhoto,
+    clearSession,
+  }
+})

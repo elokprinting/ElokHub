@@ -1,0 +1,31 @@
+@import "tailwindcss";
+
+:root {
+  --elok-purple: #661190;
+  --elok-orchid: #911CCB;
+  --elok-violet: #AF6CDA;
+  --elok-plum: #2B0942;
+  --elok-bg: #F4F2FA;
+  --elok-surface: #FFFFFF;
+  --elok-border: #DCDFF2;
+  --elok-gold: #F5CB5C;
+  --elok-dark: #0B0910;
+}
+
+.elok-grid-bg {
+  background-color: #F4F2FA;
+  background-image:
+    linear-gradient(to right, rgba(102, 17, 144, 0.055) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(102, 17, 144, 0.055) 1px, transparent 1px),
+    radial-gradient(circle at 8% 8%, rgba(224, 233, 250, 0.9), transparent 55%),
+    radial-gradient(circle at 92% 14%, rgba(175, 108, 218, 0.16), transparent 50%);
+  background-size: 28px 28px, 28px 28px, 100% 100%, 100% 100%;
+}
+
+.elok-purple-grad {
+  background: linear-gradient(135deg, #661190 0%, #911CCB 62%, #AF6CDA 100%);
+}
+
+.elok-deep-grad {
+  background: linear-gradient(145deg, #2B0942 0%, #661190 65%, #8F1BC9 100%);
+}

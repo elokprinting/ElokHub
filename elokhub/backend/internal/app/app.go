@@ -3,6 +3,9 @@ package app
 import (
 	"bufio"
 	"database/sql"
+	"os"
+	"path/filepath"
+	"strings"
 	"time"
 
 	"elokhub/backend/internal/config"
@@ -133,6 +136,20 @@ func NewFiberApp(db *sql.DB, cfg *config.Config, hub *realtime.Hub) *fiber.App {
 	adm.Get("/materials", h.AdminListMaterials)
 	adm.Post("/materials", h.AdminCreateMaterial)
 	adm.Delete("/materials/:id", h.AdminDeleteMaterial)
+
+	// Serve built Vue 3 SPA when dist directory exists (Single-Server Mode)
+	if cfg.FrontendDistDir != "" {
+		indexPath := filepath.Join(cfg.FrontendDistDir, "index.html")
+		if _, err := os.Stat(indexPath); err == nil {
+			app.Static("/", cfg.FrontendDistDir)
+			app.Use(func(c *fiber.Ctx) error {
+				if strings.HasPrefix(c.Path(), "/api") || strings.HasPrefix(c.Path(), "/uploads") {
+					return c.Next()
+				}
+				return c.SendFile(indexPath)
+			})
+		}
+	}
 
 	return app
 }

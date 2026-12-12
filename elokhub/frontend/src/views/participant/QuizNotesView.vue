@@ -1,0 +1,297 @@
+<script setup lang="ts">
+import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { useParticipantStore } from '../../stores/participant'
+import { useEventStore } from '../../stores/event'
+import { apiRequest } from '../../api/client'
+import MobileBottomDock from '../../components/MobileBottomDock.vue'
+import type { QuizPayload } from '../../types/elok'
+import {
+  PhTrophy,
+  PhNotePencil,
+  PhSparkle,
+  PhCheckCircle,
+  PhTimer,
+  PhPaperPlaneTilt,
+} from '@phosphor-icons/vue'
+
+const participantStore = useParticipantStore()
+const eventStore = useEventStore()
+
+const activeTab = ref<'quiz' | 'notes'>('quiz')
+const quizData = ref<QuizPayload | null>(null)
+const submittingAns = ref(false)
+const ansMsg = ref('')
+const nowMs = ref(Date.now())
+let tickTimer: number | null = null
+
+// Notes & Resolution State
+const sessionRef = ref('Evaluasi 2026')
+const noteContent = ref('')
+const resolutionContent = ref('')
+const savingNote = ref(false)
+const noteMsg = ref('')
+
+const remainingSec = computed(() => {
+  const st = quizData.value?.state
+  if (!st || st.status !== 'QUESTION_OPEN' || !st.ends_at_unix_ms) return 0
+  return Math.max(0, Math.ceil((st.ends_at_unix_ms - nowMs.value) / 1000))
+})
+
+const sessionNotesList = computed(() =>
+  participantStore.notes.filter((n) => n.note_type === 'SESSION_NOTE')
+)
+
+async function fetchQuiz() {
+  const q = participantStore.token ? `?qr_token=${encodeURIComponent(participantStore.token)}` : ''
+  const res = await apiRequest<QuizPayload>(`/api/public/quiz/state${q}`)
+  quizData.value = res.data
+}
+
+async function sendQuizAnswer(opt: 'A' | 'B' | 'C' | 'D') {
+  if (!quizData.value?.active_question || !participantStore.token) return
+  submittingAns.value = true
+  ansMsg.value = ''
+  try {
+    await apiRequest('/api/public/quiz/answer', {
+      method: 'POST',
+      body: JSON.stringify({
+        qr_token: participantStore.token,
+        question_id: quizData.value.active_question.id,
+        selected_option: opt,
+      }),
+    })
+    await fetchQuiz()
+  } catch (e: any) {
+    ansMsg.value = e.message || 'Gagal mengirim jawaban'
+  } finally {
+    submittingAns.value = false
+  }
+}
+
+async function submitSessionNote() {
+  if (!noteContent.value.trim()) return
+  savingNote.value = true
+  noteMsg.value = ''
+  try {
+    await participantStore.saveNote({
+      note_type: 'SESSION_NOTE',
+      session_ref: sessionRef.value,
+      content: noteContent.value,
+    })
+    noteContent.value = ''
+    noteMsg.value = 'Catatan sesi tersimpan!'
+  } catch (e: any) {
+    noteMsg.value = e.message
+  } finally {
+    savingNote.value = false
+  }
+}
+
+async function submitResolution() {
+  if (!resolutionContent.value.trim()) return
+  savingNote.value = true
+  noteMsg.value = ''
+  try {
+    await participantStore.saveNote({
+      note_type: 'RESOLUTION_2027',
+      content: resolutionContent.value,
+      show_on_wall: true,
+    })
+    noteMsg.value = 'Kartu Resolusi 2027 Anda terkirim ke Dinding Acara!'
+  } catch (e: any) {
+    noteMsg.value = e.message
+  } finally {
+    savingNote.value = false
+  }
+}
+
+onMounted(async () => {
+  await Promise.all([fetchQuiz(), participantStore.fetchNotes()])
+  const existingRes = participantStore.notes.find((n) => n.note_type === 'RESOLUTION_2027')
+  if (existingRes) resolutionContent.value = existingRes.content
+
+  eventStore.connectSSE({ onQuizUpdated: fetchQuiz })
+  tickTimer = window.setInterval(() => {
+    nowMs.value = Date.now()
+  }, 500)
+})
+
+onUnmounted(() => {
+  if (tickTimer) clearInterval(tickTimer)
+})
+</script>
+
+<template>
+  <div class="min-h-screen elok-grid-bg text-[#2B0942] px-4 pt-4 pb-28">
+    <div class="max-w-md mx-auto space-y-4">
+      <div>
+        <div class="text-[11px] font-extrabold tracking-wider uppercase text-[#911CCB]">INTERAKSI &amp; CATATAN</div>
+        <h1 class="text-lg font-extrabold text-[#2B0942]">Live Quiz Recall &amp; Resolusi</h1>
+      </div>
+
+      <div class="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-white border border-[#DCDFF2]">
+        <button
+          @click="activeTab = 'quiz'"
+          class="py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all"
+          :class="activeTab === 'quiz' ? 'elok-purple-grad text-white shadow-xs' : 'text-[#6B5B7B]'"
+        >
+          <PhTrophy :size="16" weight="duotone" /> Quiz Recall
+        </button>
+        <button
+          @click="activeTab = 'notes'"
+          class="py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all"
+          :class="activeTab === 'notes' ? 'elok-purple-grad text-white shadow-xs' : 'text-[#6B5B7B]'"
+        >
+          <PhNotePencil :size="16" weight="duotone" /> Catatan &amp; Resolusi
+        </button>
+      </div>
+
+      <!-- LIVE QUIZ TAB -->
+      <div v-if="activeTab === 'quiz' && quizData" class="space-y-3">
+        <div
+          v-if="quizData.state.status === 'IDLE'"
+          class="p-6 rounded-2xl bg-white border border-[#DCDFF2] text-center space-y-2"
+        >
+          <PhTrophy :size="36" weight="duotone" class="mx-auto text-[#911CCB]" />
+          <h2 class="text-sm font-bold">Menunggu Quiz Recall Dimulai</h2>
+          <p class="text-xs text-[#6B5B7B]">
+            MC Malam &amp; Operator akan membuka pertanyaan di layar panggung. Layar HP Anda otomatis menampilkan pilihan jawaban!
+          </p>
+        </div>
+
+        <div
+          v-else-if="(quizData.state.status === 'QUESTION_OPEN' || quizData.state.status === 'ANSWER_REVEALED') && quizData.active_question"
+          class="p-4 rounded-2xl bg-white border border-[#DCDFF2] space-y-3.5 shadow-xs"
+        >
+          <div class="flex items-center justify-between text-xs">
+            <span class="font-bold text-[#911CCB]">
+              {{ quizData.state.status === 'QUESTION_OPEN' ? 'SOAL DIBUKA' : 'KUNCI JAWABAN' }}
+            </span>
+            <span class="px-2.5 py-1 rounded-full bg-[#F3E8FF] text-[#661190] font-bold flex items-center gap-1">
+              <PhTimer :size="14" weight="duotone" /> {{ remainingSec }}d
+            </span>
+          </div>
+
+          <h2 class="text-base font-bold text-[#2B0942] leading-snug">
+            {{ quizData.active_question.question_text }}
+          </h2>
+
+          <div class="space-y-2">
+            <button
+              v-for="opt in (['A', 'B', 'C', 'D'] as const)"
+              :key="opt"
+              @click="sendQuizAnswer(opt)"
+              :disabled="quizData.state.status !== 'QUESTION_OPEN' || Boolean(quizData.my_answer) || submittingAns"
+              class="w-full text-left p-3.5 rounded-2xl border text-xs font-semibold flex items-center justify-between gap-2 transition-all"
+              :class="{
+                'elok-purple-grad text-white border-transparent': quizData.my_answer === opt && quizData.state.status === 'QUESTION_OPEN',
+                'bg-emerald-50 border-emerald-400 text-emerald-900': quizData.state.status === 'ANSWER_REVEALED' && quizData.active_question.correct_option === opt,
+                'bg-[#F4F2FA] border-[#DCDFF2] text-[#2B0942]': quizData.my_answer !== opt && !(quizData.state.status === 'ANSWER_REVEALED' && quizData.active_question.correct_option === opt),
+              }"
+            >
+              <span>
+                <strong class="mr-2">{{ opt }}.</strong>
+                {{ quizData.active_question[`option_${opt.toLowerCase()}` as 'option_a' | 'option_b' | 'option_c' | 'option_d'] }}
+              </span>
+              <PhCheckCircle v-if="quizData.my_answer === opt" :size="18" weight="duotone" />
+            </button>
+          </div>
+
+          <p v-if="quizData.my_answer" class="text-xs font-bold text-[#661190] text-center">
+            Jawaban Anda ({{ quizData.my_answer }}) sudah terkunci!
+          </p>
+          <p v-if="ansMsg" class="text-xs text-rose-600 font-semibold text-center">{{ ansMsg }}</p>
+        </div>
+
+        <!-- Leaderboard -->
+        <div
+          v-if="quizData.leaderboard.length > 0"
+          class="p-4 rounded-2xl bg-white border border-[#DCDFF2] space-y-2.5"
+        >
+          <h3 class="text-sm font-bold text-[#2B0942] flex items-center gap-2">
+            <PhTrophy :size="18" weight="duotone" class="text-[#911CCB]" /> Klasemen Sementara
+          </h3>
+          <div
+            v-for="row in quizData.leaderboard"
+            :key="row.participant_id"
+            class="flex items-center justify-between p-2.5 rounded-xl bg-[#F4F2FA] text-xs"
+          >
+            <div class="flex items-center gap-2.5">
+              <span class="w-6 h-6 rounded-lg elok-purple-grad text-white font-bold flex items-center justify-center">
+                {{ row.rank }}
+              </span>
+              <div>
+                <div class="font-bold">{{ row.full_name }}</div>
+                <div class="text-[11px] text-[#6B5B7B]">{{ row.division }}</div>
+              </div>
+            </div>
+            <span class="font-extrabold text-[#661190]">{{ row.total_score }} pts</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- NOTES & RESOLUTION TAB -->
+      <div v-if="activeTab === 'notes'" class="space-y-4">
+        <div v-if="noteMsg" class="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold">
+          {{ noteMsg }}
+        </div>
+
+        <!-- Resolution 2027 Card -->
+        <div class="p-4 rounded-2xl elok-deep-grad text-white space-y-3 shadow-md">
+          <div class="flex items-center gap-2 text-xs font-bold text-[#FDE68A]">
+            <PhSparkle :size="16" weight="duotone" />
+            KARTU RESOLUSI &amp; KOMITMEN 2027
+          </div>
+          <textarea
+            v-model="resolutionContent"
+            rows="3"
+            maxlength="240"
+            placeholder="Tulis 1 kalimat resolusi atau komitmen terbaik Anda untuk Elok 2027..."
+            class="w-full p-3 rounded-xl bg-white/15 border border-white/20 text-xs text-white placeholder-white/60 focus:outline-none"
+          ></textarea>
+          <button
+            @click="submitResolution"
+            :disabled="savingNote"
+            class="w-full py-2.5 rounded-xl bg-[#F5CB5C] text-[#2B0942] text-xs font-extrabold flex items-center justify-center gap-1.5"
+          >
+            <PhPaperPlaneTilt :size="15" weight="bold" /> Kirim ke Dinding Resolusi
+          </button>
+        </div>
+
+        <!-- Personal Recall Notes -->
+        <div class="p-4 rounded-2xl bg-white border border-[#DCDFF2] space-y-3 text-xs">
+          <h2 class="text-sm font-bold text-[#2B0942]">Catatan Poin Sesi (Bekal Quiz Recall)</h2>
+          <select v-model="sessionRef" class="w-full p-2.5 rounded-xl border border-[#DCDFF2] bg-[#F4F2FA] font-semibold">
+            <option>Evaluasi 2026</option>
+            <option>Grand Launching 2027</option>
+            <option>Action Plan M&amp;S</option>
+            <option>Action Plan FHC</option>
+            <option>Action Plan Operational</option>
+          </select>
+          <textarea
+            v-model="noteContent"
+            rows="3"
+            placeholder="Catat poin angka atau keputusan penting sesi ini..."
+            class="w-full p-3 rounded-xl border border-[#DCDFF2] bg-[#F4F2FA] focus:outline-none focus:border-[#911CCB]"
+          ></textarea>
+          <button
+            @click="submitSessionNote"
+            :disabled="savingNote"
+            class="w-full py-2.5 rounded-xl elok-purple-grad text-white font-bold"
+          >
+            Simpan Catatan Pribadi
+          </button>
+
+          <div v-if="sessionNotesList.length" class="pt-2 space-y-2 border-t border-[#DCDFF2]">
+            <div v-for="n in sessionNotesList" :key="n.id" class="p-2.5 rounded-xl bg-[#F4F2FA]">
+              <div class="font-bold text-[#661190]">{{ n.session_ref }}</div>
+              <p class="mt-0.5 text-[#2B0942]">{{ n.content }}</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <MobileBottomDock />
+  </div>
+</template>

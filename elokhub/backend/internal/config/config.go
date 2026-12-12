@@ -11,6 +11,7 @@ import (
 type Config struct {
 	Port              string
 	FrontendOrigin    string
+	FrontendDistDir   string
 	CommitteePasscode string
 	JWTSecret         string
 	DBPath            string
@@ -34,6 +35,7 @@ func Load() *Config {
 	return &Config{
 		Port:              getEnv("PORT", "8080"),
 		FrontendOrigin:    getEnv("FRONTEND_ORIGIN", "http://localhost:5173"),
+		FrontendDistDir:   getEnv("FRONTEND_DIST_DIR", "../frontend/dist"),
 		CommitteePasscode: getEnv("COMMITTEE_PASSCODE", "ELOK2027"),
 		JWTSecret:         jwtSecret,
 		DBPath:            getEnv("DB_PATH", "./storage/data/elok2027.db"),
