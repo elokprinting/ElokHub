@@ -1,12 +1,15 @@
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted } from 'vue'
+import { ref, watch, onMounted, onUnmounted } from 'vue'
 import { apiRequest } from '../../api/client'
 import { useEventStore } from '../../stores/event'
+import StageBackdrop from '../../components/StageBackdrop.vue'
 import type { QuizPayload } from '../../types/elok'
 import { PhTrophy } from '@phosphor-icons/vue'
 
 const eventStore = useEventStore()
 const quizData = ref<QuizPayload | null>(null)
+const sweepKey = ref(0)
+const xpansionLetters = ['X', 'P', 'A', 'N', 'S', 'I', 'O', 'N']
 let syncTimer: number | null = null
 
 async function loadQuiz() {
@@ -18,8 +21,16 @@ async function loadQuiz() {
   }
 }
 
+watch(
+  () => `${quizData.value?.state.status || ''}::${quizData.value?.active_question?.id || 0}`,
+  () => {
+    sweepKey.value++
+  }
+)
+
 onMounted(async () => {
   await loadQuiz()
+  sweepKey.value++
   eventStore.connectSSE({ onQuizUpdated: loadQuiz })
   syncTimer = window.setInterval(loadQuiz, 2000)
 })
@@ -30,48 +41,95 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="min-h-screen elok-deep-grad text-white p-10 flex flex-col justify-between relative overflow-hidden">
-    <div class="pointer-events-none fixed inset-3 rounded-2xl border border-[#F5CB5C]/50"></div>
-
-    <div class="relative z-10 flex items-center justify-between px-2 lux-down">
-      <div class="flex items-center gap-3">
-        <PhTrophy :size="30" weight="duotone" class="text-[#FDE68A]" />
-        <span class="text-sm font-extrabold tracking-widest uppercase text-[#FDE68A]">
-          LIVE QUIZ RECALL · ANNUAL MEETING ELOK 2027
-        </span>
+  <StageBackdrop :sweep-key="sweepKey">
+    <header class="relative z-10 flex flex-wrap items-center justify-between gap-3 px-4 pt-1 pr-12">
+      <div class="flex items-center gap-3 lux-down" style="--d: 180ms">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-[#F5CB5C]/30 to-white/10 border border-[#F5CB5C]/65 flex items-center justify-center text-[#FDE68A]">
+          <PhTrophy :size="24" weight="duotone" />
+        </div>
+        <div class="flex flex-wrap items-center gap-2 text-xs md:text-sm font-extrabold tracking-widest uppercase text-[#FDE68A]">
+          <span>ELOK 2027 ·</span>
+          <span class="inline-flex items-center gap-0.5" style="perspective: 600px">
+            <span
+              v-for="(ch, idx) in xpansionLetters"
+              :key="'qz-' + ch + idx"
+              class="xpansion-char gold-metallic-shimmer inline-block"
+              :style="{ '--ld': `${380 + idx * 100}ms`, '--wd': `${1900 + idx * 150}ms` }"
+            >
+              {{ ch }}
+            </span>
+          </span>
+          <span class="text-[#B6C0EA]">· LIVE QUIZ RECALL</span>
+        </div>
       </div>
-      <span v-if="quizData" class="px-4 py-1.5 rounded-full bg-white/15 border border-white/20 text-sm font-bold tabular-nums">
+
+      <span
+        v-if="quizData"
+        class="lux-down px-4 py-1.5 rounded-full bg-[#090D30]/85 border border-[#F5CB5C]/65 text-xs font-extrabold text-[#FDE68A] tabular-nums"
+        style="--d: 260ms"
+      >
         {{ quizData.total_answers }} Jawaban Masuk
       </span>
-    </div>
+    </header>
 
-    <main class="relative z-10 my-auto">
-      <Transition name="quiz-morph" mode="out-in">
-        <div v-if="quizData?.state.status === 'IDLE'" key="idle" class="text-center space-y-3">
-          <PhTrophy :size="60" weight="duotone" class="lux-zoom mx-auto text-[#F5CB5C]" />
-          <h1 class="lux-rise text-4xl font-extrabold text-[#FDE68A]" style="--d: 100ms">Siap Bermain Quiz Recall!</h1>
-          <p class="lux-rise text-xl text-[#E9D5FF]" style="--d: 180ms">Buka tab Quiz di HP masing-masing peserta.</p>
+    <main class="relative z-10 flex-1 flex items-center justify-center px-4 py-6" style="perspective: 1600px">
+      <Transition name="stage-grand" mode="out-in">
+        <!-- IDLE HERO WITH XPANSION LETTER CHOREOGRAPHY -->
+        <div v-if="!quizData || quizData.state.status === 'IDLE'" key="idle" class="text-center space-y-5 max-w-4xl">
+          <PhTrophy :size="62" weight="duotone" class="lux-zoom mx-auto text-[#F5CB5C]" style="--d: 240ms" />
+          <div class="lux-rise text-lg font-extrabold tracking-[0.35em] text-[#B6C0EA]" style="--d: 440ms">
+            GAMES &amp; QUIZ RECALL · ELOK 2027
+          </div>
+          <div class="relative inline-flex items-center justify-center py-2">
+            <div
+              class="xpansion-halo pointer-events-none absolute -inset-x-10 -inset-y-4 rounded-full blur-2xl"
+              style="background: radial-gradient(circle, rgba(245, 203, 92, 0.34), rgba(145, 28, 203, 0.2), transparent 72%)"
+            ></div>
+            <div class="xpansion-flare pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 h-[2px] bg-gradient-to-r from-transparent via-[#FFF6C6] to-transparent"></div>
+            <h1
+              aria-label="XPANSION"
+              class="relative inline-flex items-center justify-center gap-0.5 sm:gap-1.5 text-5xl md:text-7xl font-black tracking-tight"
+              style="perspective: 900px"
+            >
+              <span
+                v-for="(ch, idx) in xpansionLetters"
+                :key="'qid-' + ch + idx"
+                class="xpansion-char gold-metallic-shimmer inline-block drop-shadow-[0_14px_38px_rgba(245,203,92,0.42)]"
+                :style="{ '--ld': `${660 + idx * 125}ms`, '--wd': `${2200 + idx * 165}ms` }"
+              >
+                {{ ch }}
+              </span>
+            </h1>
+          </div>
+          <div class="lux-line h-0.5 w-64 mx-auto bg-gradient-to-r from-transparent via-[#F5CB5C] to-transparent" style="--d: 1450ms"></div>
+          <p class="lux-rise text-xl text-[#E8EEFF]" style="--d: 1650ms">
+            Buka tab Quiz di HP masing-masing peserta untuk bersiap menjawab!
+          </p>
         </div>
 
+        <!-- QUESTION OPEN / ANSWER REVEALED -->
         <div
-          v-else-if="(quizData?.state.status === 'QUESTION_OPEN' || quizData?.state.status === 'ANSWER_REVEALED') && quizData?.active_question"
+          v-else-if="(quizData.state.status === 'QUESTION_OPEN' || quizData.state.status === 'ANSWER_REVEALED') && quizData.active_question"
           :key="`q-${quizData.active_question.id}-${quizData.state.status}`"
           class="max-w-4xl w-full mx-auto space-y-8"
         >
-          <h1 class="lux-down text-3xl md:text-4xl font-extrabold text-center leading-snug">
-            {{ quizData.active_question.question_text }}
-          </h1>
+          <div class="space-y-3 text-center">
+            <h1 class="lux-down text-3xl md:text-4xl font-extrabold leading-snug" style="--d: 260ms">
+              {{ quizData.active_question.question_text }}
+            </h1>
+            <div class="lux-line h-0.5 w-48 mx-auto bg-gradient-to-r from-transparent via-[#F5CB5C] to-transparent" style="--d: 440ms"></div>
+          </div>
 
           <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div
               v-for="(opt, idx) in (['A', 'B', 'C', 'D'] as const)"
               :key="opt"
               class="lux-rise p-5 rounded-2xl border-2 text-lg font-bold flex items-center justify-between transition-all"
-              :style="{ '--d': `${220 + idx * 140}ms` }"
+              :style="{ '--d': `${560 + idx * 145}ms` }"
               :class="
                 quizData.state.status === 'ANSWER_REVEALED' && quizData.active_question.correct_option === opt
-                  ? 'bg-emerald-500/35 border-emerald-300 text-white shadow-[0_0_28px_rgba(16,185,129,0.35)] scale-[1.02]'
-                  : 'bg-white/10 border-white/20'
+                  ? 'card-sheen bg-emerald-500/35 border-emerald-300 text-white shadow-[0_0_32px_rgba(16,185,129,0.4)] scale-[1.02]'
+                  : 'bg-[#090D30]/75 border-white/25'
               "
             >
               <span>
@@ -85,20 +143,24 @@ onUnmounted(() => {
           </div>
         </div>
 
-        <div v-else-if="quizData?.state.status === 'LEADERBOARD'" key="board" class="max-w-3xl w-full mx-auto space-y-4">
-          <h1 class="lux-down text-3xl font-extrabold text-center text-[#FDE68A]">KLASEMEN QUIZ RECALL</h1>
+        <!-- LEADERBOARD -->
+        <div v-else-if="quizData.state.status === 'LEADERBOARD'" key="board" class="max-w-3xl w-full mx-auto space-y-4">
+          <div class="text-center space-y-2">
+            <h1 class="lux-down gold-metallic-shimmer text-3xl md:text-4xl font-extrabold" style="--d: 220ms">KLASEMEN QUIZ RECALL</h1>
+            <div class="lux-line h-0.5 w-52 mx-auto bg-gradient-to-r from-transparent via-[#F5CB5C] to-transparent" style="--d: 380ms"></div>
+          </div>
           <div
             v-for="(row, idx) in quizData.leaderboard"
             :key="row.participant_id"
-            class="lux-rise p-4 rounded-2xl bg-white/10 border flex items-center justify-between text-lg font-bold"
-            :class="idx === 0 ? 'border-[#F5CB5C] shadow-[0_0_24px_rgba(245,203,92,0.25)]' : 'border-white/20'"
-            :style="{ '--d': `${260 + idx * 140}ms` }"
+            class="lux-rise p-4 rounded-2xl bg-[#090D30]/80 border flex items-center justify-between text-lg font-bold"
+            :class="idx === 0 ? 'card-sheen border-[#F5CB5C] shadow-[0_0_28px_rgba(245,203,92,0.3)]' : 'border-white/20'"
+            :style="{ '--d': `${480 + idx * 145}ms` }"
           >
             <div class="flex items-center gap-4">
               <span class="w-9 h-9 rounded-xl bg-[#F5CB5C] text-[#2B0942] flex items-center justify-center font-extrabold">
                 {{ row.rank }}
               </span>
-              <span>{{ row.full_name }} <span class="text-sm font-normal text-[#E9D5FF]">({{ row.division }})</span></span>
+              <span>{{ row.full_name }} <span class="text-sm font-normal text-[#B6C0EA]">({{ row.division }})</span></span>
             </div>
             <span class="text-[#FDE68A] tabular-nums">{{ row.total_score }} pts</span>
           </div>
@@ -106,60 +168,8 @@ onUnmounted(() => {
       </Transition>
     </main>
 
-    <div class="relative z-10 text-center text-xs text-[#E9D5FF]">ElokHub Interactive Quiz System</div>
-  </div>
+    <footer class="relative z-10 text-center text-xs tracking-widest uppercase text-[#FFF1B8]/80 pb-1">
+      ELOK CREATIVE INDONESIA · ELOK PRINTING · ANNUAL MEETING 2027
+    </footer>
+  </StageBackdrop>
 </template>
-
-<style scoped>
-.quiz-morph-enter-active {
-  transition:
-    opacity 1.25s cubic-bezier(0.16, 1, 0.3, 1),
-    transform 1.3s cubic-bezier(0.16, 1, 0.3, 1),
-    clip-path 1.25s cubic-bezier(0.16, 1, 0.3, 1),
-    filter 1.25s ease;
-}
-.quiz-morph-leave-active {
-  transition:
-    opacity 0.78s cubic-bezier(0.45, 0, 0.55, 1),
-    transform 0.8s cubic-bezier(0.45, 0, 0.55, 1),
-    filter 0.75s ease;
-}
-.quiz-morph-enter-from {
-  opacity: 0;
-  transform: translateY(28px) scale(0.95);
-  clip-path: inset(0 6% 0 6%);
-  filter: blur(10px) brightness(1.25);
-}
-.quiz-morph-enter-to {
-  opacity: 1;
-  transform: translateY(0) scale(1);
-  clip-path: inset(0 0% 0 0%);
-  filter: blur(0) brightness(1);
-}
-.quiz-morph-leave-to {
-  opacity: 0;
-  transform: translateY(-20px) scale(0.95);
-  filter: blur(8px) brightness(0.5);
-}
-.lux-down {
-  animation: luxDown 1.15s cubic-bezier(0.16, 1, 0.3, 1) var(--d, 0ms) both;
-}
-.lux-rise {
-  animation: luxRise 1.15s cubic-bezier(0.16, 1, 0.3, 1) var(--d, 0ms) both;
-}
-.lux-zoom {
-  animation: luxZoom 1.25s cubic-bezier(0.16, 1, 0.3, 1) var(--d, 0ms) both;
-}
-@keyframes luxDown {
-  from { opacity: 0; transform: translateY(-22px); filter: blur(5px); }
-  to { opacity: 1; transform: translateY(0); filter: blur(0); }
-}
-@keyframes luxRise {
-  from { opacity: 0; transform: translateY(26px); filter: blur(5px); }
-  to { opacity: 1; transform: translateY(0); filter: blur(0); }
-}
-@keyframes luxZoom {
-  from { opacity: 0; transform: scale(0.86); filter: blur(8px); }
-  to { opacity: 1; transform: scale(1); filter: blur(0); }
-}
-</style>
