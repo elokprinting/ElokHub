@@ -33,6 +33,15 @@ const urgencyClass = computed(() => {
   return 'text-white'
 })
 
+const cleanPicLabel = computed(() => {
+  const raw = eventStore.timer.pic_label || ''
+  return raw
+    .split('·')
+    .map((part) => part.trim())
+    .filter((part) => part && !/\b(adinda|zidhan|operator|timekeeper)\b/i.test(part))
+    .join(' · ')
+})
+
 async function syncTimerState() {
   try {
     await eventStore.fetchEventInfo()
@@ -105,7 +114,7 @@ onUnmounted(() => {
             {{ eventStore.timer.session_title }}
           </h1>
           <div class="line-draw h-0.5 w-44 mx-auto bg-gradient-to-r from-transparent via-[#F5CB5C] to-transparent"></div>
-          <p class="text-lg text-[#E9D5FF] font-semibold">{{ eventStore.timer.pic_label }}</p>
+          <p v-if="cleanPicLabel" class="text-lg text-[#E9D5FF] font-semibold">{{ cleanPicLabel }}</p>
         </div>
       </Transition>
 
@@ -145,7 +154,7 @@ onUnmounted(() => {
     </div>
 
     <div class="relative z-10 text-center text-xs text-[#E9D5FF] tracking-widest uppercase">
-      Timekeeper Control: Adinda · Operator: Zidhan
+      ELOK CREATIVE INDONESIA · ELOK PRINTING · ANNUAL MEETING 2027
     </div>
   </div>
 </template>

@@ -28,6 +28,7 @@ let syncTimer: number | null = null
 
 const stage = computed(() => eventStore.stage)
 const timer = computed(() => eventStore.timer)
+const xpansionLetters = ['X', 'P', 'A', 'N', 'S', 'I', 'O', 'N']
 
 const remSec = computed(() => {
   if (timer.value.status === 'RUNNING' && timer.value.ends_at_unix_ms > 0) {
@@ -221,11 +222,33 @@ onUnmounted(() => {
           <div class="lux-down-tracking text-sm font-bold uppercase text-[#FFF1B8]" style="--d: 420ms">
             SELAMAT DATANG · ANNUAL MEETING 2027
           </div>
-          <div class="space-y-1">
-            <div class="lux-rise text-xl font-extrabold tracking-[0.35em] text-[#B6C0EA]" style="--d: 680ms">ELOK 2027</div>
-            <h1 class="lux-hero-zoom gold-metallic-shimmer text-6xl md:text-8xl font-black tracking-tight drop-shadow-[0_14px_38px_rgba(245,203,92,0.34)]" style="--d: 920ms">
-              XPANSION
-            </h1>
+          <div class="space-y-2 relative">
+            <div class="lux-rise text-xl font-extrabold tracking-[0.35em] text-[#B6C0EA]" style="--d: 620ms">ELOK 2027</div>
+            <div class="relative inline-flex items-center justify-center py-2">
+              <!-- Expanding Golden Halo & Flare Behind XPANSION -->
+              <div
+                class="xpansion-halo pointer-events-none absolute -inset-x-10 -inset-y-4 rounded-full blur-2xl"
+                style="background: radial-gradient(circle, rgba(245, 203, 92, 0.34), rgba(145, 28, 203, 0.2), transparent 72%)"
+              ></div>
+              <div class="xpansion-flare pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 h-[2px] bg-gradient-to-r from-transparent via-[#FFF6C6] to-transparent"></div>
+              <h1
+                aria-label="XPANSION"
+                class="relative inline-flex items-center justify-center gap-0.5 sm:gap-1.5 text-6xl md:text-8xl font-black tracking-tight"
+                style="perspective: 900px"
+              >
+                <span
+                  v-for="(ch, idx) in xpansionLetters"
+                  :key="ch + idx"
+                  class="xpansion-char gold-metallic-shimmer inline-block drop-shadow-[0_14px_38px_rgba(245,203,92,0.42)]"
+                  :style="{
+                    '--ld': `${880 + idx * 130}ms`,
+                    '--wd': `${2450 + idx * 170}ms`,
+                  }"
+                >
+                  {{ ch }}
+                </span>
+              </h1>
+            </div>
           </div>
           <div class="flex items-center justify-center gap-4 max-w-md mx-auto">
             <div class="lux-line h-px flex-1 bg-gradient-to-r from-transparent to-[#F5CB5C]" style="--d: 1260ms"></div>
@@ -428,11 +451,32 @@ onUnmounted(() => {
             <div class="lux-rise text-2xl font-extrabold tracking-[0.25em] text-[#67E8F9]" style="--d: 260ms">
               DENGAN BANGGA MELUNCURKAN
             </div>
-            <h1 class="lux-hero-zoom gold-metallic-shimmer text-6xl md:text-8xl font-black drop-shadow-[0_16px_46px_rgba(245,203,92,0.48)]" style="--d: 520ms">
-              ELOK 2027 XPANSION
-            </h1>
-            <div class="lux-line h-0.5 w-80 mx-auto bg-gradient-to-r from-transparent via-[#F5CB5C] to-transparent" style="--d: 820ms"></div>
-            <p class="lux-rise text-2xl text-[#E8EEFF] font-semibold" style="--d: 1020ms">
+            <div class="lux-rise text-2xl md:text-3xl font-extrabold tracking-[0.42em] text-[#B6C0EA]" style="--d: 440ms">
+              ELOK 2027
+            </div>
+            <div class="relative inline-flex items-center justify-center py-2">
+              <div class="xpansion-halo pointer-events-none absolute -inset-x-12 -inset-y-5 rounded-full bg-[#F5CB5C]/25 blur-2xl"></div>
+              <div class="xpansion-flare pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 h-[2px] bg-gradient-to-r from-transparent via-[#FFF6C6] to-transparent"></div>
+              <h1
+                aria-label="XPANSION"
+                class="relative inline-flex items-center justify-center gap-0.5 sm:gap-1.5 text-6xl md:text-8xl font-black"
+                style="perspective: 900px"
+              >
+                <span
+                  v-for="(ch, idx) in xpansionLetters"
+                  :key="'rv-' + ch + idx"
+                  class="xpansion-char gold-metallic-shimmer inline-block drop-shadow-[0_16px_46px_rgba(245,203,92,0.52)]"
+                  :style="{
+                    '--ld': `${620 + idx * 125}ms`,
+                    '--wd': `${2100 + idx * 165}ms`,
+                  }"
+                >
+                  {{ ch }}
+                </span>
+              </h1>
+            </div>
+            <div class="lux-line h-0.5 w-80 mx-auto bg-gradient-to-r from-transparent via-[#F5CB5C] to-transparent" style="--d: 1450ms"></div>
+            <p class="lux-rise text-2xl text-[#E8EEFF] font-semibold" style="--d: 1650ms">
               Grand Launching · Company Vision · Strategic Direction
             </p>
           </div>
@@ -825,6 +869,77 @@ onUnmounted(() => {
   background-clip: text;
   color: transparent;
   animation: shimmerFlow 6.5s ease-in-out infinite;
+}
+
+/* Cinematic 3D Letter-by-Letter XPANSION Choreography + Endless Living Wave */
+.xpansion-char {
+  transform-style: preserve-3d;
+  animation:
+    xpansionReveal 1.3s cubic-bezier(0.16, 1, 0.3, 1) var(--ld, 0ms) both,
+    xpansionWave 5.2s ease-in-out var(--wd, 2400ms) infinite,
+    shimmerFlow 6.5s ease-in-out infinite;
+}
+@keyframes xpansionReveal {
+  0% {
+    opacity: 0;
+    transform: translateY(36px) scale(1.48) rotateY(42deg) rotateX(16deg);
+    filter: blur(14px) brightness(1.85);
+  }
+  65% {
+    opacity: 1;
+    transform: translateY(-4px) scale(1.04) rotateY(-4deg) rotateX(0deg);
+    filter: blur(0) brightness(1.18);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1) rotateY(0deg) rotateX(0deg);
+    filter: blur(0) brightness(1);
+  }
+}
+@keyframes xpansionWave {
+  0%,
+  72%,
+  100% {
+    transform: translateY(0) scale(1);
+    filter: brightness(1) drop-shadow(0 14px 36px rgba(245, 203, 92, 0.35));
+  }
+  84% {
+    transform: translateY(-10px) scale(1.08);
+    filter: brightness(1.38) drop-shadow(0 18px 46px rgba(255, 246, 198, 0.72));
+  }
+}
+
+.xpansion-halo {
+  animation: xpansionHalo 4.8s ease-in-out infinite alternate;
+}
+@keyframes xpansionHalo {
+  from {
+    opacity: 0.45;
+    transform: scale(0.92);
+  }
+  to {
+    opacity: 0.9;
+    transform: scale(1.12);
+  }
+}
+
+.xpansion-flare {
+  transform-origin: center;
+  animation: xpansionFlare 1.8s cubic-bezier(0.16, 1, 0.3, 1) 1.3s both;
+}
+@keyframes xpansionFlare {
+  0% {
+    opacity: 0;
+    transform: scaleX(0);
+  }
+  45% {
+    opacity: 0.9;
+    transform: scaleX(1.25);
+  }
+  100% {
+    opacity: 0.18;
+    transform: scaleX(0.92);
+  }
 }
 @keyframes shimmerFlow {
   0%,
