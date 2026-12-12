@@ -147,6 +147,16 @@ func TestElokHubCoreFlowsAndSecurity(t *testing.T) {
 		t.Errorf("expected room 01 Single Bed after unlock, got %v / %v", upData["room_number"], upData["bed_type"])
 	}
 
+	// 6b. Admin List Rooms (17 rooms with occupants)
+	code, roomsResp := doJSONReq(t, fiberApp, "GET", "/api/admin/rooms", adminJWT, nil)
+	if code != http.StatusOK {
+		t.Fatalf("admin rooms status=%d", code)
+	}
+	roomsList := roomsResp["data"].([]interface{})
+	if len(roomsList) != 17 {
+		t.Errorf("expected 17 rooms, got %d", len(roomsList))
+	}
+
 	// 7. Live Quiz: open question, verify correct_option hidden, submit answer, reject duplicate
 	code, _ = doJSONReq(t, fiberApp, "POST", "/api/admin/quiz/control", adminJWT, map[string]interface{}{
 		"action":      "open_question",

@@ -381,46 +381,50 @@ func (h *Handler) AdminListRooms(c *fiber.Ctx) error {
 	if err != nil {
 		return errJSON(c, fiber.StatusInternalServerError, "gagal memuat data 17 kamar")
 	}
-	defer rows.Close()
 
-	rooms := make([]fiber.Map, 0)
+	var handovers []models.RoomHandover
 	for rows.Next() {
 		var ho models.RoomHandover
 		if err := rows.Scan(&ho.RoomNumber, &ho.PhysicalRoomNumber, &ho.BedType, &ho.ChildrenCount, &ho.Status,
 			&ho.PickedUpByName, &ho.PickedUpAt, &ho.ReturnedByName, &ho.ReturnedAt, &ho.Notes); err == nil {
-
-			occRows, oErr := h.DB.Query(`SELECT id, full_name, participant_type, arrival_slot FROM participants WHERE room_number = ? ORDER BY id ASC`, ho.RoomNumber)
-			occupants := make([]fiber.Map, 0)
-			if oErr == nil {
-				for occRows.Next() {
-					var oid int64
-					var oname, otype, oarr string
-					if err := occRows.Scan(&oid, &oname, &otype, &oarr); err == nil {
-						occupants = append(occupants, fiber.Map{
-							"id":               oid,
-							"full_name":        oname,
-							"participant_type": otype,
-							"arrival_slot":     oarr,
-						})
-					}
-				}
-				_ = occRows.Close()
-			}
-
-			rooms = append(rooms, fiber.Map{
-				"room_number":          ho.RoomNumber,
-				"physical_room_number": ho.PhysicalRoomNumber,
-				"bed_type":             ho.BedType,
-				"children_count":       ho.ChildrenCount,
-				"status":               ho.Status,
-				"picked_up_by_name":    ho.PickedUpByName,
-				"picked_up_at":         ho.PickedUpAt,
-				"returned_by_name":     ho.ReturnedByName,
-				"returned_at":          ho.ReturnedAt,
-				"notes":                ho.Notes,
-				"occupants":            occupants,
-			})
+			handovers = append(handovers, ho)
 		}
+	}
+	_ = rows.Close()
+
+	rooms := make([]fiber.Map, 0, len(handovers))
+	for _, ho := range handovers {
+		occRows, oErr := h.DB.Query(`SELECT id, full_name, participant_type, arrival_slot FROM participants WHERE room_number = ? ORDER BY id ASC`, ho.RoomNumber)
+		occupants := make([]fiber.Map, 0)
+		if oErr == nil {
+			for occRows.Next() {
+				var oid int64
+				var oname, otype, oarr string
+				if err := occRows.Scan(&oid, &oname, &otype, &oarr); err == nil {
+					occupants = append(occupants, fiber.Map{
+						"id":               oid,
+						"full_name":        oname,
+						"participant_type": otype,
+						"arrival_slot":     oarr,
+					})
+				}
+			}
+			_ = occRows.Close()
+		}
+
+		rooms = append(rooms, fiber.Map{
+			"room_number":          ho.RoomNumber,
+			"physical_room_number": ho.PhysicalRoomNumber,
+			"bed_type":             ho.BedType,
+			"children_count":       ho.ChildrenCount,
+			"status":               ho.Status,
+			"picked_up_by_name":    ho.PickedUpByName,
+			"picked_up_at":         ho.PickedUpAt,
+			"returned_by_name":     ho.ReturnedByName,
+			"returned_at":          ho.ReturnedAt,
+			"notes":                ho.Notes,
+			"occupants":            occupants,
+		})
 	}
 	return okJSON(c, "OK", rooms)
 }

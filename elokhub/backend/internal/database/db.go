@@ -196,5 +196,49 @@ func runMigrations(db *sql.DB) error {
 	if _, err := db.Exec(schema); err != nil {
 		return fmt.Errorf("migrate schema: %w", err)
 	}
+
+	// Idempotent column migrations for existing databases
+	alters := [][3]string{
+		{"participants", "participant_type", "TEXT NOT NULL DEFAULT 'TIM_ELOK'"},
+		{"participants", "arrival_slot", "TEXT NOT NULL DEFAULT 'PAGI'"},
+		{"participants", "children_count", "INTEGER NOT NULL DEFAULT 0"},
+		{"room_handovers", "physical_room_number", "TEXT NOT NULL DEFAULT ''"},
+		{"room_handovers", "bed_type", "TEXT NOT NULL DEFAULT 'Twin Bed'"},
+		{"room_handovers", "children_count", "INTEGER NOT NULL DEFAULT 0"},
+		{"rundown_items", "public_title", "TEXT NOT NULL DEFAULT ''"},
+		{"rundown_items", "is_public", "INTEGER NOT NULL DEFAULT 1"},
+	}
+	for _, a := range alters {
+		if err := ensureColumn(db, a[0], a[1], a[2]); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func ensureColumn(db *sql.DB, table, col, def string) error {
+	rows, err := db.Query("PRAGMA table_info(" + table + ")")
+	if err != nil {
+		return fmt.Errorf("pragma table_info %s: %w", table, err)
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var cid int
+		var name, ctype string
+		var notnull, pk int
+		var dflt interface{}
+		if err := rows.Scan(&cid, &name, &ctype, &notnull, &dflt, &pk); err == nil {
+			if name == col {
+				return nil
+			}
+		}
+	}
+	_ = rows.Close()
+
+	_, err = db.Exec(fmt.Sprintf("ALTER TABLE %s ADD COLUMN %s %s", table, col, def))
+	if err != nil {
+		return fmt.Errorf("alter table %s add %s: %w", table, col, err)
+	}
 	return nil
 }

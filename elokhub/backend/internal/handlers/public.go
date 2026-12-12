@@ -349,6 +349,7 @@ func (h *Handler) GetPhotos(c *fiber.Ctx) error {
 		var isFeat, isApp int
 		if err := rows.Scan(&ph.ID, &ph.FileName, &ph.SourceType, &pid, &ph.UploaderName, &ph.UploaderDivision,
 			&ph.Caption, &ph.Category, &isFeat, &isApp, &ph.CreatedAt); err != nil {
+			_ = rows.Close()
 			return errJSON(c, fiber.StatusInternalServerError, "gagal membaca data foto")
 		}
 		if pid.Valid {
@@ -361,6 +362,7 @@ func (h *Handler) GetPhotos(c *fiber.Ctx) error {
 		ph.Reactions = map[string]int{"FIRE": 0, "HEART": 0, "CLAP": 0, "SPARKLE": 0}
 		photos = append(photos, ph)
 	}
+	_ = rows.Close()
 
 	for i := range photos {
 		rRows, err := h.DB.Query(`SELECT emoji, COUNT(*) FROM photo_reactions WHERE photo_id = ? GROUP BY emoji`, photos[i].ID)
@@ -557,6 +559,7 @@ func (h *Handler) GetWallData(c *fiber.Ctx) error {
 			})
 		}
 	}
+	_ = pRows.Close()
 
 	rRows, err := h.DB.Query(`
 		SELECT n.id, p.full_name, p.division, n.content, n.updated_at
