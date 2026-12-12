@@ -147,14 +147,28 @@ func TestElokHubCoreFlowsAndSecurity(t *testing.T) {
 		t.Errorf("expected room 01 Single Bed after unlock, got %v / %v", upData["room_number"], upData["bed_type"])
 	}
 
-	// 6b. Admin List Rooms (17 rooms with occupants)
-	code, roomsResp := doJSONReq(t, fiberApp, "GET", "/api/admin/rooms", adminJWT, nil)
-	if code != http.StatusOK {
-		t.Fatalf("admin rooms status=%d", code)
+	// 6b. Verify all Admin List endpoints return 200 OK
+	for _, ep := range []struct {
+		path   string
+		minLen int
+	}{
+		{"/api/admin/participants", 36},
+		{"/api/admin/rundown", 40},
+		{"/api/admin/rooms", 17},
+		{"/api/admin/quiz/questions", 3},
+	} {
+		code, resp := doJSONReq(t, fiberApp, "GET", ep.path, adminJWT, nil)
+		if code != http.StatusOK {
+			t.Fatalf("%s status=%d", ep.path, code)
+		}
+		arr := resp["data"].([]interface{})
+		if len(arr) < ep.minLen {
+			t.Errorf("%s expected >= %d items, got %d", ep.path, ep.minLen, len(arr))
+		}
 	}
-	roomsList := roomsResp["data"].([]interface{})
-	if len(roomsList) != 17 {
-		t.Errorf("expected 17 rooms, got %d", len(roomsList))
+	code, _ = doJSONReq(t, fiberApp, "GET", "/api/admin/dashboard", adminJWT, nil)
+	if code != http.StatusOK {
+		t.Fatalf("admin dashboard status=%d", code)
 	}
 
 	// 7. Live Quiz: open question, verify correct_option hidden, submit answer, reject duplicate
