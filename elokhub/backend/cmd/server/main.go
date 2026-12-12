@@ -19,6 +19,9 @@ func main() {
 	if err := os.MkdirAll(cfg.MaterialsDir, 0755); err != nil {
 		log.Fatalf("failed to create materials directory: %v", err)
 	}
+	if err := os.MkdirAll(cfg.PPTDir, 0755); err != nil {
+		log.Fatalf("failed to create ppt directory: %v", err)
+	}
 
 	db, err := database.ConnectAndMigrate(cfg.DBPath)
 	if err != nil {

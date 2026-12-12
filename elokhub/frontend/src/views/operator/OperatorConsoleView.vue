@@ -20,6 +20,12 @@ import {
   PhTimer,
   PhBroadcast,
   PhKeyboard,
+  PhFilePpt,
+  PhUploadSimple,
+  PhTrash,
+  PhPencilSimple,
+  PhX,
+  PhNote,
 } from '@phosphor-icons/vue'
 
 const router = useRouter()
@@ -40,10 +46,32 @@ const DECK_MODES = [
 
 const stageMode = ref('WELCOME')
 const launchStep = ref(3)
+const operatorSection = ref<'stage' | 'ppt'>('stage')
 const customBadge = ref('WISUDA LDP BATCH 1')
 const customTitle = ref('Prosesi Wisuda & Penyerahan Sertifikat')
 const customSubtitle = ref('Leadership Development Program · Annual Meeting Elok 2027')
 const customCue = ref('')
+
+// PPTX Importer & Deck State
+const pptFile = ref<File | null>(null)
+const pptTitle = ref('')
+const importingPPT = ref(false)
+const activePPTDeckId = ref<number>(0)
+const activePPTSlideNum = ref<number>(1)
+const editingSlide = ref<{
+  id: number
+  slide_number: number
+  badge: string
+  title: string
+  subtitle: string
+  bulletsText: string
+  notes: string
+  layout_hint: string
+} | null>(null)
+
+const currentPPTSlide = computed(() => {
+  return adminStore.activePPTSlides.find((s) => s.slide_number === activePPTSlideNum.value) || adminStore.activePPTSlides[0] || null
+})
 
 const statusMsg = ref('')
 const statusIsError = ref(false)
@@ -113,6 +141,7 @@ async function loadOperatorData() {
     adminStore.fetchDashboard(),
     adminStore.fetchRundown(),
     adminStore.fetchQuizQuestions(),
+    adminStore.fetchPPTDecks(),
     eventStore.fetchEventInfo(),
     refreshExtras(),
   ])
@@ -122,6 +151,122 @@ async function loadOperatorData() {
     if (eventStore.stage.custom_badge) customBadge.value = eventStore.stage.custom_badge
     if (eventStore.stage.custom_title) customTitle.value = eventStore.stage.custom_title
     if (eventStore.stage.custom_subtitle) customSubtitle.value = eventStore.stage.custom_subtitle
+    if (eventStore.stage.ppt_deck_id) activePPTDeckId.value = eventStore.stage.ppt_deck_id
+    if (eventStore.stage.ppt_slide_number) activePPTSlideNum.value = eventStore.stage.ppt_slide_number
+    if (eventStore.stage.mode === 'PPT_SLIDE') operatorSection.value = 'ppt'
+  }
+  const targetDeckId = activePPTDeckId.value || adminStore.pptDecks[0]?.id
+  if (targetDeckId) {
+    activePPTDeckId.value = targetDeckId
+    await adminStore.fetchPPTDeck(targetDeckId)
+  }
+}
+
+async function selectPPTDeck(deckId: number) {
+  try {
+    activePPTDeckId.value = deckId
+    activePPTSlideNum.value = 1
+    await adminStore.fetchPPTDeck(deckId)
+    notify(`Deck PPT dipilih: ${adminStore.activePPTDeck?.title} (${adminStore.activePPTSlides.length} slide)`)
+  } catch (e: any) {
+    notify(e.message || 'Gagal memuat deck PPT', true)
+  }
+}
+
+async function handleImportPPT() {
+  if (!pptFile.value) {
+    notify('Pilih file .pptx terlebih dahulu!', true)
+    return
+  }
+  importingPPT.value = true
+  try {
+    const res = await adminStore.importPPT(pptFile.value, pptTitle.value)
+    activePPTDeckId.value = res.deck.id
+    activePPTSlideNum.value = 1
+    pptFile.value = null
+    pptTitle.value = ''
+    operatorSection.value = 'ppt'
+    await showPPTSlide(res.deck.id, 1)
+    notify(`Berhasil impor ${res.slides.length} slide dari PPT!`)
+  } catch (e: any) {
+    notify(e.message || 'Gagal mengimpor file PPTX', true)
+  } finally {
+    importingPPT.value = false
+  }
+}
+
+async function showPPTSlide(deckId: number, slideNum: number) {
+  try {
+    activePPTDeckId.value = deckId
+    activePPTSlideNum.value = slideNum
+    const res = await adminStore.controlStage({
+      mode: 'PPT_SLIDE',
+      ppt_deck_id: deckId,
+      ppt_slide_number: slideNum,
+    })
+    stageMode.value = res?.mode || 'PPT_SLIDE'
+    const s = adminStore.activePPTSlides.find((x) => x.slide_number === slideNum)
+    notify(`PPT Slide ${slideNum}/${adminStore.activePPTSlides.length}${s?.title ? `: ${s.title}` : ''}`)
+  } catch (e: any) {
+    notify(e.message || 'Gagal menayangkan slide PPT', true)
+  }
+}
+
+async function stepPPTSlide(delta: number) {
+  const total = adminStore.activePPTSlides.length
+  if (!total || !activePPTDeckId.value) return
+  const next = Math.min(total, Math.max(1, activePPTSlideNum.value + delta))
+  await showPPTSlide(activePPTDeckId.value, next)
+}
+
+function openSlideEditor(s: any) {
+  editingSlide.value = {
+    id: s.id,
+    slide_number: s.slide_number,
+    badge: s.badge || '',
+    title: s.title || '',
+    subtitle: s.subtitle || '',
+    bulletsText: (s.bullets || []).join('\n'),
+    notes: s.notes || '',
+    layout_hint: s.layout_hint || 'CONTENT',
+  }
+}
+
+async function saveSlideEdit() {
+  if (!editingSlide.value) return
+  try {
+    const bullets = editingSlide.value.bulletsText
+      .split('\n')
+      .map((line) => line.trim())
+      .filter(Boolean)
+    await adminStore.updatePPTSlide(editingSlide.value.id, {
+      badge: editingSlide.value.badge,
+      title: editingSlide.value.title,
+      subtitle: editingSlide.value.subtitle,
+      bullets,
+      notes: editingSlide.value.notes,
+      layout_hint: editingSlide.value.layout_hint,
+    })
+    editingSlide.value = null
+    notify('Isi slide PPT diperbarui!')
+  } catch (e: any) {
+    notify(e.message || 'Gagal menyimpan slide', true)
+  }
+}
+
+async function removePPTDeck(deckId: number) {
+  if (!confirm('Hapus deck PPT ini beserta seluruh slidenya?')) return
+  try {
+    await adminStore.deletePPTDeck(deckId)
+    if (adminStore.pptDecks.length > 0) {
+      await selectPPTDeck(adminStore.pptDecks[0].id)
+    } else {
+      activePPTDeckId.value = 0
+      activePPTSlideNum.value = 1
+    }
+    notify('Deck PPT dihapus')
+  } catch (e: any) {
+    notify(e.message || 'Gagal menghapus deck PPT', true)
   }
 }
 
@@ -222,6 +367,18 @@ async function runQuiz(action: string, qId = 0, msg = 'Quiz diperbarui') {
 function handleKeydown(e: KeyboardEvent) {
   const tag = (e.target as HTMLElement)?.tagName
   if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
+  if (stageMode.value === 'PPT_SLIDE' && adminStore.activePPTSlides.length > 0) {
+    if (e.key === 'ArrowRight' || e.key === 'PageDown') {
+      e.preventDefault()
+      stepPPTSlide(1)
+      return
+    }
+    if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
+      e.preventDefault()
+      stepPPTSlide(-1)
+      return
+    }
+  }
   if (e.key === 'ArrowRight') {
     e.preventDefault()
     stepDeck(1)
@@ -259,10 +416,16 @@ onMounted(async () => {
         if (eventStore.stage) {
           stageMode.value = eventStore.stage.mode
           launchStep.value = eventStore.stage.launch_step
+          if (eventStore.stage.ppt_deck_id) activePPTDeckId.value = eventStore.stage.ppt_deck_id
+          if (eventStore.stage.ppt_slide_number) activePPTSlideNum.value = eventStore.stage.ppt_slide_number
         }
       },
       onQuizUpdated: refreshExtras,
       onWallUpdated: refreshExtras,
+      onPPTUpdated: async () => {
+        await adminStore.fetchPPTDecks()
+        if (activePPTDeckId.value) await adminStore.fetchPPTDeck(activePPTDeckId.value)
+      },
     })
     opTicker = window.setInterval(() => {
       nowMs.value = Date.now()
@@ -369,7 +532,7 @@ onUnmounted(() => {
               </div>
 
               <Transition name="mini-morph" mode="out-in">
-                <div :key="`${stageMode}-${launchStep}`" class="my-auto text-center space-y-1.5 px-2">
+                <div :key="`${stageMode}-${launchStep}-${activePPTDeckId}-${activePPTSlideNum}`" class="my-auto text-center space-y-1.5 px-2">
                   <template v-if="stageMode === 'WELCOME'">
                     <div class="text-[10px] tracking-[0.25em] text-[#FFF1B8]">SELAMAT DATANG</div>
                     <div class="text-2xl font-black text-[#F5CB5C]">ELOK 2027 XPANSION</div>
@@ -409,6 +572,17 @@ onUnmounted(() => {
                       {{ quizLiveState?.active_question?.question_text || 'Siap Bermain Quiz Recall!' }}
                     </div>
                   </template>
+                  <template v-else-if="stageMode === 'PPT_SLIDE'">
+                    <div class="text-[10px] font-extrabold text-[#67E8F9] uppercase">
+                      {{ adminStore.activePPTDeck?.title || 'DECK PPT' }} · SLIDE {{ activePPTSlideNum }} / {{ adminStore.activePPTSlides.length || 1 }}
+                    </div>
+                    <div class="text-base font-black text-[#F5CB5C] line-clamp-2">
+                      {{ currentPPTSlide?.title || 'Slide PPT Aktif' }}
+                    </div>
+                    <div class="text-[11px] text-[#E8EEFF] line-clamp-1">
+                      {{ currentPPTSlide?.subtitle || (currentPPTSlide?.bullets?.length ? `${currentPPTSlide.bullets.length} Poin Utama` : '') }}
+                    </div>
+                  </template>
                   <template v-else>
                     <div class="text-[10px] font-extrabold text-[#F5CB5C] uppercase">{{ customBadge }}</div>
                     <div class="text-base font-black text-white line-clamp-2">{{ customTitle }}</div>
@@ -426,17 +600,29 @@ onUnmounted(() => {
             <!-- Deck Navigation Prev / Next -->
             <div class="grid grid-cols-2 gap-2">
               <button
-                @click="stepDeck(-1)"
+                @click="stageMode === 'PPT_SLIDE' ? stepPPTSlide(-1) : stepDeck(-1)"
                 class="py-2.5 px-3 rounded-xl bg-[#F4F2FA] hover:bg-[#E9D5FF]/60 text-[#2B0942] font-bold flex items-center justify-center gap-1"
               >
-                <PhCaretLeft :size="15" weight="bold" /> Layar Sebelumnya
+                <PhCaretLeft :size="15" weight="bold" />
+                {{ stageMode === 'PPT_SLIDE' ? 'Slide Sebelumnya' : 'Layar Sebelumnya' }}
               </button>
               <button
-                @click="stepDeck(1)"
+                @click="stageMode === 'PPT_SLIDE' ? stepPPTSlide(1) : stepDeck(1)"
                 class="py-2.5 px-3 rounded-xl elok-purple-grad text-white font-bold flex items-center justify-center gap-1"
               >
-                Layar Berikutnya <PhCaretRight :size="15" weight="bold" />
+                {{ stageMode === 'PPT_SLIDE' ? 'Slide Berikutnya' : 'Layar Berikutnya' }}
+                <PhCaretRight :size="15" weight="bold" />
               </button>
+            </div>
+
+            <!-- Private Speaker Notes Box (when viewing PPT Slide) -->
+            <div v-if="stageMode === 'PPT_SLIDE' && currentPPTSlide" class="p-3 rounded-xl bg-amber-50 border border-amber-200 space-y-1">
+              <div class="text-[10px] font-extrabold uppercase text-amber-800 flex items-center gap-1">
+                <PhNote :size="14" weight="duotone" /> Catatan Pembicara (Slide {{ currentPPTSlide.slide_number }})
+              </div>
+              <p class="text-[11px] text-amber-950 whitespace-pre-line leading-relaxed">
+                {{ currentPPTSlide.notes || 'Tidak ada catatan khusus pada slide ini.' }}
+              </p>
             </div>
           </div>
 
@@ -499,8 +685,27 @@ onUnmounted(() => {
           </div>
         </div>
 
-        <!-- RIGHT: 9-Deck Visual Switcher + Launching + Quick Quiz + Custom Slides -->
+        <!-- RIGHT: Mode Switcher (Layar Acara 1-9 vs Deck PPT Impor) -->
         <div class="lg:col-span-7 space-y-4">
+          <div class="bg-white rounded-2xl border border-[#DCDFF2] p-2 grid grid-cols-2 gap-2">
+            <button
+              @click="operatorSection = 'stage'"
+              class="py-2.5 px-4 rounded-xl font-extrabold flex items-center justify-center gap-2 transition-all"
+              :class="operatorSection === 'stage' ? 'elok-purple-grad text-white shadow-sm' : 'bg-[#F4F2FA] text-[#6B5B7B]'"
+            >
+              <PhMonitorPlay :size="16" weight="duotone" /> Layar Acara Utama (1–9)
+            </button>
+            <button
+              @click="operatorSection = 'ppt'"
+              class="py-2.5 px-4 rounded-xl font-extrabold flex items-center justify-center gap-2 transition-all"
+              :class="operatorSection === 'ppt' ? 'elok-purple-grad text-white shadow-sm' : 'bg-[#F4F2FA] text-[#6B5B7B]'"
+            >
+              <PhFilePpt :size="16" weight="duotone" /> Deck Presentasi PPT ({{ adminStore.pptDecks.length }})
+            </button>
+          </div>
+
+          <!-- SECTION A: BUILT-IN STAGE DECK (1-9) -->
+          <template v-if="operatorSection === 'stage'">
           <!-- Deck Grid -->
           <div class="bg-white rounded-2xl border border-[#DCDFF2] p-5 space-y-3">
             <h2 class="text-sm font-extrabold">Pilih Layar Utama (Klik atau Tekan Angka 1–9)</h2>
@@ -633,7 +838,177 @@ onUnmounted(() => {
               </button>
             </div>
           </div>
+          </template>
+
+          <!-- SECTION B: IMPORT PPT (.pptx) & LIVE SLIDE DECK CONTROLLER -->
+          <template v-else>
+            <!-- Import Form -->
+            <div class="bg-white rounded-2xl border border-[#DCDFF2] p-5 space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 class="text-sm font-extrabold flex items-center gap-1.5">
+                    <PhUploadSimple :size="17" weight="duotone" class="text-[#911CCB]" />
+                    Import File PowerPoint (.pptx) ke Layar Live
+                  </h2>
+                  <p class="text-[#6B5B7B] mt-0.5">
+                    Jumlah &amp; isi slide otomatis mengikuti file PPT Anda (judul, poin, gambar, dan catatan pembicara) dan langsung siap dikendalikan di website ini.
+                  </p>
+                </div>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center">
+                <input
+                  type="file"
+                  accept=".pptx"
+                  @change="(e: any) => (pptFile = e.target.files?.[0] || null)"
+                  class="sm:col-span-5 p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2] font-semibold"
+                />
+                <input
+                  v-model="pptTitle"
+                  placeholder="Nama deck (opsional, mis. Annual Meeting 2027)"
+                  class="sm:col-span-4 p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]"
+                />
+                <button
+                  @click="handleImportPPT"
+                  :disabled="importingPPT"
+                  class="sm:col-span-3 py-2.5 px-3 rounded-xl elok-purple-grad text-white font-bold flex items-center justify-center gap-1.5 disabled:opacity-60"
+                >
+                  <PhUploadSimple :size="15" weight="bold" />
+                  {{ importingPPT ? 'Mengimpor...' : 'Import PPT' }}
+                </button>
+              </div>
+            </div>
+
+            <!-- Imported Decks List -->
+            <div class="bg-white rounded-2xl border border-[#DCDFF2] p-5 space-y-4">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <h2 class="text-sm font-extrabold">Deck PPT Tersimpan ({{ adminStore.pptDecks.length }})</h2>
+                <div v-if="adminStore.activePPTSlides.length > 0" class="flex items-center gap-1.5">
+                  <button @click="stepPPTSlide(-1)" class="px-2.5 py-1.5 rounded-lg bg-[#F4F2FA] text-[#2B0942] font-bold flex items-center gap-1">
+                    <PhCaretLeft :size="14" weight="bold" /> Prev
+                  </button>
+                  <span class="px-2.5 py-1.5 rounded-lg bg-[#F3E8FF] text-[#661190] font-extrabold tabular-nums">
+                    Slide {{ activePPTSlideNum }} / {{ adminStore.activePPTSlides.length }}
+                  </span>
+                  <button @click="stepPPTSlide(1)" class="px-2.5 py-1.5 rounded-lg elok-purple-grad text-white font-bold flex items-center gap-1">
+                    Next <PhCaretRight :size="14" weight="bold" />
+                  </button>
+                </div>
+              </div>
+
+              <div v-if="adminStore.pptDecks.length === 0" class="p-8 rounded-2xl bg-[#F4F2FA] text-center text-[#6B5B7B] space-y-1">
+                <PhFilePpt :size="36" weight="duotone" class="mx-auto text-[#911CCB]" />
+                <div class="font-bold text-[#2B0942]">Belum ada file PPT yang diimpor</div>
+                <div>Pilih file <code class="font-bold text-[#661190]">.pptx</code> di atas untuk mengubah seluruh slidenya menjadi kendali live.</div>
+              </div>
+
+              <template v-else>
+                <div class="flex flex-wrap gap-2">
+                  <div
+                    v-for="d in adminStore.pptDecks"
+                    :key="d.id"
+                    class="inline-flex items-center rounded-xl border overflow-hidden"
+                    :class="activePPTDeckId === d.id ? 'border-[#911CCB] bg-[#F3E8FF]' : 'border-[#DCDFF2] bg-[#F4F2FA]'"
+                  >
+                    <button @click="selectPPTDeck(d.id)" class="px-3 py-2 font-bold text-left flex items-center gap-1.5">
+                      <PhFilePpt :size="16" weight="duotone" class="text-[#661190]" />
+                      <span>{{ d.title }}</span>
+                      <span class="px-1.5 py-0.5 rounded bg-white text-[10px] text-[#661190] border border-[#DCDFF2]">
+                        {{ d.slide_count }} Slide
+                      </span>
+                    </button>
+                    <button @click="removePPTDeck(d.id)" class="px-2 py-2 text-rose-600 hover:bg-rose-50" title="Hapus Deck PPT">
+                      <PhTrash :size="14" weight="duotone" />
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Ordered Slide Cards Grid (1 .. N) -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-[540px] overflow-y-auto pr-1">
+                  <div
+                    v-for="s in adminStore.activePPTSlides"
+                    :key="s.id"
+                    class="p-3 rounded-2xl border transition-all flex flex-col justify-between gap-2 cursor-pointer"
+                    :class="
+                      stageMode === 'PPT_SLIDE' && activePPTSlideNum === s.slide_number
+                        ? 'elok-purple-grad text-white border-transparent shadow-md'
+                        : 'bg-[#F4F2FA] border-[#DCDFF2] hover:border-[#911CCB]'
+                    "
+                    @click="showPPTSlide(activePPTDeckId, s.slide_number)"
+                  >
+                    <div class="flex items-start justify-between gap-2">
+                      <div class="min-w-0">
+                        <div class="flex items-center gap-1.5 mb-1">
+                          <span
+                            class="px-1.5 py-0.5 rounded text-[10px] font-black"
+                            :class="stageMode === 'PPT_SLIDE' && activePPTSlideNum === s.slide_number ? 'bg-white/20 text-white' : 'bg-white text-[#661190] border border-[#DCDFF2]'"
+                          >
+                            Slide {{ s.slide_number }}
+                          </span>
+                          <span v-if="s.image_url" class="text-[10px] font-bold opacity-80">· Ada Gambar</span>
+                        </div>
+                        <div class="font-extrabold text-sm line-clamp-2">{{ s.title }}</div>
+                        <div
+                          v-if="s.subtitle"
+                          class="text-[11px] line-clamp-1 mt-0.5"
+                          :class="stageMode === 'PPT_SLIDE' && activePPTSlideNum === s.slide_number ? 'text-[#E9D5FF]' : 'text-[#6B5B7B]'"
+                        >
+                          {{ s.subtitle }}
+                        </div>
+                      </div>
+                      <button
+                        @click.stop="openSlideEditor(s)"
+                        class="p-1.5 rounded-lg shrink-0"
+                        :class="stageMode === 'PPT_SLIDE' && activePPTSlideNum === s.slide_number ? 'bg-white/20 text-white hover:bg-white/30' : 'bg-white text-[#661190] border border-[#DCDFF2] hover:bg-[#F3E8FF]'"
+                        title="Edit Isi Slide"
+                      >
+                        <PhPencilSimple :size="14" weight="duotone" />
+                      </button>
+                    </div>
+                    <div
+                      class="text-[10px] font-semibold"
+                      :class="stageMode === 'PPT_SLIDE' && activePPTSlideNum === s.slide_number ? 'text-[#FDE68A]' : 'text-[#6B5B7B]'"
+                    >
+                      {{ s.bullets?.length ? `${s.bullets.length} poin isi` : s.layout_hint }}
+                      <span v-if="s.notes"> · Ada catatan MC</span>
+                    </div>
+                  </div>
+                </div>
+              </template>
+            </div>
+          </template>
         </div>
+      </div>
+    </div>
+
+    <!-- Modal Edit Slide PPT -->
+    <div v-if="editingSlide" class="fixed inset-0 z-50 bg-[#2B0942]/50 backdrop-blur-xs flex items-center justify-center p-4">
+      <div class="w-full max-w-lg rounded-3xl bg-white p-5 space-y-3 text-xs border border-[#DCDFF2] shadow-xl">
+        <div class="flex items-center justify-between">
+          <h3 class="text-sm font-extrabold">Edit Slide #{{ editingSlide.slide_number }}</h3>
+          <button @click="editingSlide = null" class="p-1 rounded-lg bg-[#F4F2FA]"><PhX :size="16" /></button>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <input v-model="editingSlide.badge" placeholder="Badge Atas (opsional)" class="p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
+          <select v-model="editingSlide.layout_hint" class="p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]">
+            <option value="CONTENT">Layout Konten &amp; Poin</option>
+            <option value="HERO">Layout Hero Cover</option>
+            <option value="SPLIT_IMAGE">Layout Gambar + Teks</option>
+          </select>
+        </div>
+        <input v-model="editingSlide.title" placeholder="Judul Utama Slide" class="w-full p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2] font-bold" />
+        <input v-model="editingSlide.subtitle" placeholder="Subjudul (opsional)" class="w-full p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
+        <div>
+          <label class="font-bold text-[#6B5B7B] block mb-1">Poin-poin Isi (1 baris = 1 poin)</label>
+          <textarea v-model="editingSlide.bulletsText" rows="5" class="w-full p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]"></textarea>
+        </div>
+        <div>
+          <label class="font-bold text-[#6B5B7B] block mb-1">Catatan Pembicara (Hanya tampil di Konsol Operator)</label>
+          <textarea v-model="editingSlide.notes" rows="2" class="w-full p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]"></textarea>
+        </div>
+        <button @click="saveSlideEdit" class="w-full py-3 rounded-xl elok-purple-grad text-white font-bold">
+          Simpan Perubahan Slide
+        </button>
       </div>
     </div>
 

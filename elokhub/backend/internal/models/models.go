@@ -135,12 +135,37 @@ type QuizLiveState struct {
 }
 
 type StageState struct {
-	Mode           string `json:"mode"`        // "WELCOME" | "RUNDOWN_DAY1" | "RUNDOWN_DAY2" | "LIVE_AGENDA" | "LAUNCHING" | "TIMER_FOCUS" | "PHOTO_WALL" | "QUIZ_LIVE" | "CUSTOM_SLIDE"
+	Mode           string `json:"mode"`        // "WELCOME" | "RUNDOWN_DAY1" | "RUNDOWN_DAY2" | "LIVE_AGENDA" | "LAUNCHING" | "TIMER_FOCUS" | "PHOTO_WALL" | "QUIZ_LIVE" | "CUSTOM_SLIDE" | "PPT_SLIDE"
 	LaunchStep     int    `json:"launch_step"` // 3, 2, 1, 0 (0 = Reveal!)
 	CustomBadge    string `json:"custom_badge"`
 	CustomTitle    string `json:"custom_title"`
 	CustomSubtitle string `json:"custom_subtitle"`
+	PPTDeckID      int64  `json:"ppt_deck_id"`
+	PPTSlideNumber int    `json:"ppt_slide_number"`
 	UpdatedAtMs    int64  `json:"updated_at_ms"`
+}
+
+type PPTDeck struct {
+	ID           int64  `json:"id"`
+	Title        string `json:"title"`
+	OriginalName string `json:"original_name"`
+	SlideCount   int    `json:"slide_count"`
+	FolderName   string `json:"folder_name,omitempty"`
+	UploadedBy   string `json:"uploaded_by"`
+	CreatedAt    string `json:"created_at"`
+}
+
+type PPTSlide struct {
+	ID          int64    `json:"id"`
+	DeckID      int64    `json:"deck_id"`
+	SlideNumber int      `json:"slide_number"`
+	Badge       string   `json:"badge"`
+	Title       string   `json:"title"`
+	Subtitle    string   `json:"subtitle"`
+	Bullets     []string `json:"bullets"`
+	Notes       string   `json:"notes,omitempty"`
+	ImageURL    string   `json:"image_url"`
+	LayoutHint  string   `json:"layout_hint"`
 }
 
 type LOContact struct {

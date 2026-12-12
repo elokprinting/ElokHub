@@ -1,6 +1,7 @@
 package app
 
 import (
+	"archive/zip"
 	"bytes"
 	"encoding/json"
 	"io"
@@ -295,5 +296,64 @@ func TestElokHubCoreFlowsAndSecurity(t *testing.T) {
 	}
 	if pubSt["data"].(map[string]interface{})["total_pax"].(float64) < 36 {
 		t.Errorf("expected >= 36 total_pax in stage state")
+	}
+
+	// 11. PPTX Import -> Stage Projection (notes omitted from public stage) -> Slide Edit -> Delete
+	var pptBuf bytes.Buffer
+	pzw := zip.NewWriter(&pptBuf)
+	for name, content := range map[string]string{
+		"ppt/presentation.xml": `<p:presentation xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><p:sldIdLst><p:sldId id="256" r:id="rId1"/></p:sldIdLst></p:presentation>`,
+		"ppt/_rels/presentation.xml.rels": `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slides/slide1.xml"/></Relationships>`,
+		"ppt/slides/slide1.xml": `<p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:cSld><p:spTree><p:sp><p:nvSpPr><p:cNvPr id="2" name="T"/><p:nvPr><p:ph type="title"/></p:nvPr></p:nvSpPr><p:txBody><a:p><a:r><a:rPr sz="4000"/><a:t>Paparan Strategi 2027</a:t></a:r></a:p></p:txBody></p:sp><p:sp><p:nvSpPr><p:cNvPr id="3" name="B"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="0" y="2000000"/></a:xfrm></p:spPr><p:txBody><a:p><a:r><a:rPr sz="1800"/><a:t>Target Ekspansi Nasional</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:sld>`,
+		"ppt/slides/_rels/slide1.xml.rels": `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/notesSlide" Target="../notesSlides/notesSlide1.xml"/></Relationships>`,
+		"ppt/notesSlides/notesSlide1.xml": `<p:notes xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:cSld><p:spTree><p:sp><p:nvSpPr><p:cNvPr id="2" name="N"/><p:nvPr/></p:nvPr><p:txBody><a:p><a:r><a:t>Rahasia speaker notes operator</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:notes>`,
+	} {
+		w, _ := pzw.Create(name)
+		_, _ = w.Write([]byte(content))
+	}
+	_ = pzw.Close()
+
+	var impBody bytes.Buffer
+	impWriter := multipart.NewWriter(&impBody)
+	_ = impWriter.WriteField("title", "Dek Uji Annual 2027")
+	pfw, _ := impWriter.CreateFormFile("file", "uji_annual.pptx")
+	_, _ = pfw.Write(pptBuf.Bytes())
+	_ = impWriter.Close()
+
+	reqImp := httptest.NewRequest("POST", "/api/admin/ppt/import", &impBody)
+	reqImp.Header.Set("Content-Type", impWriter.FormDataContentType())
+	reqImp.Header.Set("Authorization", "Bearer "+adminJWT)
+	respImp, err := fiberApp.Test(reqImp, -1)
+	if err != nil || respImp.StatusCode != http.StatusOK {
+		t.Fatalf("ppt import failed: err=%v status=%d", err, respImp.StatusCode)
+	}
+	var impJSON map[string]interface{}
+	_ = json.NewDecoder(respImp.Body).Decode(&impJSON)
+	deckID := int64(impJSON["data"].(map[string]interface{})["deck"].(map[string]interface{})["id"].(float64))
+
+	code, _ = doJSONReq(t, fiberApp, "POST", "/api/admin/stage/control", adminJWT, map[string]interface{}{
+		"mode":             "PPT_SLIDE",
+		"ppt_deck_id":      deckID,
+		"ppt_slide_number": 1,
+	})
+	if code != http.StatusOK {
+		t.Fatalf("stage PPT_SLIDE control status=%d", code)
+	}
+
+	code, pubPPTStage := doJSONReq(t, fiberApp, "GET", "/api/public/stage", "", nil)
+	if code != http.StatusOK {
+		t.Fatalf("public PPT stage status=%d", code)
+	}
+	activePPTSlide := pubPPTStage["data"].(map[string]interface{})["active_ppt_slide"].(map[string]interface{})
+	if activePPTSlide["title"] != "Paparan Strategi 2027" {
+		t.Errorf("unexpected active_ppt_slide title: %v", activePPTSlide["title"])
+	}
+	if _, leaked := activePPTSlide["notes"]; leaked {
+		t.Errorf("speaker notes should not be leaked on /api/public/stage")
+	}
+
+	code, _ = doJSONReq(t, fiberApp, "DELETE", "/api/admin/ppt/decks/1", adminJWT, nil)
+	if code != http.StatusOK {
+		t.Fatalf("delete PPT deck status=%d", code)
 	}
 }

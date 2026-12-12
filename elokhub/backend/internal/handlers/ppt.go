@@ -1,0 +1,289 @@
+package handlers
+
+import (
+	"bytes"
+	"encoding/json"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"elokhub/backend/internal/models"
+	"elokhub/backend/internal/pptx"
+
+	"github.com/gofiber/fiber/v2"
+	"github.com/google/uuid"
+)
+
+func (h *Handler) resolvedPPTDir() string {
+	if strings.TrimSpace(h.Cfg.PPTDir) != "" {
+		return h.Cfg.PPTDir
+	}
+	return filepath.Join(filepath.Dir(h.Cfg.MaterialsDir), "ppt")
+}
+
+func (h *Handler) AdminListPPTDecks(c *fiber.Ctx) error {
+	rows, err := h.DB.Query(`
+		SELECT id, title, original_name, slide_count, folder_name, uploaded_by, created_at
+		FROM ppt_decks
+		ORDER BY id DESC`)
+	if err != nil {
+		return errJSON(c, fiber.StatusInternalServerError, "gagal memuat daftar deck PPT")
+	}
+	defer rows.Close()
+
+	decks := make([]models.PPTDeck, 0)
+	for rows.Next() {
+		var d models.PPTDeck
+		if err := rows.Scan(&d.ID, &d.Title, &d.OriginalName, &d.SlideCount, &d.FolderName, &d.UploadedBy, &d.CreatedAt); err == nil {
+			decks = append(decks, d)
+		}
+	}
+	return okJSON(c, "OK", decks)
+}
+
+func (h *Handler) AdminGetPPTDeck(c *fiber.Ctx) error {
+	id := c.Params("id")
+	var d models.PPTDeck
+	if err := h.DB.QueryRow(`
+		SELECT id, title, original_name, slide_count, folder_name, uploaded_by, created_at
+		FROM ppt_decks WHERE id = ?`, id).Scan(&d.ID, &d.Title, &d.OriginalName, &d.SlideCount, &d.FolderName, &d.UploadedBy, &d.CreatedAt); err != nil {
+		return errJSON(c, fiber.StatusNotFound, "deck PPT tidak ditemukan")
+	}
+
+	slides, err := h.queryDeckSlides(d.ID, true)
+	if err != nil {
+		return errJSON(c, fiber.StatusInternalServerError, "gagal memuat isi slide PPT")
+	}
+	return okJSON(c, "OK", fiber.Map{
+		"deck":   d,
+		"slides": slides,
+	})
+}
+
+func (h *Handler) AdminImportPPT(c *fiber.Ctx) error {
+	fh, err := c.FormFile("file")
+	if err != nil || fh == nil {
+		return errJSON(c, fiber.StatusBadRequest, "pilih file PowerPoint (.pptx) terlebih dahulu")
+	}
+
+	origName := filepath.Base(fh.Filename)
+	if strings.ToLower(filepath.Ext(origName)) != ".pptx" {
+		return errJSON(c, fiber.StatusBadRequest, "format wajib berupa file PowerPoint modern (.pptx)")
+	}
+	if fh.Size > 100*1024*1024 {
+		return errJSON(c, fiber.StatusRequestEntityTooLarge, "ukuran file PPTX melebihi 100 MB")
+	}
+
+	src, err := fh.Open()
+	if err != nil {
+		return errJSON(c, fiber.StatusInternalServerError, "gagal membaca file PPTX")
+	}
+	defer src.Close()
+
+	rawBytes, err := io.ReadAll(io.LimitReader(src, 100*1024*1024+1))
+	if err != nil {
+		return errJSON(c, fiber.StatusInternalServerError, "gagal memuat data PPTX")
+	}
+	if len(rawBytes) > 100*1024*1024 {
+		return errJSON(c, fiber.StatusRequestEntityTooLarge, "ukuran file PPTX melebihi batas")
+	}
+
+	folderName := uuid.NewString()
+	mediaOutDir := filepath.Join(h.resolvedPPTDir(), folderName)
+	parsedSlides, err := pptx.ParsePPTX(bytes.NewReader(rawBytes), int64(len(rawBytes)), mediaOutDir, "/uploads/ppt/"+folderName)
+	if err != nil {
+		_ = os.RemoveAll(mediaOutDir)
+		return errJSON(c, fiber.StatusBadRequest, err.Error())
+	}
+
+	title := sanitizeText(c.FormValue("title"), 120)
+	if title == "" {
+		title = strings.TrimSuffix(origName, filepath.Ext(origName))
+		title = strings.ReplaceAll(title, "_", " ")
+	}
+	uploadedBy := sanitizeText(c.FormValue("uploaded_by"), 60)
+	if uploadedBy == "" {
+		uploadedBy = "Operator"
+	}
+
+	tx, err := h.DB.Begin()
+	if err != nil {
+		_ = os.RemoveAll(mediaOutDir)
+		return errJSON(c, fiber.StatusInternalServerError, "gagal memulai transaksi database")
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	res, err := tx.Exec(`
+		INSERT INTO ppt_decks (title, original_name, slide_count, folder_name, uploaded_by, created_at)
+		VALUES (?, ?, ?, ?, ?, ?)`,
+		title, origName, len(parsedSlides), folderName, uploadedBy, nowWIBString(),
+	)
+	if err != nil {
+		_ = os.RemoveAll(mediaOutDir)
+		return errJSON(c, fiber.StatusInternalServerError, "gagal menyimpan deck PPT")
+	}
+	deckID, _ := res.LastInsertId()
+
+	slides := make([]models.PPTSlide, 0, len(parsedSlides))
+	for _, ps := range parsedSlides {
+		bulletsBytes, _ := json.Marshal(ps.Bullets)
+		sRes, err := tx.Exec(`
+			INSERT INTO ppt_slides (deck_id, slide_number, badge, title, subtitle, bullets_json, notes, image_url, layout_hint)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			deckID, ps.SlideNumber, ps.Badge, ps.Title, ps.Subtitle, string(bulletsBytes), ps.Notes, ps.ImageURL, ps.LayoutHint,
+		)
+		if err != nil {
+			_ = os.RemoveAll(mediaOutDir)
+			return errJSON(c, fiber.StatusInternalServerError, "gagal menyimpan slide PPT")
+		}
+		sid, _ := sRes.LastInsertId()
+		slides = append(slides, models.PPTSlide{
+			ID:          sid,
+			DeckID:      deckID,
+			SlideNumber: ps.SlideNumber,
+			Badge:       ps.Badge,
+			Title:       ps.Title,
+			Subtitle:    ps.Subtitle,
+			Bullets:     ps.Bullets,
+			Notes:       ps.Notes,
+			ImageURL:    ps.ImageURL,
+			LayoutHint:  ps.LayoutHint,
+		})
+	}
+
+	if err := tx.Commit(); err != nil {
+		_ = os.RemoveAll(mediaOutDir)
+		return errJSON(c, fiber.StatusInternalServerError, "gagal menyelesaikan penyimpanan PPT")
+	}
+
+	deck := models.PPTDeck{
+		ID:           deckID,
+		Title:        title,
+		OriginalName: origName,
+		SlideCount:   len(slides),
+		FolderName:   folderName,
+		UploadedBy:   uploadedBy,
+		CreatedAt:    nowWIBString(),
+	}
+	h.Hub.Broadcast("ppt_updated", fiber.Map{"deck_id": deckID})
+	return okJSON(c, "PPT berhasil diimpor sesuai jumlah slide", fiber.Map{
+		"deck":   deck,
+		"slides": slides,
+	})
+}
+
+func (h *Handler) AdminUpdatePPTSlide(c *fiber.Ctx) error {
+	slideID := c.Params("id")
+	var body struct {
+		Badge      string   `json:"badge"`
+		Title      string   `json:"title"`
+		Subtitle   string   `json:"subtitle"`
+		Bullets    []string `json:"bullets"`
+		Notes      string   `json:"notes"`
+		LayoutHint string   `json:"layout_hint"`
+	}
+	if err := c.BodyParser(&body); err != nil {
+		return errJSON(c, fiber.StatusBadRequest, "format pembaruan slide tidak valid")
+	}
+
+	bullets := make([]string, 0, len(body.Bullets))
+	for _, b := range body.Bullets {
+		trimmed := strings.TrimSpace(b)
+		if trimmed != "" {
+			bullets = append(bullets, trimmed)
+		}
+	}
+	bulletsBytes, _ := json.Marshal(bullets)
+
+	hint := strings.ToUpper(strings.TrimSpace(body.LayoutHint))
+	if hint != "HERO" && hint != "CONTENT" && hint != "SPLIT_IMAGE" {
+		hint = "CONTENT"
+	}
+
+	res, err := h.DB.Exec(`
+		UPDATE ppt_slides
+		SET badge = ?, title = ?, subtitle = ?, bullets_json = ?, notes = ?, layout_hint = ?
+		WHERE id = ?`,
+		strings.TrimSpace(body.Badge), strings.TrimSpace(body.Title), strings.TrimSpace(body.Subtitle),
+		string(bulletsBytes), strings.TrimSpace(body.Notes), hint, slideID,
+	)
+	if err != nil {
+		return errJSON(c, fiber.StatusInternalServerError, "gagal memperbarui slide PPT")
+	}
+	affected, _ := res.RowsAffected()
+	if affected == 0 {
+		return errJSON(c, fiber.StatusNotFound, "slide tidak ditemukan")
+	}
+
+	h.Hub.Broadcast("ppt_updated", fiber.Map{"slide_id": slideID})
+	return okJSON(c, "Slide PPT diperbarui", nil)
+}
+
+func (h *Handler) AdminDeletePPTDeck(c *fiber.Ctx) error {
+	id := c.Params("id")
+	var folderName string
+	_ = h.DB.QueryRow(`SELECT folder_name FROM ppt_decks WHERE id = ?`, id).Scan(&folderName)
+	if _, err := h.DB.Exec(`DELETE FROM ppt_decks WHERE id = ?`, id); err != nil {
+		return errJSON(c, fiber.StatusInternalServerError, "gagal menghapus deck PPT")
+	}
+	if folderName != "" {
+		_ = os.RemoveAll(filepath.Join(h.resolvedPPTDir(), folderName))
+	}
+	h.Hub.Broadcast("ppt_updated", fiber.Map{"deleted_deck_id": id})
+	return okJSON(c, "Deck PPT dihapus", nil)
+}
+
+func (h *Handler) queryDeckSlides(deckID int64, includeNotes bool) ([]models.PPTSlide, error) {
+	rows, err := h.DB.Query(`
+		SELECT id, deck_id, slide_number, badge, title, subtitle, bullets_json, notes, image_url, layout_hint
+		FROM ppt_slides
+		WHERE deck_id = ?
+		ORDER BY slide_number ASC`, deckID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	slides := make([]models.PPTSlide, 0)
+	for rows.Next() {
+		var s models.PPTSlide
+		var bJSON string
+		if err := rows.Scan(&s.ID, &s.DeckID, &s.SlideNumber, &s.Badge, &s.Title, &s.Subtitle, &bJSON, &s.Notes, &s.ImageURL, &s.LayoutHint); err == nil {
+			s.Bullets = make([]string, 0)
+			_ = json.Unmarshal([]byte(bJSON), &s.Bullets)
+			if !includeNotes {
+				s.Notes = ""
+			}
+			slides = append(slides, s)
+		}
+	}
+	return slides, nil
+}
+
+func (h *Handler) getActivePPTSlidePayload(deckID int64, slideNum int) (*models.PPTDeck, *models.PPTSlide) {
+	if deckID <= 0 {
+		return nil, nil
+	}
+	var d models.PPTDeck
+	if err := h.DB.QueryRow(`
+		SELECT id, title, original_name, slide_count, uploaded_by, created_at
+		FROM ppt_decks WHERE id = ?`, deckID).Scan(&d.ID, &d.Title, &d.OriginalName, &d.SlideCount, &d.UploadedBy, &d.CreatedAt); err != nil {
+		return nil, nil
+	}
+	if slideNum <= 0 {
+		slideNum = 1
+	}
+	var s models.PPTSlide
+	var bJSON, rawNotes string
+	if err := h.DB.QueryRow(`
+		SELECT id, deck_id, slide_number, badge, title, subtitle, bullets_json, notes, image_url, layout_hint
+		FROM ppt_slides WHERE deck_id = ? AND slide_number = ?`, deckID, slideNum).Scan(
+		&s.ID, &s.DeckID, &s.SlideNumber, &s.Badge, &s.Title, &s.Subtitle, &bJSON, &rawNotes, &s.ImageURL, &s.LayoutHint,
+	); err != nil {
+		return &d, nil
+	}
+	s.Bullets = make([]string, 0)
+	_ = json.Unmarshal([]byte(bJSON), &s.Bullets)
+	return &d, &s
+}

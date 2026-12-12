@@ -1,9 +1,9 @@
-﻿<script setup lang="ts">
+<script setup lang="ts">
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useEventStore } from '../../stores/event'
 import { apiRequest } from '../../api/client'
 import StageBackdrop from '../../components/StageBackdrop.vue'
-import type { QuizPayload } from '../../types/elok'
+import type { PPTDeck, PPTSlide, QuizPayload } from '../../types/elok'
 import {
   PhSparkle,
   PhTimer,
@@ -19,6 +19,8 @@ const nowMs = ref(Date.now())
 const stageStats = ref({ total_pax: 36, morning_count: 0, night_count: 0 })
 const wallData = ref<{ photos: any[]; resolutions: any[] }>({ photos: [], resolutions: [] })
 const quizData = ref<QuizPayload | null>(null)
+const activePPTDeck = ref<PPTDeck | null>(null)
+const activePPTSlide = ref<PPTSlide | null>(null)
 const resIdx = ref(0)
 const sweepKey = ref(0)
 
@@ -70,6 +72,7 @@ const nextRundown = computed(() => {
 const stageTransitionKey = computed(() => {
   if (stage.value.mode === 'LAUNCHING') return `LAUNCHING-${stage.value.launch_step}`
   if (stage.value.mode === 'CUSTOM_SLIDE') return `CUSTOM-${stage.value.custom_title}`
+  if (stage.value.mode === 'PPT_SLIDE') return `PPT-${stage.value.ppt_deck_id || 0}-${stage.value.ppt_slide_number || 1}`
   return stage.value.mode
 })
 
@@ -95,6 +98,8 @@ async function refreshStageExtra(includeInfo = false) {
     }
     if (stRes.data.stage) eventStore.stage = stRes.data.stage
     if (stRes.data.timer) eventStore.timer = stRes.data.timer
+    activePPTDeck.value = stRes.data.active_ppt_deck || null
+    activePPTSlide.value = stRes.data.active_ppt_slide || null
     wallData.value = wRes.data
     quizData.value = qRes.data
   } catch {
@@ -112,6 +117,7 @@ onMounted(async () => {
     onWallUpdated: () => refreshStageExtra(),
     onQuizUpdated: () => refreshStageExtra(),
     onTimerUpdated: () => refreshStageExtra(true),
+    onPPTUpdated: () => refreshStageExtra(),
   })
   tickTimer = window.setInterval(() => {
     nowMs.value = Date.now()
@@ -583,7 +589,7 @@ onUnmounted(() => {
         </section>
 
         <!-- 9. CUSTOM SLIDE (WISUDA / AWARDING / QUOTE / BREAK) -->
-        <section v-else :key="`custom-${stage.custom_title}`" class="text-center max-w-4xl space-y-6">
+        <section v-else-if="stage.mode === 'CUSTOM_SLIDE'" :key="`custom-${stage.custom_title}`" class="text-center max-w-4xl space-y-6">
           <div
             class="lux-down card-sheen inline-block px-5 py-2 rounded-full bg-[#090D30]/85 border border-[#F5CB5C]/80 text-sm font-extrabold tracking-widest uppercase text-[#F5CB5C]"
             style="--d: 260ms"
@@ -597,6 +603,86 @@ onUnmounted(() => {
           <p class="lux-rise text-xl md:text-2xl text-[#E8EEFF] leading-relaxed" style="--d: 960ms">
             {{ stage.custom_subtitle }}
           </p>
+        </section>
+
+        <!-- 10. IMPORTED PPTX SLIDE RENDERER (SESUAI ISI & JUMLAH PPT) -->
+        <section
+          v-else-if="stage.mode === 'PPT_SLIDE'"
+          :key="`ppt-${stage.ppt_deck_id || 0}-${stage.ppt_slide_number || 1}`"
+          class="w-full max-w-6xl"
+        >
+          <div v-if="!activePPTSlide" class="text-center space-y-4">
+            <h1 class="lux-rise gold-metallic-shimmer text-4xl font-extrabold" style="--d: 240ms">
+              Deck PPT Siap Ditayangkan
+            </h1>
+            <p class="lux-rise text-lg text-[#E8EEFF]" style="--d: 440ms">
+              Pilih nomor slide dari Konsol Operator untuk menayangkan isi presentasi.
+            </p>
+          </div>
+
+          <!-- HERO LAYOUT (Slide 1 / Single-Message Cover) -->
+          <div v-else-if="activePPTSlide.layout_hint === 'HERO'" class="text-center max-w-4xl mx-auto space-y-6">
+            <div
+              class="lux-down card-sheen inline-block px-5 py-2 rounded-full bg-[#090D30]/85 border border-[#F5CB5C]/80 text-xs font-extrabold tracking-widest uppercase text-[#F5CB5C]"
+              style="--d: 220ms"
+            >
+              {{ activePPTSlide.badge || `${activePPTDeck?.title || 'PRESENTASI'} · SLIDE ${activePPTSlide.slide_number}/${activePPTDeck?.slide_count || 1}` }}
+            </div>
+            <h1 class="lux-hero-zoom gold-metallic-shimmer text-4xl md:text-6xl font-black leading-tight" style="--d: 480ms">
+              {{ activePPTSlide.title }}
+            </h1>
+            <div class="lux-line h-0.5 w-64 mx-auto bg-gradient-to-r from-transparent via-[#F5CB5C] to-transparent" style="--d: 760ms"></div>
+            <p v-if="activePPTSlide.subtitle" class="lux-rise text-xl md:text-2xl text-[#E8EEFF] leading-relaxed" style="--d: 940ms">
+              {{ activePPTSlide.subtitle }}
+            </p>
+          </div>
+
+          <!-- SPLIT IMAGE / CONTENT LAYOUT -->
+          <div
+            v-else
+            class="grid grid-cols-1 gap-6 items-center"
+            :class="activePPTSlide.image_url ? 'lg:grid-cols-12' : 'max-w-5xl mx-auto'"
+          >
+            <div :class="activePPTSlide.image_url ? 'lg:col-span-7 space-y-5' : 'space-y-5'">
+              <div class="space-y-2.5">
+                <div
+                  class="lux-down inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#090D30]/85 border border-[#F5CB5C]/70 text-xs font-extrabold tracking-widest uppercase text-[#FDE68A]"
+                  style="--d: 220ms"
+                >
+                  <span>{{ activePPTSlide.badge || activePPTDeck?.title || 'PRESENTASI' }}</span>
+                  <span class="text-[#F5CB5C]">·</span>
+                  <span>Slide {{ activePPTSlide.slide_number }} / {{ activePPTDeck?.slide_count || activePPTSlide.slide_number }}</span>
+                </div>
+                <h1 class="lux-rise gold-metallic-shimmer text-3xl md:text-5xl font-black leading-tight" style="--d: 400ms">
+                  {{ activePPTSlide.title }}
+                </h1>
+                <div class="lux-line h-0.5 w-52 bg-gradient-to-r from-[#F5CB5C] to-transparent" style="--d: 580ms"></div>
+                <p v-if="activePPTSlide.subtitle" class="lux-rise text-lg md:text-xl text-[#E8EEFF] font-medium" style="--d: 720ms">
+                  {{ activePPTSlide.subtitle }}
+                </p>
+              </div>
+
+              <div v-if="activePPTSlide.bullets?.length" class="grid grid-cols-1 gap-3" :class="!activePPTSlide.image_url && activePPTSlide.bullets.length >= 6 ? 'md:grid-cols-2' : ''">
+                <div
+                  v-for="(item, idx) in activePPTSlide.bullets"
+                  :key="idx"
+                  class="lux-slide-left card-sheen p-4 rounded-2xl bg-[#090D30]/75 border border-[#F5CB5C]/45 flex items-start gap-3 shadow-lg"
+                  :style="{ '--d': `${840 + idx * 110}ms` }"
+                >
+                  <span class="w-6 h-6 rounded-lg bg-[#F5CB5C] text-[#2B0942] text-xs font-black flex items-center justify-center shrink-0 mt-0.5">
+                    {{ idx + 1 }}
+                  </span>
+                  <span class="text-base md:text-lg font-semibold text-white leading-snug">{{ item }}</span>
+                </div>
+              </div>
+            </div>
+
+            <div v-if="activePPTSlide.image_url" class="lg:col-span-5 lux-zoom" style="--d: 640ms">
+              <div class="p-3 rounded-3xl bg-[#090D30]/80 border-2 border-[#F5CB5C]/75 shadow-2xl card-sheen">
+                <img :src="activePPTSlide.image_url" class="w-full max-h-[440px] object-contain rounded-2xl mx-auto" />
+              </div>
+            </div>
+          </div>
         </section>
       </Transition>
     </main>

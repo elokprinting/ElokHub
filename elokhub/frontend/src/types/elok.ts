@@ -48,11 +48,36 @@ export interface StageState {
     | 'PHOTO_WALL'
     | 'QUIZ_LIVE'
     | 'CUSTOM_SLIDE'
+    | 'PPT_SLIDE'
   launch_step: number
   custom_badge: string
   custom_title: string
   custom_subtitle: string
+  ppt_deck_id?: number
+  ppt_slide_number?: number
   updated_at_ms: number
+}
+
+export interface PPTDeck {
+  id: number
+  title: string
+  original_name: string
+  slide_count: number
+  uploaded_by: string
+  created_at: string
+}
+
+export interface PPTSlide {
+  id: number
+  deck_id: number
+  slide_number: number
+  badge: string
+  title: string
+  subtitle: string
+  bullets: string[]
+  notes?: string
+  image_url: string
+  layout_hint: 'HERO' | 'CONTENT' | 'SPLIT_IMAGE'
 }
 
 export interface EventInfo {

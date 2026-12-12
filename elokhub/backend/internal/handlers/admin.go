@@ -656,6 +656,8 @@ func (h *Handler) AdminStageControl(c *fiber.Ctx) error {
 		CustomBadge    string `json:"custom_badge"`
 		CustomTitle    string `json:"custom_title"`
 		CustomSubtitle string `json:"custom_subtitle"`
+		PPTDeckID      *int64 `json:"ppt_deck_id"`
+		PPTSlideNumber *int   `json:"ppt_slide_number"`
 	}
 	if err := c.BodyParser(&body); err != nil {
 		return errJSON(c, fiber.StatusBadRequest, "format kontrol panggung tidak valid")
@@ -672,6 +674,7 @@ func (h *Handler) AdminStageControl(c *fiber.Ctx) error {
 		"PHOTO_WALL":   true,
 		"QUIZ_LIVE":    true,
 		"CUSTOM_SLIDE": true,
+		"PPT_SLIDE":    true,
 	}
 	if mode := strings.ToUpper(strings.TrimSpace(body.Mode)); mode != "" {
 		if !allowedModes[mode] {
@@ -690,6 +693,12 @@ func (h *Handler) AdminStageControl(c *fiber.Ctx) error {
 	}
 	if body.CustomSubtitle != "" {
 		st.CustomSubtitle = sanitizeText(body.CustomSubtitle, 240)
+	}
+	if body.PPTDeckID != nil {
+		st.PPTDeckID = *body.PPTDeckID
+	}
+	if body.PPTSlideNumber != nil {
+		st.PPTSlideNumber = *body.PPTSlideNumber
 	}
 
 	if err := h.saveStageState(st); err != nil {

@@ -52,6 +52,17 @@ func NewFiberApp(db *sql.DB, cfg *config.Config, hub *realtime.Hub) *fiber.App {
 	})
 	app.Static("/uploads/materials", cfg.MaterialsDir)
 
+	pptDir := cfg.PPTDir
+	if strings.TrimSpace(pptDir) == "" {
+		pptDir = filepath.Join(filepath.Dir(cfg.MaterialsDir), "ppt")
+	}
+	app.Use("/uploads/ppt", func(c *fiber.Ctx) error {
+		c.Set("X-Content-Type-Options", "nosniff")
+		c.Set("Cache-Control", "public, max-age=3600")
+		return c.Next()
+	})
+	app.Static("/uploads/ppt", pptDir)
+
 	h := handlers.New(db, cfg, hub)
 
 	app.Get("/api/health", func(c *fiber.Ctx) error {
@@ -138,6 +149,11 @@ func NewFiberApp(db *sql.DB, cfg *config.Config, hub *realtime.Hub) *fiber.App {
 	adm.Get("/materials", h.AdminListMaterials)
 	adm.Post("/materials", h.AdminCreateMaterial)
 	adm.Delete("/materials/:id", h.AdminDeleteMaterial)
+	adm.Get("/ppt/decks", h.AdminListPPTDecks)
+	adm.Post("/ppt/import", h.AdminImportPPT)
+	adm.Get("/ppt/decks/:id", h.AdminGetPPTDeck)
+	adm.Put("/ppt/slides/:id", h.AdminUpdatePPTSlide)
+	adm.Delete("/ppt/decks/:id", h.AdminDeletePPTDeck)
 
 	// Serve built Vue 3 SPA when dist directory exists (Single-Server Mode)
 	if cfg.FrontendDistDir != "" {

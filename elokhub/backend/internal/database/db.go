@@ -191,6 +191,30 @@ func runMigrations(db *sql.DB) error {
 		uploaded_by TEXT NOT NULL DEFAULT 'Panitia',
 		created_at DATETIME DEFAULT CURRENT_TIMESTAMP
 	);
+
+	CREATE TABLE IF NOT EXISTS ppt_decks (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		title TEXT NOT NULL,
+		original_name TEXT NOT NULL,
+		slide_count INTEGER NOT NULL DEFAULT 0,
+		folder_name TEXT NOT NULL DEFAULT '',
+		uploaded_by TEXT NOT NULL DEFAULT 'Operator',
+		created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+	);
+
+	CREATE TABLE IF NOT EXISTS ppt_slides (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		deck_id INTEGER NOT NULL,
+		slide_number INTEGER NOT NULL,
+		badge TEXT NOT NULL DEFAULT '',
+		title TEXT NOT NULL DEFAULT '',
+		subtitle TEXT NOT NULL DEFAULT '',
+		bullets_json TEXT NOT NULL DEFAULT '[]',
+		notes TEXT NOT NULL DEFAULT '',
+		image_url TEXT NOT NULL DEFAULT '',
+		layout_hint TEXT NOT NULL DEFAULT 'CONTENT',
+		FOREIGN KEY(deck_id) REFERENCES ppt_decks(id) ON DELETE CASCADE
+	);
 	`
 
 	if _, err := db.Exec(schema); err != nil {

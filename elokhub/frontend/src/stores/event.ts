@@ -35,6 +35,7 @@ export const useEventStore = defineStore('event', () => {
     onSettingsUpdated?: () => void
     onStageUpdated?: () => void
     onTimerUpdated?: () => void
+    onPPTUpdated?: () => void
   } = {}
 
   const activeRundownItem = computed(() => {
@@ -63,6 +64,8 @@ export const useEventStore = defineStore('event', () => {
         activeCallbacks.onSettingsUpdated?.()
       } else if (type === 'attendance_updated') {
         activeCallbacks.onAttendanceUpdated?.()
+      } else if (type === 'ppt_updated') {
+        activeCallbacks.onPPTUpdated?.()
       }
     }
   }
@@ -109,6 +112,7 @@ export const useEventStore = defineStore('event', () => {
     onSettingsUpdated?: () => void
     onStageUpdated?: () => void
     onTimerUpdated?: () => void
+    onPPTUpdated?: () => void
   }) {
     if (callbacks) {
       activeCallbacks = callbacks
@@ -171,6 +175,10 @@ export const useEventStore = defineStore('event', () => {
 
     eventSource.addEventListener('attendance_updated', () => {
       activeCallbacks.onAttendanceUpdated?.()
+    })
+
+    eventSource.addEventListener('ppt_updated', () => {
+      activeCallbacks.onPPTUpdated?.()
     })
 
     eventSource.onerror = () => {

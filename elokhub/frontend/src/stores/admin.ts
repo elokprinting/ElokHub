@@ -13,6 +13,9 @@ export const useAdminStore = defineStore('admin', () => {
   const rundown = ref<any[]>([])
   const quizQuestions = ref<any[]>([])
   const materials = ref<any[]>([])
+  const pptDecks = ref<any[]>([])
+  const activePPTDeck = ref<any>(null)
+  const activePPTSlides = ref<any[]>([])
 
   const isAuthenticated = computed(() => Boolean(token.value))
 
@@ -195,6 +198,59 @@ export const useAdminStore = defineStore('admin', () => {
     await fetchQuizQuestions()
   }
 
+  async function fetchPPTDecks() {
+    const res = await apiRequest<any[]>('/api/admin/ppt/decks', {}, token.value)
+    pptDecks.value = res.data || []
+  }
+
+  async function fetchPPTDeck(deckId: number) {
+    const res = await apiRequest<{ deck: any; slides: any[] }>(`/api/admin/ppt/decks/${deckId}`, {}, token.value)
+    activePPTDeck.value = res.data.deck
+    activePPTSlides.value = res.data.slides || []
+    return res.data
+  }
+
+  async function importPPT(file: File, customTitle = '') {
+    const fd = new FormData()
+    fd.append('file', file)
+    if (customTitle.trim()) fd.append('title', customTitle.trim())
+    const res = await apiRequest<{ deck: any; slides: any[] }>(
+      '/api/admin/ppt/import',
+      { method: 'POST', body: fd },
+      token.value
+    )
+    activePPTDeck.value = res.data.deck
+    activePPTSlides.value = res.data.slides || []
+    await fetchPPTDecks()
+    const eventStore = useEventStore()
+    eventStore.broadcastLocalSync('ppt_updated', res.data.deck)
+    return res.data
+  }
+
+  async function updatePPTSlide(slideId: number, payload: Record<string, any>) {
+    await apiRequest(
+      `/api/admin/ppt/slides/${slideId}`,
+      { method: 'PUT', body: JSON.stringify(payload) },
+      token.value
+    )
+    if (activePPTDeck.value?.id) {
+      await fetchPPTDeck(activePPTDeck.value.id)
+    }
+    const eventStore = useEventStore()
+    eventStore.broadcastLocalSync('ppt_updated')
+  }
+
+  async function deletePPTDeck(deckId: number) {
+    await apiRequest(`/api/admin/ppt/decks/${deckId}`, { method: 'DELETE' }, token.value)
+    if (activePPTDeck.value?.id === deckId) {
+      activePPTDeck.value = null
+      activePPTSlides.value = []
+    }
+    await fetchPPTDecks()
+    const eventStore = useEventStore()
+    eventStore.broadcastLocalSync('ppt_updated')
+  }
+
   return {
     token,
     dashboard,
@@ -203,6 +259,9 @@ export const useAdminStore = defineStore('admin', () => {
     rundown,
     quizQuestions,
     materials,
+    pptDecks,
+    activePPTDeck,
+    activePPTSlides,
     isAuthenticated,
     login,
     logout,
@@ -212,6 +271,11 @@ export const useAdminStore = defineStore('admin', () => {
     fetchRundown,
     fetchQuizQuestions,
     fetchMaterials,
+    fetchPPTDecks,
+    fetchPPTDeck,
+    importPPT,
+    updatePPTSlide,
+    deletePPTDeck,
     toggleAttendance,
     updateSettings,
     updateRoomHandover,

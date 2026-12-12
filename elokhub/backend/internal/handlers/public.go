@@ -92,12 +92,17 @@ func (h *Handler) GetStageState(c *fiber.Ctx) error {
 	_ = h.DB.QueryRow(`SELECT COUNT(*) FROM attendances WHERE session_code = 'MORNING'`).Scan(&morningP)
 	_ = h.DB.QueryRow(`SELECT COUNT(*) FROM attendances WHERE session_code = 'NIGHT'`).Scan(&nightP)
 
+	st := h.getStageState()
+	pptDeck, pptSlide := h.getActivePPTSlidePayload(st.PPTDeckID, st.PPTSlideNumber)
+
 	return okJSON(c, "OK", fiber.Map{
-		"stage":         h.getStageState(),
-		"timer":         h.getTimerState(),
-		"total_pax":     totalP,
-		"morning_count": morningP,
-		"night_count":   nightP,
+		"stage":            st,
+		"timer":            h.getTimerState(),
+		"total_pax":        totalP,
+		"morning_count":    morningP,
+		"night_count":      nightP,
+		"active_ppt_deck":  pptDeck,
+		"active_ppt_slide": pptSlide,
 	})
 }
 

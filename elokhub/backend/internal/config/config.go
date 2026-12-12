@@ -17,6 +17,7 @@ type Config struct {
 	DBPath            string
 	UploadDir         string
 	MaterialsDir      string
+	PPTDir            string
 }
 
 func Load() *Config {
@@ -41,6 +42,7 @@ func Load() *Config {
 		DBPath:            getEnv("DB_PATH", "./storage/data/elok2027.db"),
 		UploadDir:         getEnv("UPLOAD_DIR", "./storage/uploads/photos"),
 		MaterialsDir:      getEnv("MATERIALS_DIR", "./storage/uploads/materials"),
+		PPTDir:            getEnv("PPT_DIR", "./storage/uploads/ppt"),
 	}
 }
 
