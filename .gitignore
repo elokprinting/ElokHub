@@ -1,7 +1,11 @@
-# Office temporary lock files
+# Presentation decks & Office temporary lock files (keep local only)
+*.pptx
 ~$*.pptx
 ~$*.xlsx
 ~$*.docx
+
+# Build caches
+*.tsbuildinfo
 
 # Secrets & Environment
 .env
