@@ -3,7 +3,9 @@ package handlers
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -14,6 +16,21 @@ import (
 	"github.com/gofiber/fiber/v2"
 	"github.com/google/uuid"
 )
+
+func detectStageImageExt(data []byte) (string, bool) {
+	switch http.DetectContentType(data) {
+	case "image/png":
+		return ".png", true
+	case "image/jpeg":
+		return ".jpg", true
+	case "image/webp":
+		return ".webp", true
+	case "image/gif":
+		return ".gif", true
+	default:
+		return "", false
+	}
+}
 
 func (h *Handler) resolvedPPTDir() string {
 	if strings.TrimSpace(h.Cfg.PPTDir) != "" {
@@ -173,6 +190,140 @@ func (h *Handler) AdminImportPPT(c *fiber.Ctx) error {
 	})
 }
 
+func (h *Handler) AdminImportPPTImages(c *fiber.Ctx) error {
+	form, err := c.MultipartForm()
+	if err != nil || form == nil || len(form.File["files"]) == 0 {
+		return errJSON(c, fiber.StatusBadRequest, "pilih minimal 1 gambar slide (PNG/JPG/WebP)")
+	}
+	files := form.File["files"]
+	if len(files) > 100 {
+		return errJSON(c, fiber.StatusBadRequest, "maksimal 100 gambar slide per deck")
+	}
+
+	title := sanitizeText(c.FormValue("title"), 120)
+	if title == "" {
+		firstBase := strings.TrimSuffix(filepath.Base(files[0].Filename), filepath.Ext(files[0].Filename))
+		title = sanitizeText(strings.ReplaceAll(firstBase, "_", " "), 120)
+		if title == "" {
+			title = "Deck Slide Gambar"
+		}
+	}
+	uploadedBy := sanitizeText(c.FormValue("uploaded_by"), 60)
+	if uploadedBy == "" {
+		uploadedBy = "Operator"
+	}
+
+	folderName := uuid.NewString()
+	mediaOutDir := filepath.Join(h.resolvedPPTDir(), folderName)
+	if err := os.MkdirAll(mediaOutDir, 0755); err != nil {
+		return errJSON(c, fiber.StatusInternalServerError, "gagal menyiapkan folder slide gambar")
+	}
+
+	parsed := make([]pptx.ParsedSlide, 0, len(files))
+	for i, fh := range files {
+		if fh.Size > 20*1024*1024 {
+			_ = os.RemoveAll(mediaOutDir)
+			return errJSON(c, fiber.StatusRequestEntityTooLarge, "ukuran satu slide gambar melebihi 20 MB")
+		}
+		rc, err := fh.Open()
+		if err != nil {
+			_ = os.RemoveAll(mediaOutDir)
+			return errJSON(c, fiber.StatusInternalServerError, "gagal membuka gambar slide")
+		}
+		data, err := io.ReadAll(io.LimitReader(rc, 20*1024*1024+1))
+		_ = rc.Close()
+		if err != nil || len(data) > 20*1024*1024 {
+			_ = os.RemoveAll(mediaOutDir)
+			return errJSON(c, fiber.StatusBadRequest, "gambar slide melebihi batas atau rusak")
+		}
+		ext, ok := detectStageImageExt(data)
+		if !ok {
+			_ = os.RemoveAll(mediaOutDir)
+			return errJSON(c, fiber.StatusBadRequest, "semua slide gambar harus format PNG, JPG, WebP, atau GIF")
+		}
+		fn := fmt.Sprintf("slide_%03d%s", i+1, ext)
+		if err := os.WriteFile(filepath.Join(mediaOutDir, fn), data, 0644); err != nil {
+			_ = os.RemoveAll(mediaOutDir)
+			return errJSON(c, fiber.StatusInternalServerError, "gagal menyimpan gambar slide")
+		}
+		slideName := strings.TrimSuffix(filepath.Base(fh.Filename), filepath.Ext(fh.Filename))
+		slideName = strings.TrimSpace(strings.ReplaceAll(slideName, "_", " "))
+		if slideName == "" {
+			slideName = fmt.Sprintf("Slide %d", i+1)
+		}
+		parsed = append(parsed, pptx.ParsedSlide{
+			SlideNumber: i + 1,
+			Badge:       title,
+			Title:       slideName,
+			Bullets:     []string{},
+			ImageURL:    "/uploads/ppt/" + folderName + "/" + fn,
+			LayoutHint:  "FULL_IMAGE",
+		})
+	}
+
+	tx, err := h.DB.Begin()
+	if err != nil {
+		_ = os.RemoveAll(mediaOutDir)
+		return errJSON(c, fiber.StatusInternalServerError, "gagal memulai transaksi database")
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	res, err := tx.Exec(`
+		INSERT INTO ppt_decks (title, original_name, slide_count, folder_name, uploaded_by, created_at)
+		VALUES (?, ?, ?, ?, ?, ?)`,
+		title, "IMAGE_DECK", len(parsed), folderName, uploadedBy, nowWIBString(),
+	)
+	if err != nil {
+		_ = os.RemoveAll(mediaOutDir)
+		return errJSON(c, fiber.StatusInternalServerError, "gagal menyimpan deck gambar")
+	}
+	deckID, _ := res.LastInsertId()
+
+	slides := make([]models.PPTSlide, 0, len(parsed))
+	for _, ps := range parsed {
+		sRes, err := tx.Exec(`
+			INSERT INTO ppt_slides (deck_id, slide_number, badge, title, subtitle, bullets_json, notes, image_url, layout_hint)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			deckID, ps.SlideNumber, ps.Badge, ps.Title, "", "[]", "", ps.ImageURL, ps.LayoutHint,
+		)
+		if err != nil {
+			_ = os.RemoveAll(mediaOutDir)
+			return errJSON(c, fiber.StatusInternalServerError, "gagal menyimpan slide gambar")
+		}
+		sid, _ := sRes.LastInsertId()
+		slides = append(slides, models.PPTSlide{
+			ID:          sid,
+			DeckID:      deckID,
+			SlideNumber: ps.SlideNumber,
+			Badge:       ps.Badge,
+			Title:       ps.Title,
+			Bullets:     []string{},
+			ImageURL:    ps.ImageURL,
+			LayoutHint:  ps.LayoutHint,
+		})
+	}
+
+	if err := tx.Commit(); err != nil {
+		_ = os.RemoveAll(mediaOutDir)
+		return errJSON(c, fiber.StatusInternalServerError, "gagal menyelesaikan penyimpanan deck gambar")
+	}
+
+	deck := models.PPTDeck{
+		ID:           deckID,
+		Title:        title,
+		OriginalName: "IMAGE_DECK",
+		SlideCount:   len(slides),
+		FolderName:   folderName,
+		UploadedBy:   uploadedBy,
+		CreatedAt:    nowWIBString(),
+	}
+	h.Hub.Broadcast("ppt_updated", fiber.Map{"deck_id": deckID})
+	return okJSON(c, "Slide gambar full berhasil diimpor", fiber.Map{
+		"deck":   deck,
+		"slides": slides,
+	})
+}
+
 func (h *Handler) AdminUpdatePPTSlide(c *fiber.Ctx) error {
 	slideID := c.Params("id")
 	var body struct {
@@ -197,7 +348,7 @@ func (h *Handler) AdminUpdatePPTSlide(c *fiber.Ctx) error {
 	bulletsBytes, _ := json.Marshal(bullets)
 
 	hint := strings.ToUpper(strings.TrimSpace(body.LayoutHint))
-	if hint != "HERO" && hint != "CONTENT" && hint != "SPLIT_IMAGE" {
+	if hint != "HERO" && hint != "CONTENT" && hint != "SPLIT_IMAGE" && hint != "FULL_IMAGE" {
 		hint = "CONTENT"
 	}
 

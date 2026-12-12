@@ -158,9 +158,9 @@ onUnmounted(() => {
       </div>
 
       <div class="flex items-center gap-2.5 mr-10">
-        <!-- Synchronized Active Rundown & Live Timer Pill -->
+        <!-- Synchronized Active Rundown & Live Timer Pill (toggleable by Operator) -->
         <div
-          v-if="stage.mode !== 'TIMER_FOCUS' && stage.mode !== 'LIVE_AGENDA'"
+          v-if="!stage.hide_stage_timer && stage.mode !== 'TIMER_FOCUS' && stage.mode !== 'LIVE_AGENDA'"
           class="hidden md:flex items-center gap-2.5 px-3.5 py-1.5 rounded-xl bg-[#090D30]/85 border border-[#6D79B8]/60 text-xs shadow-sm"
         >
           <span
@@ -172,12 +172,13 @@ onUnmounted(() => {
           </span>
           <span class="text-[#F5CB5C]/50">|</span>
           <span class="font-black tabular-nums text-[#FDE68A]">{{ formattedTime }}</span>
-          <span
-            v-if="timer.flash_cue_text"
-            class="px-2 py-0.5 rounded-md bg-[#FB4E6B] text-white font-extrabold text-[10px] tracking-wider uppercase animate-pulse"
-          >
-            {{ timer.flash_cue_text }}
-          </span>
+        </div>
+
+        <div
+          v-if="timer.flash_cue_text && stage.mode !== 'TIMER_FOCUS' && stage.mode !== 'LIVE_AGENDA'"
+          class="px-3 py-1.5 rounded-xl bg-[#FB4E6B] text-white font-extrabold text-xs tracking-wider uppercase animate-pulse shadow-md"
+        >
+          {{ timer.flash_cue_text }}
         </div>
 
         <Transition name="attr-luxury" mode="out-in">
@@ -642,6 +643,17 @@ onUnmounted(() => {
             <p class="lux-rise text-lg text-[#E8EEFF]" style="--d: 440ms">
               Pilih nomor slide dari Konsol Operator untuk menayangkan isi presentasi.
             </p>
+          </div>
+
+          <!-- FULL_IMAGE LAYOUT (Exported Full-Design Slide PNG/JPG from PPT/Canva) -->
+          <div v-else-if="activePPTSlide.layout_hint === 'FULL_IMAGE' && activePPTSlide.image_url" class="w-full max-w-6xl mx-auto flex flex-col items-center">
+            <div class="lux-zoom w-full rounded-3xl overflow-hidden border-2 border-[#F5CB5C]/80 bg-[#070A24]/90 shadow-[0_24px_80px_rgba(0,0,0,0.65)] p-1.5" style="--d: 180ms">
+              <img
+                :src="activePPTSlide.image_url"
+                :alt="activePPTSlide.title"
+                class="w-full max-h-[calc(100vh-170px)] object-contain rounded-2xl mx-auto"
+              />
+            </div>
           </div>
 
           <!-- HERO LAYOUT (Pure Cover Slide without bullets or foreground image) -->

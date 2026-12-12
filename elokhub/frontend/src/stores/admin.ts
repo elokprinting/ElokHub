@@ -240,6 +240,42 @@ export const useAdminStore = defineStore('admin', () => {
     eventStore.broadcastLocalSync('ppt_updated')
   }
 
+  async function importPPTImages(files: File[], customTitle = '') {
+    const fd = new FormData()
+    files.forEach((f) => fd.append('files', f))
+    if (customTitle.trim()) fd.append('title', customTitle.trim())
+    const res = await apiRequest<{ deck: any; slides: any[] }>(
+      '/api/admin/ppt/import-images',
+      { method: 'POST', body: fd },
+      token.value
+    )
+    activePPTDeck.value = res.data.deck
+    activePPTSlides.value = res.data.slides || []
+    await fetchPPTDecks()
+    const eventStore = useEventStore()
+    eventStore.broadcastLocalSync('ppt_updated', res.data.deck)
+    return res.data
+  }
+
+  async function uploadStageBackground(file: File) {
+    const fd = new FormData()
+    fd.append('file', file)
+    const res = await apiRequest<any>(
+      '/api/admin/stage/background',
+      { method: 'POST', body: fd },
+      token.value
+    )
+    const eventStore = useEventStore()
+    if (res.data) {
+      eventStore.stage = res.data
+    }
+    if (dashboard.value) {
+      dashboard.value.stage = res.data
+    }
+    eventStore.broadcastLocalSync('stage_updated', res.data)
+    return res.data
+  }
+
   async function deletePPTDeck(deckId: number) {
     await apiRequest(`/api/admin/ppt/decks/${deckId}`, { method: 'DELETE' }, token.value)
     if (activePPTDeck.value?.id === deckId) {
@@ -274,6 +310,8 @@ export const useAdminStore = defineStore('admin', () => {
     fetchPPTDecks,
     fetchPPTDeck,
     importPPT,
+    importPPTImages,
+    uploadStageBackground,
     updatePPTSlide,
     deletePPTDeck,
     toggleAttendance,

@@ -55,6 +55,10 @@ export interface StageState {
   custom_subtitle: string
   ppt_deck_id?: number
   ppt_slide_number?: number
+  bg_preset?: 'ROYAL_PURPLE' | 'IMPERIAL_GOLD' | 'GALA_NIGHT' | 'EMERALD_TECH' | 'CUSTOM_IMAGE'
+  bg_image_url?: string
+  bg_overlay_alpha?: number
+  hide_stage_timer?: boolean
   updated_at_ms: number
 }
 
@@ -77,7 +81,7 @@ export interface PPTSlide {
   bullets: string[]
   notes?: string
   image_url: string
-  layout_hint: 'HERO' | 'CONTENT' | 'SPLIT_IMAGE'
+  layout_hint: 'HERO' | 'CONTENT' | 'SPLIT_IMAGE' | 'FULL_IMAGE'
 }
 
 export interface EventInfo {

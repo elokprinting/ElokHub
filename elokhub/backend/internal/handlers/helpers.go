@@ -131,6 +131,9 @@ func (h *Handler) getStageState() models.StageState {
 	if st.Mode == "" {
 		st.Mode = "WELCOME"
 	}
+	if st.BgPreset == "" {
+		st.BgPreset = "ROYAL_PURPLE"
+	}
 	return st
 }
 

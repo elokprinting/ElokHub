@@ -142,6 +142,10 @@ type StageState struct {
 	CustomSubtitle string `json:"custom_subtitle"`
 	PPTDeckID      int64  `json:"ppt_deck_id"`
 	PPTSlideNumber int    `json:"ppt_slide_number"`
+	BgPreset       string `json:"bg_preset"`
+	BgImageURL     string `json:"bg_image_url"`
+	BgOverlayAlpha int    `json:"bg_overlay_alpha"`
+	HideStageTimer bool   `json:"hide_stage_timer"`
 	UpdatedAtMs    int64  `json:"updated_at_ms"`
 }
 

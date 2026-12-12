@@ -1,9 +1,25 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { PhArrowsOut } from '@phosphor-icons/vue'
+import { useEventStore } from '../stores/event'
+import { getStageBackdropGradient } from '../utils/stageThemes'
 
 defineProps<{
   sweepKey: number
 }>()
+
+const eventStore = useEventStore()
+
+const isCustomBg = computed(
+  () => eventStore.stage?.bg_preset === 'CUSTOM_IMAGE' && Boolean(eventStore.stage?.bg_image_url)
+)
+
+const backdropGradient = computed(() => getStageBackdropGradient(eventStore.stage?.bg_preset))
+
+const overlayOpacity = computed(() => {
+  const raw = eventStore.stage?.bg_overlay_alpha ?? 45
+  return Math.min(0.9, Math.max(0, raw / 100))
+})
 
 function toggleFullscreen() {
   if (!document.fullscreenElement) {
@@ -16,9 +32,23 @@ function toggleFullscreen() {
 
 <template>
   <div
-    class="min-h-screen w-full relative overflow-hidden text-white select-none flex flex-col justify-between p-6 md:p-10"
-    style="background: radial-gradient(circle at 18% 22%, #4A1985 0%, #192260 45%, #070A24 100%)"
+    class="min-h-screen w-full relative overflow-hidden text-white select-none flex flex-col justify-between p-6 md:p-10 transition-all duration-1000"
+    :style="{ background: backdropGradient }"
   >
+    <!-- Real-Time Uploaded Custom Background Image + Adaptive Scrim -->
+    <Transition name="attr-luxury" mode="out-in">
+      <div v-if="isCustomBg" :key="eventStore.stage?.bg_image_url" class="pointer-events-none fixed inset-0 z-0">
+        <img
+          :src="eventStore.stage?.bg_image_url"
+          class="w-full h-full object-cover"
+          alt="Stage Background"
+        />
+        <div
+          class="absolute inset-0 transition-opacity duration-700"
+          :style="{ background: `rgba(7, 10, 36, ${overlayOpacity})` }"
+        ></div>
+      </div>
+    </Transition>
     <!-- Ambient Living Spotlight & Starlight Orbs -->
     <div class="pointer-events-none fixed inset-0 overflow-hidden">
       <div class="ambient-orb-1 absolute -top-28 -left-24 w-[520px] h-[520px] rounded-full bg-[#911CCB]/30 blur-[120px]"></div>

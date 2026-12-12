@@ -4,6 +4,8 @@ import (
 	"archive/zip"
 	"bytes"
 	"encoding/json"
+	"image"
+	"image/png"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -355,5 +357,71 @@ func TestElokHubCoreFlowsAndSecurity(t *testing.T) {
 	code, _ = doJSONReq(t, fiberApp, "DELETE", "/api/admin/ppt/decks/1", adminJWT, nil)
 	if code != http.StatusOK {
 		t.Fatalf("delete PPT deck status=%d", code)
+	}
+
+	// 12. Operator Studio: Custom Timer Duration, Real-Time Background Upload & Theme, Full-Image Slide Deck Import
+	code, durResp := doJSONReq(t, fiberApp, "POST", "/api/admin/timekeeper/control", adminJWT, map[string]interface{}{
+		"action":        "set_duration",
+		"session_title": "Diskusi Panel Direksi",
+		"duration_sec":  450,
+	})
+	if code != http.StatusOK {
+		t.Fatalf("set_duration status=%d", code)
+	}
+	if int(durResp["data"].(map[string]interface{})["duration_sec"].(float64)) != 450 {
+		t.Errorf("expected custom duration_sec 450, got %v", durResp)
+	}
+
+	code, bgCtrl := doJSONReq(t, fiberApp, "POST", "/api/admin/stage/control", adminJWT, map[string]interface{}{
+		"bg_preset":        "IMPERIAL_GOLD",
+		"bg_overlay_alpha": 60,
+		"hide_stage_timer": true,
+	})
+	if code != http.StatusOK {
+		t.Fatalf("stage bg preset status=%d", code)
+	}
+	bgData := bgCtrl["data"].(map[string]interface{})
+	if bgData["bg_preset"] != "IMPERIAL_GOLD" || bgData["hide_stage_timer"] != true {
+		t.Errorf("unexpected bg/timer state: %v", bgData)
+	}
+
+	var samplePNG bytes.Buffer
+	_ = png.Encode(&samplePNG, image.NewRGBA(image.Rect(0, 0, 4, 4)))
+
+	var bgBody bytes.Buffer
+	bgW := multipart.NewWriter(&bgBody)
+	bfw, _ := bgW.CreateFormFile("file", "gala_bg.png")
+	_, _ = bfw.Write(samplePNG.Bytes())
+	_ = bgW.Close()
+
+	reqBg := httptest.NewRequest("POST", "/api/admin/stage/background", &bgBody)
+	reqBg.Header.Set("Content-Type", bgW.FormDataContentType())
+	reqBg.Header.Set("Authorization", "Bearer "+adminJWT)
+	respBg, err := fiberApp.Test(reqBg, -1)
+	if err != nil || respBg.StatusCode != http.StatusOK {
+		t.Fatalf("stage background upload failed: err=%v status=%d", err, respBg.StatusCode)
+	}
+
+	var imgDeckBody bytes.Buffer
+	imgW := multipart.NewWriter(&imgDeckBody)
+	_ = imgW.WriteField("title", "Slide Gambar Full")
+	f1, _ := imgW.CreateFormFile("files", "01_Cover.png")
+	_, _ = f1.Write(samplePNG.Bytes())
+	f2, _ := imgW.CreateFormFile("files", "02_Grafik.png")
+	_, _ = f2.Write(samplePNG.Bytes())
+	_ = imgW.Close()
+
+	reqImgDeck := httptest.NewRequest("POST", "/api/admin/ppt/import-images", &imgDeckBody)
+	reqImgDeck.Header.Set("Content-Type", imgW.FormDataContentType())
+	reqImgDeck.Header.Set("Authorization", "Bearer "+adminJWT)
+	respImgDeck, err := fiberApp.Test(reqImgDeck, -1)
+	if err != nil || respImgDeck.StatusCode != http.StatusOK {
+		t.Fatalf("ppt image deck import failed: err=%v status=%d", err, respImgDeck.StatusCode)
+	}
+	var imgDeckJSON map[string]interface{}
+	_ = json.NewDecoder(respImgDeck.Body).Decode(&imgDeckJSON)
+	slidesSlice := imgDeckJSON["data"].(map[string]interface{})["slides"].([]interface{})
+	if len(slidesSlice) != 2 || slidesSlice[0].(map[string]interface{})["layout_hint"] != "FULL_IMAGE" {
+		t.Errorf("expected 2 FULL_IMAGE slides, got %v", slidesSlice)
 	}
 }

@@ -636,6 +636,24 @@ func (h *Handler) AdminTimekeeperControl(c *fiber.Ctx) error {
 		if st.Status == "RUNNING" {
 			st.EndsAtUnixMs = nowMs + int64(st.RemainingSec)*1000
 		}
+	case "set_duration":
+		if body.DurationSec <= 0 {
+			return errJSON(c, fiber.StatusBadRequest, "durasi minimal 1 detik")
+		}
+		if body.DurationSec > 86400 {
+			return errJSON(c, fiber.StatusBadRequest, "durasi maksimal 24 jam")
+		}
+		if strings.TrimSpace(body.SessionTitle) != "" {
+			st.SessionTitle = sanitizeText(body.SessionTitle, 140)
+		}
+		if strings.TrimSpace(body.PICLabel) != "" {
+			st.PICLabel = sanitizeText(body.PICLabel, 100)
+		}
+		st.DurationSec = body.DurationSec
+		st.RemainingSec = body.DurationSec
+		st.Status = "STOPPED"
+		st.EndsAtUnixMs = 0
+		st.FlashCueText = ""
 	case "flash_cue":
 		st.FlashCueText = sanitizeText(body.FlashCueText, 120)
 	default:
@@ -658,6 +676,10 @@ func (h *Handler) AdminStageControl(c *fiber.Ctx) error {
 		CustomSubtitle string `json:"custom_subtitle"`
 		PPTDeckID      *int64 `json:"ppt_deck_id"`
 		PPTSlideNumber *int   `json:"ppt_slide_number"`
+		BgPreset       string `json:"bg_preset"`
+		BgImageURL     string `json:"bg_image_url"`
+		BgOverlayAlpha *int   `json:"bg_overlay_alpha"`
+		HideStageTimer *bool  `json:"hide_stage_timer"`
 	}
 	if err := c.BodyParser(&body); err != nil {
 		return errJSON(c, fiber.StatusBadRequest, "format kontrol panggung tidak valid")
@@ -700,12 +722,85 @@ func (h *Handler) AdminStageControl(c *fiber.Ctx) error {
 	if body.PPTSlideNumber != nil {
 		st.PPTSlideNumber = *body.PPTSlideNumber
 	}
+	allowedBg := map[string]bool{
+		"ROYAL_PURPLE":  true,
+		"IMPERIAL_GOLD": true,
+		"GALA_NIGHT":    true,
+		"EMERALD_TECH":  true,
+		"CUSTOM_IMAGE":  true,
+	}
+	if bg := strings.ToUpper(strings.TrimSpace(body.BgPreset)); bg != "" {
+		if !allowedBg[bg] {
+			return errJSON(c, fiber.StatusBadRequest, "tema background panggung tidak dikenali")
+		}
+		st.BgPreset = bg
+	}
+	if strings.TrimSpace(body.BgImageURL) != "" {
+		st.BgImageURL = sanitizeText(body.BgImageURL, 300)
+	}
+	if body.BgOverlayAlpha != nil {
+		alpha := *body.BgOverlayAlpha
+		if alpha < 0 {
+			alpha = 0
+		} else if alpha > 90 {
+			alpha = 90
+		}
+		st.BgOverlayAlpha = alpha
+	}
+	if body.HideStageTimer != nil {
+		st.HideStageTimer = *body.HideStageTimer
+	}
 
 	if err := h.saveStageState(st); err != nil {
 		return errJSON(c, fiber.StatusInternalServerError, "gagal menyimpan status layar panggung")
 	}
 	h.Hub.Broadcast("stage_updated", st)
 	return okJSON(c, "Layar panggung diperbarui", st)
+}
+
+func (h *Handler) AdminUploadStageBackground(c *fiber.Ctx) error {
+	fh, err := c.FormFile("file")
+	if err != nil || fh == nil {
+		return errJSON(c, fiber.StatusBadRequest, "pilih file gambar background terlebih dahulu")
+	}
+	if fh.Size > 15*1024*1024 {
+		return errJSON(c, fiber.StatusRequestEntityTooLarge, "ukuran background maksimal 15 MB")
+	}
+	src, err := fh.Open()
+	if err != nil {
+		return errJSON(c, fiber.StatusInternalServerError, "gagal membaca file background")
+	}
+	defer src.Close()
+
+	data, err := io.ReadAll(io.LimitReader(src, 15*1024*1024+1))
+	if err != nil || len(data) > 15*1024*1024 {
+		return errJSON(c, fiber.StatusBadRequest, "file gambar terlalu besar atau rusak")
+	}
+	ext, ok := detectStageImageExt(data)
+	if !ok {
+		return errJSON(c, fiber.StatusBadRequest, "format wajib berupa gambar PNG, JPG, WebP, atau GIF")
+	}
+
+	bgDir := filepath.Join(h.resolvedPPTDir(), "backgrounds")
+	if err := os.MkdirAll(bgDir, 0755); err != nil {
+		return errJSON(c, fiber.StatusInternalServerError, "gagal menyiapkan folder background")
+	}
+	fn := "bg_" + uuid.NewString() + ext
+	if err := os.WriteFile(filepath.Join(bgDir, fn), data, 0644); err != nil {
+		return errJSON(c, fiber.StatusInternalServerError, "gagal menyimpan gambar background")
+	}
+
+	st := h.getStageState()
+	st.BgPreset = "CUSTOM_IMAGE"
+	st.BgImageURL = "/uploads/ppt/backgrounds/" + fn
+	if st.BgOverlayAlpha == 0 {
+		st.BgOverlayAlpha = 45
+	}
+	if err := h.saveStageState(st); err != nil {
+		return errJSON(c, fiber.StatusInternalServerError, "gagal menerapkan background panggung")
+	}
+	h.Hub.Broadcast("stage_updated", st)
+	return okJSON(c, "Background panggung diperbarui real-time", st)
 }
 
 func (h *Handler) AdminListQuizQuestions(c *fiber.Ctx) error {
