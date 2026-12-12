@@ -409,56 +409,70 @@ func extractNotes(entryMap map[string]*zip.File, slidePath string, rels map[stri
 	return ""
 }
 
+func isChromePicName(nameLower string) bool {
+	for _, prefix := range []string{"!!stage_bg", "!!frame_", "!!corner_", "!!official_logo", "!!footer_", "!!header_"} {
+		if strings.HasPrefix(nameLower, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
 func extractForegroundImage(entryMap map[string]*zip.File, pics []picInfo, rels map[string]relEntry, slidePath, mediaOutDir, urlPrefix string, slideNum int) string {
 	if mediaOutDir == "" || urlPrefix == "" {
 		return ""
 	}
-	for _, pic := range pics {
-		nameLower := strings.ToLower(pic.Name)
-		// Skip decorative backgrounds/frames starting with "!!" or full-bleed canvas backgrounds
-		if strings.HasPrefix(nameLower, "!!") || (pic.CX >= 11000000 && pic.CY >= 6000000) {
-			continue
+	// Pass 1 prefers user-uploaded photos (non-"!!"), Pass 2 allows named foreground graphics like !!xpansion_hero or !!winner_medal.
+	for pass := 0; pass < 2; pass++ {
+		for _, pic := range pics {
+			nameLower := strings.ToLower(pic.Name)
+			if isChromePicName(nameLower) || (pic.CX >= 11000000 && pic.CY >= 6000000) {
+				continue
+			}
+			if pic.CX > 0 && pic.CY > 0 && (pic.CX < 500000 || pic.CY < 500000) {
+				continue
+			}
+			isNamedBang := strings.HasPrefix(nameLower, "!!")
+			if pass == 0 && isNamedBang {
+				continue
+			}
+			rel, ok := rels[pic.RelID]
+			if !ok {
+				continue
+			}
+			mediaPath := resolveZipRelPath(slidePath, rel.Target)
+			zf := entryMap[mediaPath]
+			if zf == nil {
+				continue
+			}
+			data, err := readZipEntry(zf)
+			if err != nil || len(data) == 0 {
+				continue
+			}
+			mimeType := http.DetectContentType(data)
+			var ext string
+			switch mimeType {
+			case "image/png":
+				ext = ".png"
+			case "image/jpeg":
+				ext = ".jpg"
+			case "image/webp":
+				ext = ".webp"
+			case "image/gif":
+				ext = ".gif"
+			default:
+				continue
+			}
+			if err := os.MkdirAll(mediaOutDir, 0755); err != nil {
+				return ""
+			}
+			fn := fmt.Sprintf("slide_%03d%s", slideNum, ext)
+			dst := filepath.Join(mediaOutDir, fn)
+			if err := os.WriteFile(dst, data, 0644); err != nil {
+				return ""
+			}
+			return strings.TrimRight(urlPrefix, "/") + "/" + fn
 		}
-		// Skip tiny 1D lines or small corner badges under ~0.5 inch
-		if pic.CX > 0 && pic.CY > 0 && (pic.CX < 500000 || pic.CY < 500000) {
-			continue
-		}
-		rel, ok := rels[pic.RelID]
-		if !ok {
-			continue
-		}
-		mediaPath := resolveZipRelPath(slidePath, rel.Target)
-		zf := entryMap[mediaPath]
-		if zf == nil {
-			continue
-		}
-		data, err := readZipEntry(zf)
-		if err != nil || len(data) == 0 {
-			continue
-		}
-		mimeType := http.DetectContentType(data)
-		var ext string
-		switch mimeType {
-		case "image/png":
-			ext = ".png"
-		case "image/jpeg":
-			ext = ".jpg"
-		case "image/webp":
-			ext = ".webp"
-		case "image/gif":
-			ext = ".gif"
-		default:
-			continue
-		}
-		if err := os.MkdirAll(mediaOutDir, 0755); err != nil {
-			return ""
-		}
-		fn := fmt.Sprintf("slide_%03d%s", slideNum, ext)
-		dst := filepath.Join(mediaOutDir, fn)
-		if err := os.WriteFile(dst, data, 0644); err != nil {
-			return ""
-		}
-		return strings.TrimRight(urlPrefix, "/") + "/" + fn
 	}
 	return ""
 }
@@ -557,7 +571,7 @@ func classifySlide(slideNum int, blocks []textBlock, notes, imgURL string) Parse
 				continue
 			}
 			seenLines[line] = true
-			if len(ps.Bullets) < 14 {
+			if len(ps.Bullets) < 36 {
 				ps.Bullets = append(ps.Bullets, line)
 			}
 		}
@@ -574,7 +588,7 @@ func classifySlide(slideNum int, blocks []textBlock, notes, imgURL string) Parse
 
 	if imgURL != "" {
 		ps.LayoutHint = "SPLIT_IMAGE"
-	} else if len(ps.Bullets) == 0 || slideNum == 1 {
+	} else if len(ps.Bullets) == 0 {
 		ps.LayoutHint = "HERO"
 	}
 

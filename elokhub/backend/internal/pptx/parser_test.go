@@ -116,5 +116,29 @@ func TestParsePPTXSyntheticAndWorkspaceDecks(t *testing.T) {
 		if len(realSlides) != 35 {
 			t.Fatalf("expected exact 35 slides from Annual Meeting PPTX, got %d", len(realSlides))
 		}
+		// Ensure slide 2 rundown retains >14 items instead of truncating early
+		if len(realSlides[1].Bullets) <= 14 {
+			t.Fatalf("expected >14 items preserved on Rundown slide 2, got %d", len(realSlides[1].Bullets))
+		}
+	}
+
+	wisudaPath := filepath.Join("..", "..", "..", "..", "ELOK_2027_XPANSION_Wisuda_Awarding.pptx")
+	if st, err := os.Stat(wisudaPath); err == nil {
+		f, err := os.Open(wisudaPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.Close()
+		tmpOut := t.TempDir()
+		wSlides, err := ParsePPTX(f, st.Size(), tmpOut, "/uploads/ppt/wisuda")
+		if err != nil {
+			t.Fatalf("ParsePPTX Wisuda deck failed: %v", err)
+		}
+		if len(wSlides) != 10 {
+			t.Fatalf("expected 10 slides from Wisuda PPTX, got %d", len(wSlides))
+		}
+		if len(wSlides[0].Bullets) > 0 && wSlides[0].LayoutHint == "HERO" {
+			t.Fatalf("slide 1 with %d bullets must not hide content behind HERO layout", len(wSlides[0].Bullets))
+		}
 	}
 }

@@ -33,6 +33,7 @@ const eventStore = useEventStore()
 
 const stageMode = ref('PPT_SLIDE')
 const customCue = ref('')
+const syncStageWithRundown = ref(false)
 
 // Multiple PPTX Importer & Deck State
 interface PendingPPTFile {
@@ -79,6 +80,11 @@ const formattedTime = computed(() => {
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
 })
 
+const timerProgressPct = computed(() => {
+  const total = eventStore.timer.duration_sec || 1
+  return Math.min(100, Math.max(0, (remSec.value / total) * 100))
+})
+
 const activeRundownIndex = computed(() => {
   return adminStore.rundown.findIndex((r) => r.is_active)
 })
@@ -86,6 +92,13 @@ const activeRundownIndex = computed(() => {
 const activeRundown = computed(() => {
   if (activeRundownIndex.value >= 0) return adminStore.rundown[activeRundownIndex.value]
   return adminStore.rundown[0] || null
+})
+
+const activeSessionLabel = computed(() => {
+  if (activeRundown.value) {
+    return `${activeRundown.value.start_time} · ${activeRundown.value.public_title || activeRundown.value.title}`
+  }
+  return eventStore.timer.session_title || 'Sesi Acara'
 })
 
 const nextRundown = computed(() => {
@@ -323,6 +336,9 @@ async function activateRundownSession(item: any) {
       duration_sec: (item.duration_mins || 15) * 60,
     })
     await adminStore.fetchRundown()
+    if (syncStageWithRundown.value) {
+      await switchMode('LIVE_AGENDA')
+    }
     notify(`Sesi timer aktif: ${item.start_time} · ${item.title}`)
   } catch (e: any) {
     notify(e.message || 'Gagal berpindah sesi rundown', true)
@@ -400,6 +416,8 @@ onMounted(async () => {
       },
       onQuizUpdated: refreshExtras,
       onWallUpdated: refreshExtras,
+      onTimerUpdated: () => adminStore.fetchRundown(),
+      onSettingsUpdated: () => adminStore.fetchRundown(),
       onPPTUpdated: async () => {
         await adminStore.fetchPPTDecks()
         if (activePPTDeckId.value) await adminStore.fetchPPTDeck(activePPTDeckId.value)
@@ -501,51 +519,163 @@ onUnmounted(() => {
             </div>
 
             <div
-              class="aspect-video rounded-2xl p-5 flex flex-col justify-between text-white border-2 border-[#F5CB5C]/80 relative overflow-hidden"
+              class="aspect-video rounded-2xl p-3.5 sm:p-4 flex flex-col justify-between text-white border-2 border-[#F5CB5C]/80 relative overflow-hidden"
               style="background: radial-gradient(circle at 20% 25%, #4A1985 0%, #192260 48%, #070A24 100%)"
             >
-              <div class="flex items-center justify-between text-[10px] font-bold tracking-widest text-[#FDE68A]">
-                <span>ELOK 2027 XPANSION</span>
-                <span class="px-2 py-0.5 rounded bg-white/10">{{ stageMode }}</span>
+              <div class="flex items-center justify-between gap-2 text-[10px] font-bold tracking-wider text-[#FDE68A] shrink-0">
+                <span class="shrink-0">ELOK 2027 XPANSION</span>
+                <div class="flex items-center gap-1.5 min-w-0">
+                  <span class="px-2 py-0.5 rounded bg-[#090D30]/75 border border-[#6D79B8]/60 text-[#E8EEFF] font-semibold truncate max-w-[180px]">
+                    {{ activeSessionLabel }}
+                  </span>
+                  <span class="px-2 py-0.5 rounded bg-white/10 shrink-0">{{ stageMode.replace('_', ' ') }}</span>
+                </div>
               </div>
 
               <Transition name="mini-morph" mode="out-in">
-                <div :key="`${stageMode}-${activePPTDeckId}-${activePPTSlideNum}`" class="my-auto text-center space-y-1.5 px-2">
+                <div :key="`${stageMode}-${activePPTDeckId}-${activePPTSlideNum}-${activeRundown?.id || 0}`" class="my-auto py-1.5 min-h-0 flex-1 flex flex-col justify-center overflow-hidden">
                   <template v-if="stageMode === 'PPT_SLIDE'">
-                    <div class="text-[10px] font-extrabold text-[#67E8F9] uppercase">
-                      {{ adminStore.activePPTDeck?.title || 'DECK PPT' }} · SLIDE {{ activePPTSlideNum }} / {{ adminStore.activePPTSlides.length || 1 }}
+                    <div
+                      v-if="!currentPPTSlide"
+                      class="text-center space-y-1 px-2"
+                    >
+                      <div class="text-sm font-black text-[#F5CB5C]">Belum ada slide PPT dipilih</div>
+                      <div class="text-[11px] text-[#E8EEFF]">Import atau klik slide di panel kanan.</div>
                     </div>
-                    <div class="text-base font-black text-[#F5CB5C] line-clamp-2">
-                      {{ currentPPTSlide?.title || 'Belum ada slide PPT dipilih' }}
+                    <div
+                      v-else
+                      class="h-full flex flex-col justify-center gap-1.5 px-1"
+                    >
+                      <div class="text-center space-y-0.5 shrink-0">
+                        <div class="text-[9px] font-extrabold text-[#67E8F9] uppercase tracking-wider truncate">
+                          {{ currentPPTSlide.badge || adminStore.activePPTDeck?.title || 'DECK PPT' }} · SLIDE {{ activePPTSlideNum }}/{{ adminStore.activePPTSlides.length || 1 }}
+                        </div>
+                        <div class="text-sm sm:text-base font-black text-[#F5CB5C] leading-tight line-clamp-1">
+                          {{ currentPPTSlide.title }}
+                        </div>
+                        <div v-if="currentPPTSlide.subtitle" class="text-[10px] text-[#E8EEFF] line-clamp-1">
+                          {{ currentPPTSlide.subtitle }}
+                        </div>
+                      </div>
+
+                      <div
+                        v-if="(currentPPTSlide.bullets && currentPPTSlide.bullets.length) || currentPPTSlide.image_url"
+                        class="grid gap-1.5 min-h-0 overflow-y-auto pr-0.5 items-start"
+                        :class="currentPPTSlide.image_url ? 'grid-cols-12' : 'grid-cols-1'"
+                      >
+                        <div
+                          v-if="currentPPTSlide.bullets && currentPPTSlide.bullets.length"
+                          class="grid gap-1"
+                          :class="[
+                            currentPPTSlide.image_url ? 'col-span-8' : 'col-span-12',
+                            !currentPPTSlide.image_url && currentPPTSlide.bullets.length >= 12
+                              ? 'grid-cols-3'
+                              : !currentPPTSlide.image_url && currentPPTSlide.bullets.length >= 4
+                                ? 'grid-cols-2'
+                                : 'grid-cols-1',
+                          ]"
+                        >
+                          <div
+                            v-for="(item, idx) in currentPPTSlide.bullets"
+                            :key="idx"
+                            class="px-1.5 py-1 rounded-lg bg-[#090D30]/80 border border-[#F5CB5C]/40 flex items-start gap-1 text-left"
+                          >
+                            <span class="w-3.5 h-3.5 rounded bg-[#F5CB5C] text-[#2B0942] text-[8px] font-black flex items-center justify-center shrink-0 mt-0.5">
+                              {{ idx + 1 }}
+                            </span>
+                            <span class="text-[9px] leading-tight font-semibold text-white line-clamp-2">{{ item }}</span>
+                          </div>
+                        </div>
+
+                        <div
+                          v-if="currentPPTSlide.image_url"
+                          :class="currentPPTSlide.bullets?.length ? 'col-span-4' : 'col-span-12'"
+                          class="flex items-center justify-center"
+                        >
+                          <img
+                            :src="currentPPTSlide.image_url"
+                            class="max-h-24 w-auto rounded-lg border border-[#F5CB5C]/60 object-contain bg-[#090D30]/70 p-0.5"
+                          />
+                        </div>
+                      </div>
                     </div>
-                    <div class="text-[11px] text-[#E8EEFF] line-clamp-1">
-                      {{ currentPPTSlide?.subtitle || (currentPPTSlide?.bullets?.length ? `${currentPPTSlide.bullets.length} Poin Utama` : '') }}
+                  </template>
+                  <template v-else-if="stageMode === 'LIVE_AGENDA'">
+                    <div class="grid grid-cols-12 gap-2 px-1 items-stretch">
+                      <div class="col-span-8 p-2.5 rounded-xl bg-[#0E1442]/90 border border-[#F5CB5C]/75 space-y-1.5 text-left">
+                        <div class="flex items-center justify-between text-[9px] font-extrabold text-[#FFF1B8]">
+                          <span>SEKARANG</span>
+                          <span class="text-[#FDE68A]">{{ activeRundown ? `${activeRundown.start_time} – ${activeRundown.end_time}` : 'LIVE' }}</span>
+                        </div>
+                        <div class="text-xs sm:text-sm font-black text-[#F5CB5C] line-clamp-2">
+                          {{ eventStore.timer.session_title || activeRundown?.public_title || activeRundown?.title }}
+                        </div>
+                        <div class="flex items-center justify-between text-[10px]">
+                          <span class="text-[#B6C0EA] truncate">{{ eventStore.timer.pic_label || activeRundown?.pic_label }}</span>
+                          <span class="font-black text-sm tabular-nums text-white">{{ formattedTime }}</span>
+                        </div>
+                        <div class="h-1.5 rounded-full bg-white/10 overflow-hidden">
+                          <div class="h-full bg-[#F5CB5C]" :style="{ width: `${timerProgressPct}%` }"></div>
+                        </div>
+                      </div>
+                      <div class="col-span-4 p-2.5 rounded-xl bg-[#141B50]/85 border border-[#F5CB5C]/50 flex flex-col justify-between text-left">
+                        <div class="text-[9px] font-extrabold text-[#67E8F9]">BERIKUTNYA</div>
+                        <div class="text-[11px] font-bold text-white line-clamp-3">
+                          {{ nextRundown?.public_title || nextRundown?.title || 'Sesi Selanjutnya' }}
+                        </div>
+                        <div class="text-[9px] font-extrabold text-[#F5CB5C] tabular-nums">
+                          {{ nextRundown ? `${nextRundown.start_time} WIB` : '' }}
+                        </div>
+                      </div>
                     </div>
                   </template>
                   <template v-else-if="stageMode === 'TIMER_FOCUS'">
-                    <div class="text-xs font-bold text-[#FDE68A] truncate">{{ eventStore.timer.session_title }}</div>
-                    <div class="text-4xl font-black tabular-nums">{{ formattedTime }}</div>
+                    <div class="text-center space-y-1 px-2">
+                      <div class="text-xs font-bold text-[#FDE68A] truncate">{{ activeSessionLabel }}</div>
+                      <div class="text-4xl font-black tabular-nums">{{ formattedTime }}</div>
+                      <div class="max-w-xs mx-auto h-1.5 rounded-full bg-white/10 overflow-hidden">
+                        <div class="h-full bg-[#F5CB5C]" :style="{ width: `${timerProgressPct}%` }"></div>
+                      </div>
+                    </div>
                   </template>
                   <template v-else-if="stageMode === 'PHOTO_WALL'">
-                    <div class="text-lg font-extrabold text-[#F5CB5C]">Live Photo Wall</div>
-                    <div class="text-xs text-[#E8EEFF]">{{ wallSummary.photos }} Foto · {{ wallSummary.resolutions }} Resolusi</div>
+                    <div class="text-center space-y-1">
+                      <div class="text-lg font-extrabold text-[#F5CB5C]">Live Photo Wall</div>
+                      <div class="text-xs text-[#E8EEFF]">{{ wallSummary.photos }} Foto · {{ wallSummary.resolutions }} Resolusi</div>
+                    </div>
                   </template>
                   <template v-else-if="stageMode === 'QUIZ_LIVE'">
-                    <div class="text-base font-extrabold text-[#F5CB5C]">Quiz Recall ({{ quizLiveState?.state.status || 'IDLE' }})</div>
-                    <div class="text-xs text-[#E8EEFF] line-clamp-2">
-                      {{ quizLiveState?.active_question?.question_text || 'Siap Bermain Quiz Recall!' }}
+                    <div class="text-center space-y-1 px-2">
+                      <div class="text-base font-extrabold text-[#F5CB5C]">Quiz Recall ({{ quizLiveState?.state.status || 'IDLE' }})</div>
+                      <div class="text-xs text-[#E8EEFF] line-clamp-2">
+                        {{ quizLiveState?.active_question?.question_text || 'Siap Bermain Quiz Recall!' }}
+                      </div>
                     </div>
                   </template>
                   <template v-else>
-                    <div class="text-sm font-extrabold text-[#FDE68A]">Layar Siap Tayang</div>
-                    <div class="text-xs text-[#E8EEFF]">Import &amp; klik slide PPT di kanan untuk menampilkan ke /stage.</div>
+                    <div class="text-center space-y-1">
+                      <div class="text-sm font-extrabold text-[#FDE68A]">{{ activeSessionLabel }}</div>
+                      <div class="text-xs text-[#E8EEFF]">Import &amp; klik slide PPT di kanan untuk menampilkan ke /stage.</div>
+                    </div>
                   </template>
                 </div>
               </Transition>
 
-              <div class="flex items-center justify-between text-[10px] text-[#B6C0EA]">
-                <span>Timer: {{ formattedTime }} ({{ eventStore.timer.status }})</span>
-                <span>{{ eventStore.timer.flash_cue_text || 'Proyektor Siap' }}</span>
+              <div class="flex items-center justify-between gap-2 text-[10px] text-[#B6C0EA] shrink-0 pt-1 border-t border-white/10">
+                <span class="flex items-center gap-1.5 truncate">
+                  <span
+                    class="w-1.5 h-1.5 rounded-full shrink-0"
+                    :class="eventStore.timer.status === 'RUNNING' ? 'bg-emerald-400 animate-pulse' : 'bg-[#F5CB5C]'"
+                  ></span>
+                  <span class="font-bold text-[#FDE68A] tabular-nums">Timer: {{ formattedTime }} ({{ eventStore.timer.status }})</span>
+                  <span class="hidden sm:inline truncate">· {{ activeRundown?.pic_label || eventStore.timer.pic_label || 'Panitia' }}</span>
+                </span>
+                <span
+                  class="shrink-0 truncate max-w-[160px]"
+                  :class="eventStore.timer.flash_cue_text ? 'px-1.5 py-0.5 rounded bg-[#FB4E6B] text-white font-extrabold' : ''"
+                >
+                  {{ eventStore.timer.flash_cue_text || 'Proyektor Siap' }}
+                </span>
               </div>
             </div>
 
@@ -568,31 +698,38 @@ onUnmounted(() => {
             </div>
 
             <!-- Quick Switch: PPT vs Operational Stage Modes -->
-            <div class="pt-2 border-t border-[#DCDFF2] grid grid-cols-4 gap-1.5">
+            <div class="pt-2 border-t border-[#DCDFF2] grid grid-cols-5 gap-1.5">
               <button
                 @click="activePPTDeckId ? showPPTSlide(activePPTDeckId, activePPTSlideNum) : switchMode('PPT_SLIDE')"
-                class="py-1.5 px-2 rounded-lg font-bold border text-center"
+                class="py-1.5 px-1.5 rounded-lg font-bold border text-center text-[11px]"
                 :class="stageMode === 'PPT_SLIDE' ? 'bg-[#2B0942] text-[#FDE68A] border-transparent' : 'bg-[#F4F2FA] text-[#661190] border-[#DCDFF2]'"
               >
                 Slide PPT
               </button>
               <button
+                @click="switchMode('LIVE_AGENDA')"
+                class="py-1.5 px-1.5 rounded-lg font-bold border text-center text-[11px]"
+                :class="stageMode === 'LIVE_AGENDA' ? 'bg-[#2B0942] text-[#FDE68A] border-transparent' : 'bg-[#F4F2FA] text-[#661190] border-[#DCDFF2]'"
+              >
+                Sesi &amp; Timer
+              </button>
+              <button
                 @click="switchMode('TIMER_FOCUS')"
-                class="py-1.5 px-2 rounded-lg font-bold border text-center"
+                class="py-1.5 px-1.5 rounded-lg font-bold border text-center text-[11px]"
                 :class="stageMode === 'TIMER_FOCUS' ? 'bg-[#2B0942] text-[#FDE68A] border-transparent' : 'bg-[#F4F2FA] text-[#661190] border-[#DCDFF2]'"
               >
-                Timer
+                Timer Fokus
               </button>
               <button
                 @click="switchMode('PHOTO_WALL')"
-                class="py-1.5 px-2 rounded-lg font-bold border text-center"
+                class="py-1.5 px-1.5 rounded-lg font-bold border text-center text-[11px]"
                 :class="stageMode === 'PHOTO_WALL' ? 'bg-[#2B0942] text-[#FDE68A] border-transparent' : 'bg-[#F4F2FA] text-[#661190] border-[#DCDFF2]'"
               >
                 Wall
               </button>
               <button
                 @click="switchMode('QUIZ_LIVE')"
-                class="py-1.5 px-2 rounded-lg font-bold border text-center"
+                class="py-1.5 px-1.5 rounded-lg font-bold border text-center text-[11px]"
                 :class="stageMode === 'QUIZ_LIVE' ? 'bg-[#2B0942] text-[#FDE68A] border-transparent' : 'bg-[#F4F2FA] text-[#661190] border-[#DCDFF2]'"
               >
                 Quiz
@@ -612,7 +749,19 @@ onUnmounted(() => {
 
           <!-- Sequential Rundown Session & Quick Timer -->
           <div class="bg-white rounded-2xl border border-[#DCDFF2] p-4 space-y-3">
-            <h2 class="text-sm font-extrabold">Kendali Timer &amp; Sesi Rundown</h2>
+            <div class="flex items-center justify-between gap-2">
+              <h2 class="text-sm font-extrabold">Kendali Timer &amp; Sesi Rundown</h2>
+              <button
+                @click="switchMode('LIVE_AGENDA')"
+                class="px-2.5 py-1 rounded-lg bg-[#F3E8FF] hover:bg-[#E9D5FF] text-[#661190] font-bold text-[11px]"
+              >
+                Tayangkan Sesi
+              </button>
+            </div>
+            <label class="flex items-center gap-2 text-[11px] font-semibold text-[#6B5B7B] cursor-pointer">
+              <input v-model="syncStageWithRundown" type="checkbox" class="rounded border-[#DCDFF2] text-[#661190]" />
+              <span>Otomatis tampilkan ke /stage &amp; pratinjau saat ganti sesi rundown</span>
+            </label>
             <div class="p-3 rounded-xl bg-[#F3E8FF] border border-[#911CCB]/40 space-y-1">
               <div class="text-[10px] font-extrabold uppercase text-[#911CCB]">Sesi Timer Aktif</div>
               <div class="font-extrabold text-[#2B0942]">

@@ -157,14 +157,38 @@ onUnmounted(() => {
         </div>
       </div>
 
-      <Transition name="attr-luxury" mode="out-in">
+      <div class="flex items-center gap-2.5 mr-10">
+        <!-- Synchronized Active Rundown & Live Timer Pill -->
         <div
-          :key="stage.mode"
-          class="px-4 py-1.5 rounded-xl bg-[#090D30]/85 border border-[#F5CB5C]/75 text-xs font-extrabold tracking-widest uppercase text-[#F5CB5C] mr-10 shadow-[0_0_24px_rgba(245,203,92,0.22)]"
+          v-if="stage.mode !== 'TIMER_FOCUS' && stage.mode !== 'LIVE_AGENDA'"
+          class="hidden md:flex items-center gap-2.5 px-3.5 py-1.5 rounded-xl bg-[#090D30]/85 border border-[#6D79B8]/60 text-xs shadow-sm"
         >
-          {{ stage.mode.replace('_', ' ') }}
+          <span
+            class="w-2 h-2 rounded-full"
+            :class="timer.status === 'RUNNING' ? 'bg-emerald-400 animate-pulse' : 'bg-[#F5CB5C]'"
+          ></span>
+          <span class="font-bold text-[#E8EEFF] max-w-[240px] truncate">
+            {{ activeRundown ? `${activeRundown.start_time} · ${activeRundown.public_title || activeRundown.title}` : timer.session_title }}
+          </span>
+          <span class="text-[#F5CB5C]/50">|</span>
+          <span class="font-black tabular-nums text-[#FDE68A]">{{ formattedTime }}</span>
+          <span
+            v-if="timer.flash_cue_text"
+            class="px-2 py-0.5 rounded-md bg-[#FB4E6B] text-white font-extrabold text-[10px] tracking-wider uppercase animate-pulse"
+          >
+            {{ timer.flash_cue_text }}
+          </span>
         </div>
-      </Transition>
+
+        <Transition name="attr-luxury" mode="out-in">
+          <div
+            :key="stage.mode"
+            class="px-4 py-1.5 rounded-xl bg-[#090D30]/85 border border-[#F5CB5C]/75 text-xs font-extrabold tracking-widest uppercase text-[#F5CB5C] shadow-[0_0_24px_rgba(245,203,92,0.22)]"
+          >
+            {{ stage.mode.replace('_', ' ') }}
+          </div>
+        </Transition>
+      </div>
     </header>
 
     <!-- Dynamic Slide Body with Formal Luma Fade, Cross Dissolve & Gold Masking Reveal -->
@@ -620,8 +644,11 @@ onUnmounted(() => {
             </p>
           </div>
 
-          <!-- HERO LAYOUT (Slide 1 / Single-Message Cover) -->
-          <div v-else-if="activePPTSlide.layout_hint === 'HERO'" class="text-center max-w-4xl mx-auto space-y-6">
+          <!-- HERO LAYOUT (Pure Cover Slide without bullets or foreground image) -->
+          <div
+            v-else-if="activePPTSlide.layout_hint === 'HERO' && !(activePPTSlide.bullets?.length) && !activePPTSlide.image_url"
+            class="text-center max-w-4xl mx-auto space-y-6"
+          >
             <div
               class="lux-down card-sheen inline-block px-5 py-2 rounded-full bg-[#090D30]/85 border border-[#F5CB5C]/80 text-xs font-extrabold tracking-widest uppercase text-[#F5CB5C]"
               style="--d: 220ms"
@@ -684,7 +711,7 @@ onUnmounted(() => {
             class="grid grid-cols-1 gap-6 items-center"
             :class="activePPTSlide.image_url ? 'lg:grid-cols-12' : 'max-w-5xl mx-auto'"
           >
-            <div :class="activePPTSlide.image_url ? 'lg:col-span-7 space-y-5' : 'space-y-5'">
+            <div :class="activePPTSlide.image_url ? 'lg:col-span-7 space-y-4' : 'space-y-4'">
               <div class="space-y-2.5">
                 <div
                   class="lux-down inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#090D30]/85 border border-[#F5CB5C]/70 text-xs font-extrabold tracking-widest uppercase text-[#FDE68A]"
@@ -703,18 +730,36 @@ onUnmounted(() => {
                 </p>
               </div>
 
-              <div v-if="activePPTSlide.bullets?.length" class="grid grid-cols-1 gap-3" :class="!activePPTSlide.image_url && activePPTSlide.bullets.length >= 6 ? 'md:grid-cols-2' : ''">
+              <div
+                v-if="activePPTSlide.bullets?.length"
+                class="grid grid-cols-1 gap-2.5"
+                :class="
+                  !activePPTSlide.image_url && activePPTSlide.bullets.length >= 16
+                    ? 'md:grid-cols-3'
+                    : !activePPTSlide.image_url && activePPTSlide.bullets.length >= 6
+                      ? 'md:grid-cols-2'
+                      : ''
+                "
+              >
                 <div
                   v-for="(item, idx) in activePPTSlide.bullets"
                   :key="idx"
-                  class="card-sheen p-4 rounded-2xl bg-[#090D30]/75 border border-[#F5CB5C]/45 flex items-start gap-3 shadow-lg"
-                  :class="!activePPTSlide.image_url && activePPTSlide.bullets.length >= 6 && idx % 2 === 1 ? 'lux-slide-right' : 'lux-slide-left'"
-                  :style="{ '--d': `${840 + idx * 110}ms` }"
+                  class="card-sheen rounded-2xl bg-[#090D30]/75 border border-[#F5CB5C]/45 flex items-start gap-2.5 shadow-lg"
+                  :class="[
+                    !activePPTSlide.image_url && activePPTSlide.bullets.length >= 6 && idx % 2 === 1 ? 'lux-slide-right' : 'lux-slide-left',
+                    activePPTSlide.bullets.length >= 16 ? 'p-2.5' : 'p-4',
+                  ]"
+                  :style="{ '--d': `${760 + Math.min(idx, 12) * 85}ms` }"
                 >
                   <span class="w-6 h-6 rounded-lg bg-[#F5CB5C] text-[#2B0942] text-xs font-black flex items-center justify-center shrink-0 mt-0.5">
                     {{ idx + 1 }}
                   </span>
-                  <span class="text-base md:text-lg font-semibold text-white leading-snug">{{ item }}</span>
+                  <span
+                    class="font-semibold text-white leading-snug"
+                    :class="activePPTSlide.bullets.length >= 16 ? 'text-xs md:text-sm' : 'text-base md:text-lg'"
+                  >
+                    {{ item }}
+                  </span>
                 </div>
               </div>
             </div>
