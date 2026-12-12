@@ -122,7 +122,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="min-h-screen elok-grid-bg text-[#2B0942] px-4 pt-4 pb-28">
+  <div class="min-h-[100dvh] elok-grid-bg text-[#2B0942] px-4 pt-4 pb-safe-dock">
     <div class="max-w-md mx-auto space-y-4">
       <div>
         <div class="text-[11px] font-extrabold tracking-wider uppercase text-[#911CCB]">INTERAKSI &amp; CATATAN</div>

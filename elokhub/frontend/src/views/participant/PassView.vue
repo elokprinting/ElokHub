@@ -98,7 +98,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="min-h-screen elok-grid-bg text-[#2B0942] px-4 pt-4 pb-28">
+  <div class="min-h-[100dvh] elok-grid-bg text-[#2B0942] px-4 pt-4 pb-safe-dock">
     <div v-if="pass" class="max-w-md mx-auto space-y-3.5">
       <!-- Top Bar -->
       <div class="flex items-center justify-between">

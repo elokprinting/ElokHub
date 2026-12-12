@@ -14,50 +14,70 @@ const isActive = (path: string) => route.path === path
 
 <template>
   <nav
-    class="fixed bottom-3 left-1/2 -translate-x-1/2 w-[calc(100%-1.5rem)] max-w-md z-40 rounded-2xl bg-white/95 backdrop-blur-md border border-[#DCDFF2] shadow-[0_10px_30px_rgba(43,9,66,0.12)] px-2 py-2 flex items-center justify-around"
+    class="fixed bottom-dock-safe left-1/2 -translate-x-1/2 w-[calc(100%-1.25rem)] max-w-md z-40 rounded-full bg-white/95 backdrop-blur-md border border-[#DCDFF2] shadow-[0_12px_34px_rgba(43,9,66,0.14)] px-3 py-2 flex items-center justify-around"
   >
     <RouterLink
       to="/"
-      class="flex flex-col items-center gap-0.5 px-2.5 py-1 rounded-xl transition-colors"
-      :class="isActive('/') ? 'text-[#661190] bg-[#F3E8FF]/70 font-bold' : 'text-[#6B5B7B]'"
+      class="flex flex-col items-center gap-0.5 px-2.5 py-1 rounded-2xl transition-all min-w-[54px]"
+      :class="isActive('/') ? 'text-[#661190] font-extrabold' : 'text-[#6B5B7B]'"
     >
-      <PhIdentificationBadge :size="22" weight="duotone" />
-      <span class="text-[11px]">Pass</span>
+      <div
+        class="w-8 h-7 rounded-xl flex items-center justify-center transition-colors"
+        :class="isActive('/') ? 'bg-[#F3E8FF] text-[#661190]' : ''"
+      >
+        <PhIdentificationBadge :size="20" :weight="isActive('/') ? 'fill' : 'duotone'" />
+      </div>
+      <span class="text-[11px] leading-none">Pass</span>
     </RouterLink>
 
     <RouterLink
       to="/rundown"
-      class="flex flex-col items-center gap-0.5 px-2.5 py-1 rounded-xl transition-colors"
-      :class="isActive('/rundown') ? 'text-[#661190] bg-[#F3E8FF]/70 font-bold' : 'text-[#6B5B7B]'"
+      class="flex flex-col items-center gap-0.5 px-2.5 py-1 rounded-2xl transition-all min-w-[54px]"
+      :class="isActive('/rundown') ? 'text-[#661190] font-extrabold' : 'text-[#6B5B7B]'"
     >
-      <PhCalendarStar :size="22" weight="duotone" />
-      <span class="text-[11px]">Rundown</span>
+      <div
+        class="w-8 h-7 rounded-xl flex items-center justify-center transition-colors"
+        :class="isActive('/rundown') ? 'bg-[#F3E8FF] text-[#661190]' : ''"
+      >
+        <PhCalendarStar :size="20" :weight="isActive('/rundown') ? 'fill' : 'duotone'" />
+      </div>
+      <span class="text-[11px] leading-none">Rundown</span>
     </RouterLink>
 
     <RouterLink
       to="/instan"
-      class="-mt-6 flex flex-col items-center justify-center px-3.5 py-2.5 rounded-2xl elok-purple-grad text-white shadow-[0_8px_20px_rgba(145,28,203,0.38)] active:scale-95 transition-transform"
+      class="-mt-5 px-4 py-2.5 rounded-full elok-purple-grad text-white shadow-[0_10px_24px_rgba(145,28,203,0.42)] active:scale-95 transition-transform flex items-center gap-1.5"
     >
-      <PhAperture :size="24" weight="duotone" />
-      <span class="text-[10px] font-bold tracking-wide mt-0.5">Instan</span>
+      <PhAperture :size="20" weight="duotone" />
+      <span class="text-xs font-extrabold tracking-wide">Instan</span>
     </RouterLink>
 
     <RouterLink
       to="/galeri"
-      class="flex flex-col items-center gap-0.5 px-2.5 py-1 rounded-xl transition-colors"
-      :class="isActive('/galeri') ? 'text-[#661190] bg-[#F3E8FF]/70 font-bold' : 'text-[#6B5B7B]'"
+      class="flex flex-col items-center gap-0.5 px-2.5 py-1 rounded-2xl transition-all min-w-[54px]"
+      :class="isActive('/galeri') ? 'text-[#661190] font-extrabold' : 'text-[#6B5B7B]'"
     >
-      <PhImages :size="22" weight="duotone" />
-      <span class="text-[11px]">Galeri</span>
+      <div
+        class="w-8 h-7 rounded-xl flex items-center justify-center transition-colors"
+        :class="isActive('/galeri') ? 'bg-[#F3E8FF] text-[#661190]' : ''"
+      >
+        <PhImages :size="20" :weight="isActive('/galeri') ? 'fill' : 'duotone'" />
+      </div>
+      <span class="text-[11px] leading-none">Galeri</span>
     </RouterLink>
 
     <RouterLink
       to="/quiz"
-      class="flex flex-col items-center gap-0.5 px-2.5 py-1 rounded-xl transition-colors"
-      :class="isActive('/quiz') ? 'text-[#661190] bg-[#F3E8FF]/70 font-bold' : 'text-[#6B5B7B]'"
+      class="flex flex-col items-center gap-0.5 px-2.5 py-1 rounded-2xl transition-all min-w-[54px]"
+      :class="isActive('/quiz') ? 'text-[#661190] font-extrabold' : 'text-[#6B5B7B]'"
     >
-      <PhTrophy :size="22" weight="duotone" />
-      <span class="text-[11px]">Quiz</span>
+      <div
+        class="w-8 h-7 rounded-xl flex items-center justify-center transition-colors"
+        :class="isActive('/quiz') ? 'bg-[#F3E8FF] text-[#661190]' : ''"
+      >
+        <PhTrophy :size="20" :weight="isActive('/quiz') ? 'fill' : 'duotone'" />
+      </div>
+      <span class="text-[11px] leading-none">Quiz</span>
     </RouterLink>
   </nav>
 </template>

@@ -11,6 +11,7 @@ import {
   PhShieldCheck,
   PhSparkle,
   PhArrowRight,
+  PhLockKey,
   PhX,
 } from '@phosphor-icons/vue'
 
@@ -25,9 +26,17 @@ const selectedPerson = ref<ParticipantLookupItem | null>(null)
 const submitting = ref(false)
 const errMsg = ref('')
 
+const checkinEnabled = computed(() => eventStore.info?.checkin_enabled !== false)
+
+const activeSession = computed(() => eventStore.info?.active_checkin_session || 'MORNING')
+
 const activeSessionLabel = computed(() =>
-  eventStore.info?.active_checkin_session === 'NIGHT' ? 'Sesi Malam (20.00 WIB)' : 'Sesi Pagi (07.30 WIB)'
+  activeSession.value === 'NIGHT' ? 'Sesi Malam (20.00 WIB)' : 'Sesi Pagi (07.30 WIB)'
 )
+
+function isAlreadyCheckedInActiveSession(p: ParticipantLookupItem) {
+  return activeSession.value === 'NIGHT' ? p.night_checked_in : p.morning_checked_in
+}
 
 const filteredList = computed(() => {
   const q = search.value.trim().toLowerCase()
@@ -49,6 +58,12 @@ async function loadData() {
   }
 }
 
+function selectParticipant(p: ParticipantLookupItem) {
+  if (!checkinEnabled.value) return
+  if (isAlreadyCheckedInActiveSession(p)) return
+  selectedPerson.value = p
+}
+
 async function confirmCheckIn() {
   if (!selectedPerson.value) return
   submitting.value = true
@@ -64,26 +79,32 @@ async function confirmCheckIn() {
   }
 }
 
-onMounted(loadData)
+onMounted(() => {
+  loadData()
+  eventStore.connectSSE({
+    onSettingsUpdated: loadData,
+    onAttendanceUpdated: loadData,
+  })
+})
 </script>
 
 <template>
-  <div class="min-h-screen elok-grid-bg text-[#2B0942] px-4 pt-6 pb-16">
+  <div class="min-h-[100dvh] elok-grid-bg text-[#2B0942] px-4 pt-5 pb-16">
     <div class="max-w-md mx-auto space-y-4">
       <!-- Header Brand -->
-      <div class="flex items-center justify-between">
-        <div class="flex items-center gap-2.5">
-          <div class="w-10 h-10 rounded-xl elok-purple-grad flex items-center justify-center text-white shadow-sm">
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="w-10 h-10 rounded-xl elok-purple-grad flex items-center justify-center text-white shadow-sm shrink-0">
             <PhQrCode :size="22" weight="duotone" />
           </div>
-          <div>
-            <div class="text-xs font-extrabold tracking-wider uppercase text-[#911CCB]">ELOKHUB · PRESENSI</div>
-            <h1 class="text-base font-bold text-[#2B0942]">{{ eventStore.info?.event_title || 'Annual Meeting 2027' }}</h1>
+          <div class="min-w-0">
+            <div class="text-[11px] font-extrabold tracking-wider uppercase text-[#911CCB]">ELOKHUB · PRESENSI</div>
+            <h1 class="text-base font-bold text-[#2B0942] truncate">{{ eventStore.info?.event_title || 'Annual Meeting 2027' }}</h1>
           </div>
         </div>
         <RouterLink
           to="/admin/login"
-          class="px-2.5 py-1.5 rounded-xl bg-white border border-[#DCDFF2] text-xs font-semibold text-[#661190] flex items-center gap-1 shadow-xs"
+          class="px-2.5 py-2 rounded-xl bg-white border border-[#DCDFF2] text-xs font-semibold text-[#661190] flex items-center gap-1 shadow-xs shrink-0"
         >
           <PhShieldCheck :size="15" weight="duotone" />
           Panitia
@@ -92,68 +113,96 @@ onMounted(loadData)
 
       <!-- Active Session Banner -->
       <div class="p-4 rounded-2xl elok-deep-grad text-white shadow-md space-y-1.5">
-        <div class="flex items-center justify-between text-xs text-[#E9D5FF]">
+        <div class="flex items-center justify-between text-xs text-[#E9D5FF] gap-2">
           <span class="flex items-center gap-1.5 font-semibold">
             <PhSparkle :size="15" weight="duotone" class="text-[#FDE68A]" />
             {{ activeSessionLabel }}
           </span>
-          <span>{{ eventStore.info?.venue_name }}</span>
+          <span class="truncate">{{ eventStore.info?.venue_name }}</span>
         </div>
         <p class="text-sm font-bold leading-snug">
-          Pilih nama Anda di bawah ini untuk mencatat kehadiran dan membuka Kartu Akses Personal.
+          {{ checkinEnabled ? 'Pilih nama Anda di bawah untuk mencatat kehadiran (1x per sesi) dan membuka Kartu Akses.' : 'Presensi QR sedang ditutup oleh panitia.' }}
         </p>
       </div>
 
-      <!-- Search Box -->
-      <div class="relative">
-        <PhMagnifyingGlass :size="18" weight="duotone" class="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#911CCB]" />
-        <input
-          v-model="search"
-          type="text"
-          placeholder="Cari nama atau divisi Anda..."
-          class="w-full pl-10 pr-4 py-3 rounded-2xl bg-white border border-[#DCDFF2] text-sm focus:outline-none focus:border-[#911CCB] shadow-xs"
-        />
+      <!-- Closed Check-In Notice -->
+      <div
+        v-if="!checkinEnabled"
+        class="p-6 rounded-3xl bg-white border border-[#DCDFF2] text-center space-y-2.5 shadow-xs"
+      >
+        <div class="w-12 h-12 rounded-2xl bg-[#F3E8FF] text-[#661190] mx-auto flex items-center justify-center">
+          <PhLockKey :size="24" weight="duotone" />
+        </div>
+        <h2 class="text-sm font-extrabold text-[#2B0942]">Presensi QR Ditutup Sementara</h2>
+        <p class="text-xs text-[#6B5B7B] leading-relaxed">
+          Pendaftaran presensi melalui QR umum saat ini sedang ditutup oleh panitia. Jika baru tiba di lokasi, silakan hubungi petugas LO di meja registrasi.
+        </p>
       </div>
 
-      <div v-if="errMsg" class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
-        {{ errMsg }}
-      </div>
+      <template v-else>
+        <!-- Search Box -->
+        <div class="relative">
+          <PhMagnifyingGlass :size="18" weight="duotone" class="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#911CCB]" />
+          <input
+            v-model="search"
+            type="text"
+            placeholder="Cari nama atau divisi Anda..."
+            class="w-full pl-10 pr-4 py-3 rounded-2xl bg-white border border-[#DCDFF2] text-sm focus:outline-none focus:border-[#911CCB] shadow-xs"
+          />
+        </div>
 
-      <!-- Participant List -->
-      <div v-if="loadingList" class="text-center py-10 text-xs text-[#6B5B7B]">
-        Memuat daftar peserta...
-      </div>
+        <div v-if="errMsg" class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
+          {{ errMsg }}
+        </div>
 
-      <div v-else class="space-y-2">
-        <button
-          v-for="p in filteredList"
-          :key="p.id"
-          @click="selectedPerson = p"
-          class="w-full text-left p-3.5 rounded-2xl bg-white border border-[#DCDFF2] hover:border-[#911CCB] transition-all flex items-center justify-between gap-3 shadow-xs active:scale-[0.99]"
-        >
-          <div class="min-w-0">
-            <div class="font-bold text-sm text-[#2B0942] truncate">{{ p.full_name }}</div>
-            <div class="text-xs text-[#6B5B7B] truncate mt-0.5">
-              {{ p.division }} <span v-if="p.role_title">· {{ p.role_title }}</span>
+        <!-- Participant List -->
+        <div v-if="loadingList" class="text-center py-10 text-xs text-[#6B5B7B]">
+          Memuat daftar peserta...
+        </div>
+
+        <div v-else class="space-y-2">
+          <button
+            v-for="p in filteredList"
+            :key="p.id"
+            @click="selectParticipant(p)"
+            :disabled="isAlreadyCheckedInActiveSession(p)"
+            class="w-full text-left p-3.5 rounded-2xl border transition-all flex items-center justify-between gap-3 shadow-xs"
+            :class="
+              isAlreadyCheckedInActiveSession(p)
+                ? 'bg-white/60 border-[#DCDFF2] opacity-75 cursor-not-allowed'
+                : 'bg-white border-[#DCDFF2] hover:border-[#911CCB] active:scale-[0.99]'
+            "
+          >
+            <div class="min-w-0">
+              <div class="font-bold text-sm text-[#2B0942] truncate">{{ p.full_name }}</div>
+              <div class="text-xs text-[#6B5B7B] truncate mt-0.5">
+                {{ p.division }} <span v-if="p.role_title">· {{ p.role_title }}</span>
+              </div>
             </div>
-          </div>
-          <div class="flex items-center gap-2 shrink-0">
-            <span
-              v-if="p.morning_checked_in"
-              class="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[11px] font-semibold flex items-center gap-1"
-            >
-              <PhCheckCircle :size="13" weight="duotone" /> Pagi
-            </span>
-            <span
-              v-if="p.night_checked_in"
-              class="px-2 py-0.5 rounded-full bg-[#F3E8FF] text-[#661190] text-[11px] font-semibold flex items-center gap-1"
-            >
-              <PhCheckCircle :size="13" weight="duotone" /> Malam
-            </span>
-            <PhArrowRight :size="16" weight="bold" class="text-[#911CCB]" />
-          </div>
-        </button>
-      </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <span
+                v-if="p.morning_checked_in"
+                class="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[11px] font-semibold flex items-center gap-1"
+              >
+                <PhCheckCircle :size="13" weight="duotone" /> Pagi
+              </span>
+              <span
+                v-if="p.night_checked_in"
+                class="px-2 py-0.5 rounded-full bg-[#F3E8FF] text-[#661190] text-[11px] font-semibold flex items-center gap-1"
+              >
+                <PhCheckCircle :size="13" weight="duotone" /> Malam
+              </span>
+              <span
+                v-if="isAlreadyCheckedInActiveSession(p)"
+                class="px-2 py-0.5 rounded-full bg-[#EDEAF5] text-[#6B5B7B] text-[10px] font-bold"
+              >
+                Terkunci
+              </span>
+              <PhArrowRight v-else :size="16" weight="bold" class="text-[#911CCB]" />
+            </div>
+          </button>
+        </div>
+      </template>
     </div>
 
     <!-- Confirmation Modal -->
@@ -174,7 +223,7 @@ onMounted(loadData)
         </div>
 
         <p class="text-xs text-[#6B5B7B] bg-[#F4F2FA] p-3 rounded-xl leading-relaxed">
-          Dengan menekan tombol di bawah, kehadiran Anda pada <strong>{{ activeSessionLabel }}</strong> akan dicatat dan perangkat ini otomatis tersambung sebagai kartu akses Anda.
+          Dengan menekan tombol di bawah, kehadiran Anda pada <strong>{{ activeSessionLabel }}</strong> akan dicatat (1x per sesi) dan HP ini otomatis tersambung sebagai kartu akses Anda.
         </p>
 
         <div class="flex gap-2.5">

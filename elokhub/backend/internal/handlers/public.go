@@ -73,6 +73,7 @@ func (h *Handler) GetEventInfo(c *fiber.Ctx) error {
 		"dresscode_day":                  settings["dresscode_day"],
 		"dresscode_night":                settings["dresscode_night"],
 		"yel_yel_lyrics":                 settings["yel_yel_lyrics"],
+		"checkin_enabled":                settings["checkin_enabled"] != "false",
 		"active_checkin_session":         settings["active_checkin_session"],
 		"room_reveal_enabled":            settings["room_reveal_enabled"] == "true",
 		"allow_participant_photo_upload": settings["allow_participant_photo_upload"] == "true",
@@ -156,6 +157,9 @@ func (h *Handler) SelfCheckIn(c *fiber.Ctx) error {
 	if err != nil {
 		return errJSON(c, fiber.StatusInternalServerError, "gagal membaca sesi aktif")
 	}
+	if settings["checkin_enabled"] == "false" {
+		return errJSON(c, fiber.StatusForbidden, "presensi QR sedang ditutup oleh panitia")
+	}
 
 	sess := strings.ToUpper(strings.TrimSpace(body.SessionCode))
 	if sess != "MORNING" && sess != "NIGHT" {
@@ -176,6 +180,12 @@ func (h *Handler) SelfCheckIn(c *fiber.Ctx) error {
 	}
 	if err != nil {
 		return errJSON(c, fiber.StatusNotFound, "peserta tidak ditemukan")
+	}
+
+	var alreadyCount int
+	_ = h.DB.QueryRow(`SELECT COUNT(*) FROM attendances WHERE participant_id = ? AND session_code = ?`, pID, sess).Scan(&alreadyCount)
+	if alreadyCount > 0 && body.QRToken == "" {
+		return errJSON(c, fiber.StatusConflict, "Peserta ini sudah tercatat hadir pada sesi ini. Hubungi LO jika perlu pindah perangkat.")
 	}
 
 	method := "SELF_QR"

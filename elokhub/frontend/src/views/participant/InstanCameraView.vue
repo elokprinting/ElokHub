@@ -101,7 +101,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="min-h-screen bg-[#0B0910] text-white flex flex-col justify-between px-4 py-5 select-none">
+  <div class="min-h-[100dvh] bg-[#0B0910] text-white flex flex-col justify-between px-4 pt-4 pb-6 select-none" style="padding-bottom: max(1.5rem, env(safe-area-inset-bottom, 1.5rem))">
     <!-- Top Bar -->
     <div class="max-w-md w-full mx-auto flex items-center justify-between">
       <button

@@ -121,12 +121,40 @@ func TestElokHubCoreFlowsAndSecurity(t *testing.T) {
 	}
 	yusufToken := pass["qr_token"].(string)
 
+	// 4b. Duplicate self check-in for the same session must be rejected (409)
+	code, _ = doJSONReq(t, fiberApp, "POST", "/api/public/checkin/self", "", map[string]interface{}{
+		"participant_id": yusufID,
+		"session_code":   "MORNING",
+	})
+	if code != http.StatusConflict {
+		t.Errorf("expected 409 on duplicate self check-in for same session, got %d", code)
+	}
+
 	// 5. Admin Login with shared passcode
 	code, loginResp := doJSONReq(t, fiberApp, "POST", "/api/admin/login", "", map[string]string{"passcode": "ELOK2027"})
 	if code != http.StatusOK {
 		t.Fatalf("admin login status=%d", code)
 	}
 	adminJWT := loginResp["data"].(map[string]interface{})["token"].(string)
+
+	// 5b. Admin closes QR check-in -> self check-in must return 403
+	code, _ = doJSONReq(t, fiberApp, "PUT", "/api/admin/settings", adminJWT, map[string]string{
+		"checkin_enabled": "false",
+	})
+	if code != http.StatusOK {
+		t.Fatalf("close checkin status=%d", code)
+	}
+	code, _ = doJSONReq(t, fiberApp, "POST", "/api/public/checkin/self", "", map[string]interface{}{
+		"participant_id": yusufID,
+		"session_code":   "NIGHT",
+	})
+	if code != http.StatusForbidden {
+		t.Errorf("expected 403 when checkin_enabled=false, got %d", code)
+	}
+	// Re-open QR check-in
+	_, _ = doJSONReq(t, fiberApp, "PUT", "/api/admin/settings", adminJWT, map[string]string{
+		"checkin_enabled": "true",
+	})
 
 	// 6. Unlock rooms & reveal venue via Admin Settings
 	code, _ = doJSONReq(t, fiberApp, "PUT", "/api/admin/settings", adminJWT, map[string]string{

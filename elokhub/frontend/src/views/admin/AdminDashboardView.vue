@@ -321,15 +321,26 @@ onMounted(async () => {
         <div class="lg:col-span-7 bg-white rounded-2xl border border-[#DCDFF2] p-5 space-y-4 text-xs">
           <h2 class="text-sm font-extrabold">Sakelar Hari-H &amp; Kerahasiaan</h2>
 
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <button
+              @click="toggleSetting('checkin_enabled', adminStore.dashboard.settings.checkin_enabled || 'true')"
+              class="p-3.5 rounded-2xl border text-left transition-all"
+              :class="(adminStore.dashboard.settings.checkin_enabled || 'true') === 'true' ? 'bg-emerald-50 border-emerald-300' : 'bg-rose-50 border-rose-300'"
+            >
+              <div class="font-bold">Akses Presensi QR</div>
+              <div class="mt-1 font-extrabold text-[#661190]">
+                {{ (adminStore.dashboard.settings.checkin_enabled || 'true') === 'true' ? 'DIBUKA' : 'DITUTUP PANITIA' }}
+              </div>
+            </button>
+
             <button
               @click="toggleSetting('room_reveal_enabled', adminStore.dashboard.settings.room_reveal_enabled)"
               class="p-3.5 rounded-2xl border text-left transition-all"
               :class="adminStore.dashboard.settings.room_reveal_enabled === 'true' ? 'bg-emerald-50 border-emerald-300' : 'bg-[#F4F2FA] border-[#DCDFF2]'"
             >
-              <div class="font-bold">Buka Pasangan Kamar (16.50–17.00)</div>
+              <div class="font-bold">Pasangan Kamar (17.00)</div>
               <div class="mt-1 font-extrabold text-[#661190]">
-                {{ adminStore.dashboard.settings.room_reveal_enabled === 'true' ? 'TERBUKA UNTUK PESERTA' : 'TERKUNCI (AMAN)' }}
+                {{ adminStore.dashboard.settings.room_reveal_enabled === 'true' ? 'TERBUKA' : 'TERKUNCI' }}
               </div>
             </button>
 
@@ -338,9 +349,9 @@ onMounted(async () => {
               class="p-3.5 rounded-2xl border text-left transition-all"
               :class="adminStore.dashboard.settings.reveal_venue_name === 'true' ? 'bg-emerald-50 border-emerald-300' : 'bg-[#F4F2FA] border-[#DCDFF2]'"
             >
-              <div class="font-bold">Nama Hotel (ASTON Jambi)</div>
+              <div class="font-bold">Nama Hotel (ASTON)</div>
               <div class="mt-1 font-extrabold text-[#661190]">
-                {{ adminStore.dashboard.settings.reveal_venue_name === 'true' ? 'DITAMPILKAN' : 'DISAMARKAN (Hotel Bintang 4)' }}
+                {{ adminStore.dashboard.settings.reveal_venue_name === 'true' ? 'DITAMPILKAN' : 'DISAMARKAN' }}
               </div>
             </button>
           </div>

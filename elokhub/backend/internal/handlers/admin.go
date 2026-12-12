@@ -556,6 +556,7 @@ func (h *Handler) AdminUpdateSettings(c *fiber.Ctx) error {
 		"dresscode_day":                  true,
 		"dresscode_night":                true,
 		"yel_yel_lyrics":                 true,
+		"checkin_enabled":                true,
 		"active_checkin_session":         true,
 		"room_reveal_enabled":            true,
 		"allow_participant_photo_upload": true,

@@ -29,3 +29,16 @@
 .elok-deep-grad {
   background: linear-gradient(145deg, #2B0942 0%, #661190 65%, #8F1BC9 100%);
 }
+
+html, body {
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior-y: contain;
+}
+
+.pb-safe-dock {
+  padding-bottom: calc(6.5rem + env(safe-area-inset-bottom, 0px));
+}
+
+.bottom-dock-safe {
+  bottom: max(0.75rem, env(safe-area-inset-bottom, 0.75rem));
+}

@@ -51,6 +51,7 @@ export interface EventInfo {
   dresscode_day: string
   dresscode_night: string
   yel_yel_lyrics: string
+  checkin_enabled: boolean
   active_checkin_session: 'MORNING' | 'NIGHT'
   room_reveal_enabled: boolean
   allow_participant_photo_upload: boolean

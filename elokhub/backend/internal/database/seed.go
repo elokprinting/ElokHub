@@ -75,6 +75,7 @@ func seedSettings(db *sql.DB) error {
 		"dresscode_day":                  "Kemeja Elok Corp + Bawahan Krem (selain jeans)",
 		"dresscode_night":                "Baseball Jersey + Bawahan menyesuaikan",
 		"yel_yel_lyrics":                 yelYelText,
+		"checkin_enabled":                "true",
 		"active_checkin_session":         "MORNING",
 		"room_reveal_enabled":            "false",
 		"allow_participant_photo_upload": "true",

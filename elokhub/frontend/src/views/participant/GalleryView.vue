@@ -2,7 +2,12 @@
 import { ref, computed, onMounted, watch } from 'vue'
 import { useEventStore } from '../../stores/event'
 import { useParticipantStore } from '../../stores/participant'
-import { renderPhotoboothCanvas, type PhotoboothLayout, type PhotoboothTheme } from '../../composables/usePhotobooth'
+import {
+  renderPhotoboothCanvas,
+  PHOTOBOOTH_THEMES,
+  type PhotoboothLayout,
+  type PhotoboothTheme,
+} from '../../composables/usePhotobooth'
 import MobileBottomDock from '../../components/MobileBottomDock.vue'
 import type { ReactionCode } from '../../types/elok'
 import {
@@ -13,6 +18,7 @@ import {
   PhImages,
   PhFilmStrip,
   PhDownloadSimple,
+  PhShareNetwork,
   PhCheckCircle,
   PhPlus,
   PhArrowSquareOut,
@@ -29,7 +35,7 @@ const categories = ['Semua', 'Instan Momen', 'Pembukaan', 'Evaluasi & Launching'
 const selectedUrls = ref<string[]>([])
 const pbLayout = ref<PhotoboothLayout>('strip3')
 const pbTheme = ref<PhotoboothTheme>('elok_purple')
-const pbLabel = ref('ELOK 2027 XPANSION')
+const pbLabel = ref('ELOK 2027 · XPANSION')
 const pbCanvas = ref<HTMLCanvasElement | null>(null)
 const pbRendering = ref(false)
 const pbError = ref('')
@@ -70,6 +76,7 @@ async function generatePhotobooth() {
       layout: pbLayout.value,
       theme: pbTheme.value,
       customLabel: pbLabel.value,
+      venueLabel: eventStore.info?.venue_name || 'ASTON Jambi',
     })
   } catch (e: any) {
     pbError.value = e.message || 'Gagal merender Photobooth Strip'
@@ -81,9 +88,28 @@ async function generatePhotobooth() {
 function downloadPhotoboothPNG() {
   if (!pbCanvas.value) return
   const link = document.createElement('a')
-  link.download = `Elok2027_Photobooth_${Date.now()}.png`
+  link.download = `Elok2027_Photobooth_${pbTheme.value}_${Date.now()}.png`
   link.href = pbCanvas.value.toDataURL('image/png')
   link.click()
+}
+
+async function sharePhotoboothPNG() {
+  if (!pbCanvas.value) return
+  const blob = await new Promise<Blob | null>((resolve) => pbCanvas.value!.toBlob(resolve, 'image/png'))
+  if (!blob) return downloadPhotoboothPNG()
+  const file = new File([blob], 'Elok2027_Photobooth.png', { type: 'image/png' })
+  if (navigator.share && navigator.canShare?.({ files: [file] })) {
+    try {
+      await navigator.share({
+        title: 'Elok 2027 Xpansion Photobooth',
+        files: [file],
+      })
+      return
+    } catch {
+      // user cancelled or unsupported -> fallback download
+    }
+  }
+  downloadPhotoboothPNG()
 }
 
 async function sendReaction(photoId: number, emoji: ReactionCode) {
@@ -105,6 +131,12 @@ watch([selectedUrls, pbLayout, pbTheme, pbLabel], () => {
   }
 }, { deep: true })
 
+watch(viewMode, (m) => {
+  if (m === 'photobooth' && selectedUrls.value.length >= neededCount.value) {
+    setTimeout(generatePhotobooth, 50)
+  }
+})
+
 onMounted(async () => {
   await Promise.all([
     eventStore.fetchEventInfo(),
@@ -115,19 +147,19 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="min-h-screen elok-grid-bg text-[#2B0942] px-4 pt-4 pb-28">
+  <div class="min-h-[100dvh] elok-grid-bg text-[#2B0942] px-4 pt-4 pb-safe-dock">
     <div class="max-w-md mx-auto space-y-4">
       <!-- Header & Mode Switch -->
-      <div class="flex items-center justify-between">
-        <div>
+      <div class="flex items-center justify-between gap-2">
+        <div class="min-w-0">
           <div class="text-[11px] font-extrabold tracking-wider uppercase text-[#911CCB]">GALERI &amp; PHOTOBOOTH</div>
-          <h1 class="text-lg font-extrabold text-[#2B0942]">Momen Annual Meeting</h1>
+          <h1 class="text-lg font-extrabold text-[#2B0942] truncate">Momen Annual Meeting</h1>
         </div>
         <a
           v-if="eventStore.info?.gdrive_documentation_url"
           :href="eventStore.info.gdrive_documentation_url"
           target="_blank"
-          class="px-2.5 py-1.5 rounded-xl bg-white border border-[#DCDFF2] text-xs font-bold text-[#661190] flex items-center gap-1"
+          class="px-2.5 py-1.5 rounded-xl bg-white border border-[#DCDFF2] text-xs font-bold text-[#661190] flex items-center gap-1 shrink-0"
         >
           <PhArrowSquareOut :size="14" weight="duotone" /> Drive
         </a>
@@ -136,14 +168,14 @@ onMounted(async () => {
       <div class="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-white border border-[#DCDFF2]">
         <button
           @click="viewMode = 'feed'"
-          class="py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all"
+          class="py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all"
           :class="viewMode === 'feed' ? 'elok-purple-grad text-white shadow-xs' : 'text-[#6B5B7B]'"
         >
           <PhImages :size="16" weight="duotone" /> Feed Instan ({{ eventStore.photos.length }})
         </button>
         <button
           @click="viewMode = 'photobooth'"
-          class="py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all"
+          class="py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all"
           :class="viewMode === 'photobooth' ? 'elok-purple-grad text-white shadow-xs' : 'text-[#6B5B7B]'"
         >
           <PhFilmStrip :size="16" weight="duotone" /> Photobooth Strip
@@ -174,11 +206,11 @@ onMounted(async () => {
           class="rounded-3xl bg-white border border-[#DCDFF2] overflow-hidden shadow-xs"
         >
           <div class="px-4 py-2.5 flex items-center justify-between text-xs">
-            <div>
+            <div class="min-w-0 truncate">
               <span class="font-bold text-[#2B0942]">{{ ph.uploader_name }}</span>
               <span class="text-[#6B5B7B]"> · {{ ph.uploader_division }}</span>
             </div>
-            <span class="px-2 py-0.5 rounded-full bg-[#F4F2FA] text-[#661190] text-[10px] font-bold">
+            <span class="px-2 py-0.5 rounded-full bg-[#F4F2FA] text-[#661190] text-[10px] font-bold shrink-0">
               {{ ph.category }}
             </span>
           </div>
@@ -188,33 +220,33 @@ onMounted(async () => {
           <div class="p-3.5 space-y-2.5">
             <p v-if="ph.caption" class="text-xs text-[#2B0942] font-medium">{{ ph.caption }}</p>
 
-            <div class="flex items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center justify-between gap-2">
               <!-- Phosphor Duotone Vector Reactions (Zero Unicode Emoji) -->
               <div class="flex items-center gap-1.5">
                 <button
                   @click="sendReaction(ph.id, 'FIRE')"
-                  class="px-2.5 py-1 rounded-full border text-xs font-bold flex items-center gap-1 transition-all"
+                  class="px-2.5 py-1.5 rounded-full border text-xs font-bold flex items-center gap-1 transition-all"
                   :class="ph.my_reaction === 'FIRE' ? 'bg-[#661190] text-white border-[#661190]' : 'bg-[#F4F2FA] text-[#661190] border-[#DCDFF2]'"
                 >
                   <PhFlame :size="15" weight="duotone" /> {{ ph.reactions?.FIRE || 0 }}
                 </button>
                 <button
                   @click="sendReaction(ph.id, 'HEART')"
-                  class="px-2.5 py-1 rounded-full border text-xs font-bold flex items-center gap-1 transition-all"
+                  class="px-2.5 py-1.5 rounded-full border text-xs font-bold flex items-center gap-1 transition-all"
                   :class="ph.my_reaction === 'HEART' ? 'bg-[#661190] text-white border-[#661190]' : 'bg-[#F4F2FA] text-[#661190] border-[#DCDFF2]'"
                 >
                   <PhHeart :size="15" weight="duotone" /> {{ ph.reactions?.HEART || 0 }}
                 </button>
                 <button
                   @click="sendReaction(ph.id, 'CLAP')"
-                  class="px-2.5 py-1 rounded-full border text-xs font-bold flex items-center gap-1 transition-all"
+                  class="px-2.5 py-1.5 rounded-full border text-xs font-bold flex items-center gap-1 transition-all"
                   :class="ph.my_reaction === 'CLAP' ? 'bg-[#661190] text-white border-[#661190]' : 'bg-[#F4F2FA] text-[#661190] border-[#DCDFF2]'"
                 >
                   <PhHandsClapping :size="15" weight="duotone" /> {{ ph.reactions?.CLAP || 0 }}
                 </button>
                 <button
                   @click="sendReaction(ph.id, 'SPARKLE')"
-                  class="px-2.5 py-1 rounded-full border text-xs font-bold flex items-center gap-1 transition-all"
+                  class="px-2.5 py-1.5 rounded-full border text-xs font-bold flex items-center gap-1 transition-all"
                   :class="ph.my_reaction === 'SPARKLE' ? 'bg-[#661190] text-white border-[#661190]' : 'bg-[#F4F2FA] text-[#661190] border-[#DCDFF2]'"
                 >
                   <PhSparkle :size="15" weight="duotone" /> {{ ph.reactions?.SPARKLE || 0 }}
@@ -223,7 +255,7 @@ onMounted(async () => {
 
               <button
                 @click="togglePhotoSelection(ph.url); viewMode = 'photobooth'"
-                class="px-2.5 py-1 rounded-xl bg-[#F3E8FF] text-[#661190] text-[11px] font-bold"
+                class="px-2.5 py-1.5 rounded-xl bg-[#F3E8FF] text-[#661190] text-[11px] font-bold"
               >
                 + Photobooth
               </button>
@@ -234,16 +266,17 @@ onMounted(async () => {
 
       <!-- PHOTOBOOTH STRIP BUILDER -->
       <div v-if="viewMode === 'photobooth'" class="space-y-4">
+        <!-- Step 1: Select Photos -->
         <div class="p-4 rounded-2xl bg-white border border-[#DCDFF2] space-y-3 text-xs">
-          <div class="flex items-center justify-between">
+          <div class="flex items-center justify-between gap-2">
             <span class="font-bold text-sm">1. Pilih {{ neededCount }} Foto Terbaik ({{ selectedUrls.length }}/{{ neededCount }})</span>
-            <label class="px-2.5 py-1.5 rounded-xl bg-[#F3E8FF] text-[#661190] font-bold cursor-pointer flex items-center gap-1">
+            <label class="px-3 py-1.5 rounded-xl bg-[#F3E8FF] text-[#661190] font-bold cursor-pointer flex items-center gap-1 shrink-0">
               <PhPlus :size="14" weight="bold" /> Dari HP
               <input type="file" accept="image/*" multiple class="hidden" @change="addLocalPhonePhoto" />
             </label>
           </div>
 
-          <div class="grid grid-cols-4 gap-2 max-h-48 overflow-y-auto">
+          <div class="grid grid-cols-4 gap-2 max-h-44 overflow-y-auto">
             <button
               v-for="ph in eventStore.photos"
               :key="ph.id"
@@ -254,47 +287,73 @@ onMounted(async () => {
               <img :src="ph.url" class="w-full h-full object-cover" />
               <div
                 v-if="selectedUrls.includes(ph.url)"
-                class="absolute inset-0 bg-[#661190]/40 flex items-center justify-center text-white"
+                class="absolute inset-0 bg-[#661190]/45 flex items-center justify-center text-white"
               >
                 <PhCheckCircle :size="22" weight="fill" />
               </div>
             </button>
           </div>
 
-          <div class="grid grid-cols-2 gap-2 pt-2 border-t border-[#DCDFF2]">
-            <div>
-              <label class="font-semibold text-[#6B5B7B] block mb-1">Tata Letak</label>
-              <select v-model="pbLayout" class="w-full p-2 rounded-xl border border-[#DCDFF2] bg-[#F4F2FA] font-semibold">
-                <option value="strip3">Strip 3 Foto</option>
-                <option value="strip4">Strip 4 Foto</option>
-                <option value="grid2x2">Grid 2x2 (4 Foto)</option>
-              </select>
+          <!-- Step 2: Layout Selector -->
+          <div class="pt-2 border-t border-[#DCDFF2] space-y-1.5">
+            <label class="font-bold text-[#2B0942] block">2. Tata Letak Strip</label>
+            <div class="grid grid-cols-3 gap-2">
+              <button
+                v-for="ly in ([
+                  { id: 'strip3', label: 'Strip 3 Foto' },
+                  { id: 'strip4', label: 'Strip 4 Foto' },
+                  { id: 'grid2x2', label: 'Grid 2×2' },
+                ] as const)"
+                :key="ly.id"
+                @click="pbLayout = ly.id"
+                class="py-2 px-2 rounded-xl font-bold border transition-all"
+                :class="pbLayout === ly.id ? 'elok-purple-grad text-white border-transparent' : 'bg-[#F4F2FA] text-[#6B5B7B] border-[#DCDFF2]'"
+              >
+                {{ ly.label }}
+              </button>
             </div>
-            <div>
-              <label class="font-semibold text-[#6B5B7B] block mb-1">Tema Bingkai</label>
-              <select v-model="pbTheme" class="w-full p-2 rounded-xl border border-[#DCDFF2] bg-[#F4F2FA] font-semibold">
-                <option value="elok_purple">Elok Royal Purple</option>
-                <option value="lavender_gold">Lavender &amp; Gold</option>
-                <option value="midnight_xpansion">Midnight Xpansion</option>
-              </select>
+          </div>
+
+          <!-- Step 3: 4 Visual ELOK 2027 XPANSION Themes -->
+          <div class="pt-2 border-t border-[#DCDFF2] space-y-2">
+            <label class="font-bold text-[#2B0942] block">3. Pilih Tema Frame ELOK 2027 XPANSION (4 Tema)</label>
+            <div class="grid grid-cols-2 gap-2">
+              <button
+                v-for="tm in PHOTOBOOTH_THEMES"
+                :key="tm.id"
+                @click="pbTheme = tm.id"
+                class="p-2.5 rounded-2xl border-2 text-left transition-all flex items-center gap-2.5"
+                :class="pbTheme === tm.id ? 'border-[#911CCB] bg-[#F3E8FF]/40' : 'border-[#DCDFF2] bg-white'"
+              >
+                <div
+                  class="w-9 h-12 rounded-lg shrink-0 border flex items-center justify-center text-[9px] font-extrabold"
+                  :style="{ background: tm.previewBg, borderColor: tm.previewAccent, color: tm.previewAccent }"
+                >
+                  27
+                </div>
+                <div class="min-w-0">
+                  <div class="font-extrabold text-[#2B0942] truncate">{{ tm.name }}</div>
+                  <div class="text-[11px] text-[#6B5B7B] truncate">{{ tm.subtitle }}</div>
+                </div>
+              </button>
             </div>
           </div>
 
           <div>
-            <label class="font-semibold text-[#6B5B7B] block mb-1">Teks Footer Kartu</label>
+            <label class="font-semibold text-[#6B5B7B] block mb-1">Teks Keterangan Kartu (Opsional)</label>
             <input
               v-model="pbLabel"
               maxlength="36"
               type="text"
-              class="w-full p-2 rounded-xl border border-[#DCDFF2] bg-[#F4F2FA] font-semibold"
+              class="w-full p-2.5 rounded-xl border border-[#DCDFF2] bg-[#F4F2FA] font-semibold"
             />
           </div>
         </div>
 
-        <!-- Canvas Result -->
+        <!-- Canvas Preview & Export -->
         <div class="p-4 rounded-2xl bg-white border border-[#DCDFF2] flex flex-col items-center space-y-3">
-          <div v-if="selectedUrls.length < neededCount" class="py-8 text-center text-xs text-[#6B5B7B]">
-            Pilih {{ neededCount - selectedUrls.length }} foto lagi untuk merender bingkai Photobooth.
+          <div v-if="selectedUrls.length < neededCount" class="py-8 text-center text-xs text-[#6B5B7B] leading-relaxed">
+            Pilih <strong>{{ neededCount - selectedUrls.length }} foto lagi</strong> dari galeri di atas atau tekan <strong>+ Dari HP</strong> untuk merender Photobooth Strip.
           </div>
           <canvas
             v-show="selectedUrls.length >= neededCount"
@@ -304,15 +363,24 @@ onMounted(async () => {
 
           <p v-if="pbError" class="text-xs text-rose-600 font-semibold">{{ pbError }}</p>
 
-          <button
-            v-if="selectedUrls.length >= neededCount"
-            @click="downloadPhotoboothPNG"
-            :disabled="pbRendering"
-            class="w-full py-3 rounded-xl elok-purple-grad text-white text-xs font-bold flex items-center justify-center gap-2 shadow-md"
-          >
-            <PhDownloadSimple :size="18" weight="duotone" />
-            Unduh Photobooth Strip (PNG HD)
-          </button>
+          <div v-if="selectedUrls.length >= neededCount" class="w-full grid grid-cols-2 gap-2">
+            <button
+              @click="downloadPhotoboothPNG"
+              :disabled="pbRendering"
+              class="py-3 px-3 rounded-xl elok-purple-grad text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-md"
+            >
+              <PhDownloadSimple :size="17" weight="duotone" />
+              Unduh PNG HD
+            </button>
+            <button
+              @click="sharePhotoboothPNG"
+              :disabled="pbRendering"
+              class="py-3 px-3 rounded-xl bg-[#F3E8FF] text-[#661190] text-xs font-bold flex items-center justify-center gap-1.5"
+            >
+              <PhShareNetwork :size="17" weight="duotone" />
+              Bagikan
+            </button>
+          </div>
         </div>
       </div>
     </div>
