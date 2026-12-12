@@ -134,6 +134,15 @@ type QuizLiveState struct {
 	EndsAtUnixMs     int64  `json:"ends_at_unix_ms"`
 }
 
+type StageState struct {
+	Mode           string `json:"mode"`        // "WELCOME" | "RUNDOWN_DAY1" | "RUNDOWN_DAY2" | "LIVE_AGENDA" | "LAUNCHING" | "TIMER_FOCUS" | "PHOTO_WALL" | "QUIZ_LIVE" | "CUSTOM_SLIDE"
+	LaunchStep     int    `json:"launch_step"` // 3, 2, 1, 0 (0 = Reveal!)
+	CustomBadge    string `json:"custom_badge"`
+	CustomTitle    string `json:"custom_title"`
+	CustomSubtitle string `json:"custom_subtitle"`
+	UpdatedAtMs    int64  `json:"updated_at_ms"`
+}
+
 type LOContact struct {
 	Name  string `json:"name"`
 	Role  string `json:"role"`

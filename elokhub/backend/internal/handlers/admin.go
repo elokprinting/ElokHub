@@ -649,6 +649,56 @@ func (h *Handler) AdminTimekeeperControl(c *fiber.Ctx) error {
 	return okJSON(c, "Timer diperbarui", st)
 }
 
+func (h *Handler) AdminStageControl(c *fiber.Ctx) error {
+	var body struct {
+		Mode           string `json:"mode"`
+		LaunchStep     *int   `json:"launch_step"`
+		CustomBadge    string `json:"custom_badge"`
+		CustomTitle    string `json:"custom_title"`
+		CustomSubtitle string `json:"custom_subtitle"`
+	}
+	if err := c.BodyParser(&body); err != nil {
+		return errJSON(c, fiber.StatusBadRequest, "format kontrol panggung tidak valid")
+	}
+
+	st := h.getStageState()
+	allowedModes := map[string]bool{
+		"WELCOME":      true,
+		"RUNDOWN_DAY1": true,
+		"RUNDOWN_DAY2": true,
+		"LIVE_AGENDA":  true,
+		"LAUNCHING":    true,
+		"TIMER_FOCUS":  true,
+		"PHOTO_WALL":   true,
+		"QUIZ_LIVE":    true,
+		"CUSTOM_SLIDE": true,
+	}
+	if mode := strings.ToUpper(strings.TrimSpace(body.Mode)); mode != "" {
+		if !allowedModes[mode] {
+			return errJSON(c, fiber.StatusBadRequest, "mode panggung tidak dikenali")
+		}
+		st.Mode = mode
+	}
+	if body.LaunchStep != nil {
+		st.LaunchStep = *body.LaunchStep
+	}
+	if body.CustomBadge != "" {
+		st.CustomBadge = sanitizeText(body.CustomBadge, 80)
+	}
+	if body.CustomTitle != "" {
+		st.CustomTitle = sanitizeText(body.CustomTitle, 140)
+	}
+	if body.CustomSubtitle != "" {
+		st.CustomSubtitle = sanitizeText(body.CustomSubtitle, 240)
+	}
+
+	if err := h.saveStageState(st); err != nil {
+		return errJSON(c, fiber.StatusInternalServerError, "gagal menyimpan status layar panggung")
+	}
+	h.Hub.Broadcast("stage_updated", st)
+	return okJSON(c, "Layar panggung diperbarui", st)
+}
+
 func (h *Handler) AdminListQuizQuestions(c *fiber.Ctx) error {
 	rows, err := h.DB.Query(`
 		SELECT id, sort_order, question_text, option_a, option_b, option_c, option_d, correct_option, time_limit_sec, points_base

@@ -123,6 +123,63 @@ export const useAdminStore = defineStore('admin', () => {
     return res.data
   }
 
+  async function controlStage(payload: Record<string, any>) {
+    const res = await apiRequest(
+      '/api/admin/stage/control',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+      token.value
+    )
+    if (dashboard.value) {
+      dashboard.value.stage = res.data
+    }
+    return res.data
+  }
+
+  async function saveParticipant(payload: Record<string, any>) {
+    if (payload.id) {
+      await apiRequest(`/api/admin/participants/${payload.id}`, {
+        method: 'PUT',
+        body: JSON.stringify(payload),
+      }, token.value)
+    } else {
+      await apiRequest('/api/admin/participants', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }, token.value)
+    }
+    await Promise.all([fetchParticipants(), fetchDashboard(), fetchRooms()])
+  }
+
+  async function deleteParticipant(id: number) {
+    await apiRequest(`/api/admin/participants/${id}`, { method: 'DELETE' }, token.value)
+    await Promise.all([fetchParticipants(), fetchDashboard(), fetchRooms()])
+  }
+
+  async function importParticipants(rows: any[]) {
+    const res = await apiRequest<{ inserted: number }>('/api/admin/participants/import', {
+      method: 'POST',
+      body: JSON.stringify({ rows }),
+    }, token.value)
+    await Promise.all([fetchParticipants(), fetchDashboard(), fetchRooms()])
+    return res.data
+  }
+
+  async function updateRundownItem(id: number, payload: Record<string, any>) {
+    await apiRequest(`/api/admin/rundown/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }, token.value)
+    await fetchRundown()
+  }
+
+  async function deleteQuizQuestion(id: number) {
+    await apiRequest(`/api/admin/quiz/questions/${id}`, { method: 'DELETE' }, token.value)
+    await fetchQuizQuestions()
+  }
+
   return {
     token,
     dashboard,
@@ -145,5 +202,11 @@ export const useAdminStore = defineStore('admin', () => {
     updateRoomHandover,
     controlTimekeeper,
     controlQuiz,
+    controlStage,
+    saveParticipant,
+    deleteParticipant,
+    importParticipants,
+    updateRundownItem,
+    deleteQuizQuestion,
   }
 })

@@ -82,6 +82,22 @@ func (h *Handler) GetEventInfo(c *fiber.Ctx) error {
 		"contacts":                       contacts,
 		"rundown":                        rundown,
 		"timer":                          h.getTimerState(),
+		"stage":                          h.getStageState(),
+	})
+}
+
+func (h *Handler) GetStageState(c *fiber.Ctx) error {
+	var totalP, morningP, nightP int
+	_ = h.DB.QueryRow(`SELECT COUNT(*) FROM participants`).Scan(&totalP)
+	_ = h.DB.QueryRow(`SELECT COUNT(*) FROM attendances WHERE session_code = 'MORNING'`).Scan(&morningP)
+	_ = h.DB.QueryRow(`SELECT COUNT(*) FROM attendances WHERE session_code = 'NIGHT'`).Scan(&nightP)
+
+	return okJSON(c, "OK", fiber.Map{
+		"stage":         h.getStageState(),
+		"timer":         h.getTimerState(),
+		"total_pax":     totalP,
+		"morning_count": morningP,
+		"night_count":   nightP,
 	})
 }
 

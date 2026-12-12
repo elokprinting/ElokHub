@@ -8,6 +8,7 @@ import QuizNotesView from '../views/participant/QuizNotesView.vue'
 import StageWallView from '../views/stage/StageWallView.vue'
 import StageTimerView from '../views/stage/StageTimerView.vue'
 import StageQuizView from '../views/stage/StageQuizView.vue'
+import StageMasterView from '../views/stage/StageMasterView.vue'
 import AdminLoginView from '../views/admin/AdminLoginView.vue'
 import AdminDashboardView from '../views/admin/AdminDashboardView.vue'
 
@@ -21,6 +22,7 @@ const router = createRouter({
     { path: '/instan', component: InstanCameraView },
     { path: '/galeri', component: GalleryView },
     { path: '/quiz', component: QuizNotesView },
+    { path: '/stage', component: StageMasterView },
     { path: '/wall', component: StageWallView },
     { path: '/stage-timer', component: StageTimerView },
     { path: '/stage-quiz', component: StageQuizView },

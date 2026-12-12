@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import { apiRequest } from '../api/client'
-import type { EventInfo, MaterialItem, PhotoItem, TimerState } from '../types/elok'
+import type { EventInfo, MaterialItem, PhotoItem, StageState, TimerState } from '../types/elok'
 
 export const useEventStore = defineStore('event', () => {
   const info = ref<EventInfo | null>(null)
@@ -17,6 +17,14 @@ export const useEventStore = defineStore('event', () => {
     flash_cue_text: '',
     updated_at_ms: 0,
   })
+  const stage = ref<StageState>({
+    mode: 'WELCOME',
+    launch_step: 3,
+    custom_badge: 'ELOK 2027 XPANSION',
+    custom_title: 'Selamat Datang di Annual Meeting 2027',
+    custom_subtitle: 'Grand Launching · Company Vision · Strategic Direction',
+    updated_at_ms: 0,
+  })
   const sseConnected = ref(false)
   let eventSource: EventSource | null = null
 
@@ -29,6 +37,9 @@ export const useEventStore = defineStore('event', () => {
     info.value = res.data
     if (res.data.timer) {
       timer.value = res.data.timer
+    }
+    if (res.data.stage) {
+      stage.value = res.data.stage
     }
   }
 
@@ -50,6 +61,7 @@ export const useEventStore = defineStore('event', () => {
     onAttendanceUpdated?: () => void
     onWallUpdated?: () => void
     onSettingsUpdated?: () => void
+    onStageUpdated?: () => void
   }) {
     if (eventSource) return
     eventSource = new EventSource('/api/public/stream')
@@ -73,6 +85,18 @@ export const useEventStore = defineStore('event', () => {
       } catch {
         // ignore parse error
       }
+    })
+
+    eventSource.addEventListener('stage_updated', (e: MessageEvent) => {
+      try {
+        const parsed = JSON.parse(e.data)
+        if (parsed.payload) {
+          stage.value = parsed.payload
+        }
+      } catch {
+        // ignore parse error
+      }
+      callbacks?.onStageUpdated?.()
     })
 
     eventSource.addEventListener('photo_added', async () => {
@@ -115,6 +139,7 @@ export const useEventStore = defineStore('event', () => {
     materials,
     photos,
     timer,
+    stage,
     sseConnected,
     activeRundownItem,
     fetchEventInfo,

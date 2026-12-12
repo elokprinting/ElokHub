@@ -7,7 +7,6 @@ import { useEventStore } from '../../stores/event'
 import { apiRequest } from '../../api/client'
 import {
   PhShieldCheck,
-  PhUsersThree,
   PhKey,
   PhTimer,
   PhTrophy,
@@ -22,22 +21,51 @@ import {
   PhEyeSlash,
   PhTrash,
   PhMonitorPlay,
+  PhPlus,
+  PhPencilSimple,
+  PhX,
+  PhSparkle,
+  PhCamera,
 } from '@phosphor-icons/vue'
 
 const router = useRouter()
 const adminStore = useAdminStore()
 const eventStore = useEventStore()
 
-type AdminTab = 'overview' | 'attendance' | 'rooms' | 'timekeeper' | 'quiz' | 'materials'
-const activeTab = ref<AdminTab>('overview')
+type AdminTab = 'stage' | 'overview' | 'attendance' | 'rooms' | 'timekeeper' | 'quiz' | 'materials'
+const activeTab = ref<AdminTab>('stage')
+
+// Stage Operator State
+const stageMode = ref('WELCOME')
+const launchStep = ref(3)
+const customBadge = ref('WISUDA LDP BATCH 1')
+const customTitle = ref('Prosesi Wisuda & Penyerahan Sertifikat')
+const customSubtitle = ref('Leadership Development Program · Annual Meeting Elok 2027')
 
 // Overview & Live Settings
-const announcementDraft = ref('')
-const hallNameDraft = ref('')
-const hallFloorDraft = ref('')
+const settingsDraft = ref<Record<string, string>>({})
 const qrPosterDataUrl = ref('')
 const searchParticipant = ref('')
+const attendanceFilter = ref<'ALL' | 'UNCHECKED_MORNING' | 'UNCHECKED_NIGHT'>('ALL')
 const statusMsg = ref('')
+
+// Participant Modal (Add / Edit)
+const showParticipantModal = ref(false)
+const participantForm = ref<any>({
+  id: 0,
+  full_name: '',
+  participant_type: 'TIM_ELOK',
+  arrival_slot: 'PAGI',
+  division: 'Operational',
+  role_title: '',
+  committee_notes: '',
+  table_label: '',
+  room_number: '',
+  is_staying: true,
+})
+
+// Rundown Edit Modal
+const editingRundown = ref<any>(null)
 
 // Timekeeper
 const customCue = ref('')
@@ -50,6 +78,12 @@ const matPublic = ref(true)
 const matLink = ref('')
 const matFile = ref<File | null>(null)
 const uploadingMat = ref(false)
+
+// Official Photo Upload (FG Andra / Panitia)
+const officialPhotoFile = ref<File | null>(null)
+const officialPhotoCaption = ref('')
+const officialPhotoCat = ref('Dokumentasi Panitia')
+const uploadingPhoto = ref(false)
 
 // New Quiz Question
 const newQ = ref({
@@ -65,10 +99,13 @@ const newQ = ref({
 
 const filteredParticipants = computed(() => {
   const q = searchParticipant.value.trim().toLowerCase()
-  if (!q) return adminStore.participants
-  return adminStore.participants.filter(
-    (p) => p.full_name.toLowerCase().includes(q) || p.division.toLowerCase().includes(q)
-  )
+  return adminStore.participants.filter((p) => {
+    const matchText = !q || p.full_name.toLowerCase().includes(q) || p.division.toLowerCase().includes(q)
+    if (!matchText) return false
+    if (attendanceFilter.value === 'UNCHECKED_MORNING') return !p.morning_checked_in
+    if (attendanceFilter.value === 'UNCHECKED_NIGHT') return !p.night_checked_in
+    return true
+  })
 })
 
 function notify(msg: string) {
@@ -87,11 +124,28 @@ async function loadAll() {
     adminStore.fetchQuizQuestions(),
     adminStore.fetchMaterials(),
     eventStore.fetchPhotos(),
+    eventStore.fetchEventInfo(),
   ])
   const s = adminStore.dashboard?.settings || {}
-  announcementDraft.value = s.live_announcement || ''
-  hallNameDraft.value = s.default_hall_name || ''
-  hallFloorDraft.value = s.default_hall_floor || ''
+  settingsDraft.value = {
+    live_announcement: s.live_announcement || '',
+    default_hall_name: s.default_hall_name || '',
+    default_hall_floor: s.default_hall_floor || '',
+    dining_location: s.dining_location || '',
+    prayer_location: s.prayer_location || '',
+    luggage_location: s.luggage_location || '',
+    checkout_info: s.checkout_info || '',
+    dresscode_day: s.dresscode_day || '',
+    dresscode_night: s.dresscode_night || '',
+    yel_yel_lyrics: s.yel_yel_lyrics || '',
+  }
+  if (eventStore.stage) {
+    stageMode.value = eventStore.stage.mode
+    launchStep.value = eventStore.stage.launch_step
+    if (eventStore.stage.custom_badge) customBadge.value = eventStore.stage.custom_badge
+    if (eventStore.stage.custom_title) customTitle.value = eventStore.stage.custom_title
+    if (eventStore.stage.custom_subtitle) customSubtitle.value = eventStore.stage.custom_subtitle
+  }
 
   const checkinURL = `${window.location.origin}/checkin`
   qrPosterDataUrl.value = await QRCode.toDataURL(checkinURL, {
@@ -101,6 +155,31 @@ async function loadAll() {
   })
 }
 
+async function setStageMode(mode: string, step?: number) {
+  stageMode.value = mode
+  const payload: Record<string, any> = { mode }
+  if (typeof step === 'number') {
+    launchStep.value = step
+    payload.launch_step = step
+  }
+  await adminStore.controlStage(payload)
+  notify(`Layar Proyektor (/stage) → ${mode}`)
+}
+
+async function sendCustomSlide(badge?: string, title?: string, subtitle?: string) {
+  if (badge !== undefined) customBadge.value = badge
+  if (title !== undefined) customTitle.value = title
+  if (subtitle !== undefined) customSubtitle.value = subtitle
+  stageMode.value = 'CUSTOM_SLIDE'
+  await adminStore.controlStage({
+    mode: 'CUSTOM_SLIDE',
+    custom_badge: customBadge.value,
+    custom_title: customTitle.value,
+    custom_subtitle: customSubtitle.value,
+  })
+  notify('Slide Custom ditayangkan ke /stage!')
+}
+
 async function toggleSetting(key: string, currentVal: string) {
   const next = currentVal === 'true' ? 'false' : 'true'
   await adminStore.updateSettings({ [key]: next })
@@ -108,17 +187,53 @@ async function toggleSetting(key: string, currentVal: string) {
 }
 
 async function saveQuickSettings() {
-  await adminStore.updateSettings({
-    live_announcement: announcementDraft.value,
-    default_hall_name: hallNameDraft.value,
-    default_hall_floor: hallFloorDraft.value,
-  })
-  notify('Pengaturan acara berhasil disimpan & disiarkan!')
+  await adminStore.updateSettings(settingsDraft.value)
+  notify('Seluruh pengaturan & info acara berhasil disimpan & disiarkan!')
 }
 
 async function switchCheckinSession(sess: 'MORNING' | 'NIGHT') {
   await adminStore.updateSettings({ active_checkin_session: sess })
   notify(`Sesi presensi aktif: ${sess}`)
+}
+
+function openAddParticipant() {
+  participantForm.value = {
+    id: 0,
+    full_name: '',
+    participant_type: 'TIM_ELOK',
+    arrival_slot: 'PAGI',
+    division: 'Operational',
+    role_title: '',
+    committee_notes: '',
+    table_label: '',
+    room_number: '',
+    is_staying: true,
+  }
+  showParticipantModal.value = true
+}
+
+function openEditParticipant(p: any) {
+  participantForm.value = { ...p }
+  showParticipantModal.value = true
+}
+
+async function submitParticipant() {
+  await adminStore.saveParticipant(participantForm.value)
+  showParticipantModal.value = false
+  notify('Data peserta disimpan!')
+}
+
+async function removeParticipant(p: any) {
+  if (!confirm(`Hapus peserta "${p.full_name}"?`)) return
+  await adminStore.deleteParticipant(p.id)
+  notify(`Peserta ${p.full_name} dihapus`)
+}
+
+async function saveRundownEdit() {
+  if (!editingRundown.value) return
+  await adminStore.updateRundownItem(editingRundown.value.id, editingRundown.value)
+  editingRundown.value = null
+  notify('Jadwal rundown diperbarui!')
 }
 
 async function saveRoom(rm: any, status: string) {
@@ -133,14 +248,17 @@ async function saveRoom(rm: any, status: string) {
   notify(`Kamar ${rm.room_number} diperbarui (${status})`)
 }
 
-async function selectRundownForTimer(item: any) {
+async function selectRundownForTimer(item: any, switchToLiveAgenda = false) {
   await apiRequest(`/api/admin/rundown/${item.id}/activate`, { method: 'POST' }, adminStore.token)
   await adminStore.controlTimekeeper({
     action: 'set_session',
-    session_title: item.title,
+    session_title: item.public_title || item.title,
     pic_label: item.pic_label,
     duration_sec: (item.duration_mins || 15) * 60,
   })
+  if (switchToLiveAgenda) {
+    await setStageMode('LIVE_AGENDA')
+  }
   await adminStore.fetchRundown()
   notify(`Timer disetel ke: ${item.title} (${item.duration_mins} mnt)`)
 }
@@ -163,7 +281,7 @@ async function handleMaterialSubmit() {
     matDesc.value = ''
     matLink.value = ''
     matFile.value = null
-    await adminStore.fetchMaterials()
+    await Promise.all([adminStore.fetchMaterials(), adminStore.fetchDashboard()])
     notify('Materi/bahan berhasil ditambahkan!')
   } catch (e: any) {
     notify(e.message)
@@ -174,7 +292,28 @@ async function handleMaterialSubmit() {
 
 async function deleteMaterial(id: number) {
   await apiRequest(`/api/admin/materials/${id}`, { method: 'DELETE' }, adminStore.token)
-  await adminStore.fetchMaterials()
+  await Promise.all([adminStore.fetchMaterials(), adminStore.fetchDashboard()])
+}
+
+async function handleOfficialPhotoUpload() {
+  if (!officialPhotoFile.value) return
+  uploadingPhoto.value = true
+  try {
+    const fd = new FormData()
+    fd.append('photo', officialPhotoFile.value)
+    fd.append('caption', officialPhotoCaption.value)
+    fd.append('category', officialPhotoCat.value)
+    fd.append('uploader_name', 'FG Andra / Panitia')
+    await apiRequest('/api/admin/photos', { method: 'POST', body: fd }, adminStore.token)
+    officialPhotoFile.value = null
+    officialPhotoCaption.value = ''
+    await Promise.all([eventStore.fetchPhotos(), adminStore.fetchDashboard()])
+    notify('Foto resmi diunggah ke Galeri & /stage!')
+  } catch (e: any) {
+    notify(e.message)
+  } finally {
+    uploadingPhoto.value = false
+  }
 }
 
 async function saveQuizQuestion() {
@@ -203,7 +342,7 @@ async function togglePhotoApprove(ph: any) {
 
 async function deletePhoto(id: number) {
   await apiRequest(`/api/admin/photos/${id}`, { method: 'DELETE' }, adminStore.token)
-  await eventStore.fetchPhotos()
+  await Promise.all([eventStore.fetchPhotos(), adminStore.fetchDashboard()])
 }
 
 async function handleLogout() {
@@ -226,12 +365,12 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="min-h-screen elok-grid-bg text-[#2B0942] p-4 sm:p-6 pb-16">
-    <div class="max-w-6xl mx-auto space-y-5">
+  <div class="min-h-[100dvh] elok-grid-bg text-[#2B0942] p-3 sm:p-6 pb-16">
+    <div class="max-w-6xl mx-auto space-y-4">
       <!-- Top Bar -->
       <div class="bg-white rounded-2xl border border-[#DCDFF2] p-4 flex flex-wrap items-center justify-between gap-3 shadow-xs">
         <div class="flex items-center gap-3">
-          <div class="w-10 h-10 rounded-xl elok-purple-grad text-white flex items-center justify-center">
+          <div class="w-10 h-10 rounded-xl elok-purple-grad text-white flex items-center justify-center shrink-0">
             <PhShieldCheck :size="22" weight="duotone" />
           </div>
           <div>
@@ -241,16 +380,23 @@ onMounted(async () => {
         </div>
 
         <div class="flex flex-wrap items-center gap-2 text-xs">
-          <RouterLink to="/wall" target="_blank" class="px-3 py-1.5 rounded-xl bg-[#F4F2FA] text-[#661190] font-bold flex items-center gap-1">
-            <PhMonitorPlay :size="15" weight="duotone" /> Layar /wall
+          <RouterLink
+            to="/stage"
+            target="_blank"
+            class="px-3.5 py-2 rounded-xl elok-purple-grad text-white font-bold flex items-center gap-1.5 shadow-xs"
+          >
+            <PhMonitorPlay :size="16" weight="duotone" /> Buka Layar Proyektor (/stage)
           </RouterLink>
-          <RouterLink to="/stage-timer" target="_blank" class="px-3 py-1.5 rounded-xl bg-[#F4F2FA] text-[#661190] font-bold flex items-center gap-1">
-            <PhTimer :size="15" weight="duotone" /> Layar Timer
+          <RouterLink to="/wall" target="_blank" class="px-2.5 py-2 rounded-xl bg-[#F4F2FA] text-[#661190] font-bold">
+            /wall
           </RouterLink>
-          <RouterLink to="/stage-quiz" target="_blank" class="px-3 py-1.5 rounded-xl bg-[#F4F2FA] text-[#661190] font-bold flex items-center gap-1">
-            <PhTrophy :size="15" weight="duotone" /> Layar Quiz
+          <RouterLink to="/stage-timer" target="_blank" class="px-2.5 py-2 rounded-xl bg-[#F4F2FA] text-[#661190] font-bold">
+            /timer
           </RouterLink>
-          <button @click="handleLogout" class="px-3 py-1.5 rounded-xl border border-[#DCDFF2] text-[#6B5B7B] font-bold flex items-center gap-1">
+          <RouterLink to="/stage-quiz" target="_blank" class="px-2.5 py-2 rounded-xl bg-[#F4F2FA] text-[#661190] font-bold">
+            /quiz
+          </RouterLink>
+          <button @click="handleLogout" class="px-2.5 py-2 rounded-xl border border-[#DCDFF2] text-[#6B5B7B] font-bold flex items-center gap-1">
             <PhSignOut :size="15" weight="bold" /> Keluar
           </button>
         </div>
@@ -300,6 +446,7 @@ onMounted(async () => {
       <div class="flex gap-2 overflow-x-auto whitespace-nowrap pb-1">
         <button
           v-for="t in ([
+            { id: 'stage', label: 'Operator Proyektor (/stage)' },
             { id: 'overview', label: 'Kontrol Live & 1-QR' },
             { id: 'attendance', label: 'Checklist LO & Peserta' },
             { id: 'rooms', label: 'Tracker 17 Kamar' },
@@ -314,6 +461,93 @@ onMounted(async () => {
         >
           {{ t.label }}
         </button>
+      </div>
+
+      <!-- TAB 0: OPERATOR LAYAR PROYEKTOR (/stage) — PENGGANTI PPT -->
+      <div v-if="activeTab === 'stage'" class="grid grid-cols-1 lg:grid-cols-12 gap-4 text-xs">
+        <div class="lg:col-span-7 bg-white rounded-2xl border border-[#DCDFF2] p-5 space-y-4">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <h2 class="text-sm font-extrabold">Deck Layar Proyektor Live (Pengganti PPT)</h2>
+              <p class="text-[#6B5B7B] mt-0.5">Klik mode di bawah untuk mengganti tampilan layar proyektor <code class="font-bold text-[#661190]">/stage</code> secara real-time.</p>
+            </div>
+            <span class="px-2.5 py-1 rounded-lg bg-[#F3E8FF] text-[#661190] font-extrabold shrink-0">
+              AKTIF: {{ stageMode }}
+            </span>
+          </div>
+
+          <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+            <button
+              v-for="m in ([
+                { id: 'WELCOME', title: 'Cover Welcome', desc: 'Logo & Live Hadir' },
+                { id: 'RUNDOWN_DAY1', title: 'Rundown Hari 1', desc: 'Jadwal Sabtu 2 Jan' },
+                { id: 'RUNDOWN_DAY2', title: 'Rundown Hari 2', desc: 'Free-Q-Me & Check-Out' },
+                { id: 'LIVE_AGENDA', title: 'Live Agenda + Timer', desc: 'Sekarang & Berikutnya' },
+                { id: 'TIMER_FOCUS', title: 'Timer Fullscreen', desc: 'Fokus Sisa Waktu' },
+                { id: 'PHOTO_WALL', title: 'Live Photo Wall', desc: 'Foto Instan & Resolusi' },
+                { id: 'QUIZ_LIVE', title: 'Live Quiz Recall', desc: 'Soal & Klasemen' },
+              ] as const)"
+              :key="m.id"
+              @click="setStageMode(m.id)"
+              class="p-3 rounded-2xl border text-left transition-all"
+              :class="stageMode === m.id ? 'elok-purple-grad text-white border-transparent shadow-md' : 'bg-[#F4F2FA] border-[#DCDFF2] hover:border-[#911CCB]'"
+            >
+              <div class="font-extrabold text-sm">{{ m.title }}</div>
+              <div class="text-[11px] mt-0.5" :class="stageMode === m.id ? 'text-[#E9D5FF]' : 'text-[#6B5B7B]'">{{ m.desc }}</div>
+            </button>
+          </div>
+
+          <!-- Grand Launching 3-2-1-Reveal Controller -->
+          <div class="p-4 rounded-2xl elok-deep-grad text-white space-y-2.5">
+            <div class="font-extrabold text-[#FDE68A] flex items-center gap-1.5">
+              <PhSparkle :size="16" weight="duotone" /> Grand Launching Elok 2027 Xpansion (13.00 WIB)
+            </div>
+            <div class="grid grid-cols-4 gap-2">
+              <button @click="setStageMode('LAUNCHING', 3)" class="py-2.5 rounded-xl bg-white/15 hover:bg-white/25 font-extrabold">Hitungan 3</button>
+              <button @click="setStageMode('LAUNCHING', 2)" class="py-2.5 rounded-xl bg-white/15 hover:bg-white/25 font-extrabold">Hitungan 2</button>
+              <button @click="setStageMode('LAUNCHING', 1)" class="py-2.5 rounded-xl bg-white/15 hover:bg-white/25 font-extrabold">Hitungan 1</button>
+              <button @click="setStageMode('LAUNCHING', 0)" class="py-2.5 rounded-xl bg-[#F5CB5C] text-[#2B0942] font-extrabold">REVEAL!</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Custom Slide Controller (Wisuda / Awarding / Break) -->
+        <div class="lg:col-span-5 bg-white rounded-2xl border border-[#DCDFF2] p-5 space-y-3">
+          <h2 class="text-sm font-extrabold">Slide Custom / Acara Malam</h2>
+          <div class="flex flex-wrap gap-1.5">
+            <button
+              @click="sendCustomSlide('COFFEE BREAK', 'Coffee Break & Ramah Tamah', 'Silakan nikmati hidangan yang telah disiapkan di area coffee break')"
+              class="px-2.5 py-1.5 rounded-lg bg-[#F4F2FA] font-bold text-[#661190]"
+            >
+              Preset: Coffee Break
+            </button>
+            <button
+              @click="sendCustomSlide('WISUDA LDP BATCH 1', 'Prosesi Wisuda & Penyerahan Sertifikat', 'Leadership Development Program · Elok Creative Indonesia & Elok Printing')"
+              class="px-2.5 py-1.5 rounded-lg bg-[#F4F2FA] font-bold text-[#661190]"
+            >
+              Preset: Wisuda LDP
+            </button>
+            <button
+              @click="sendCustomSlide('AWARDING ACHIEVEMENT', 'Penghargaan Insan Terbaik Elok', 'Apresiasi Kontribusi, Inisiatif & Karya Berdampak 2026')"
+              class="px-2.5 py-1.5 rounded-lg bg-[#F4F2FA] font-bold text-[#661190]"
+            >
+              Preset: Awarding
+            </button>
+            <button
+              @click="sendCustomSlide('PEMBAGIAN KAMAR 17.00', 'Pengumuman Pasangan & Penyerahan Kunci', 'Cek nomor kamar & pasangan sekamar Anda sekarang di ElokHub!')"
+              class="px-2.5 py-1.5 rounded-lg bg-[#F4F2FA] font-bold text-[#661190]"
+            >
+              Preset: Info Kamar
+            </button>
+          </div>
+
+          <input v-model="customBadge" placeholder="Label Atas (Badge)" class="w-full p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2] font-bold" />
+          <input v-model="customTitle" placeholder="Judul Utama Slide" class="w-full p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2] font-bold" />
+          <textarea v-model="customSubtitle" rows="3" placeholder="Subjudul / Keterangan..." class="w-full p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]"></textarea>
+          <button @click="sendCustomSlide()" class="w-full py-3 rounded-xl elok-purple-grad text-white font-bold">
+            Tayangkan Slide Custom ke /stage
+          </button>
+        </div>
       </div>
 
       <!-- TAB 1: LIVE CONTROLS & 1-QR POSTER -->
@@ -356,7 +590,7 @@ onMounted(async () => {
             </button>
           </div>
 
-          <div class="flex items-center gap-2">
+          <div class="flex flex-wrap items-center gap-2">
             <span class="font-bold">Sesi QR Presensi Aktif:</span>
             <button
               @click="switchCheckinSession('MORNING')"
@@ -377,16 +611,34 @@ onMounted(async () => {
           <div class="space-y-2.5 pt-2 border-t border-[#DCDFF2]">
             <div>
               <label class="font-bold block mb-1">Pengumuman Live Banner</label>
-              <input v-model="announcementDraft" type="text" class="w-full p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
+              <input v-model="settingsDraft.live_announcement" type="text" class="w-full p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
             </div>
             <div class="grid grid-cols-2 gap-2">
               <div>
                 <label class="font-bold block mb-1">Nama Ruang Meeting</label>
-                <input v-model="hallNameDraft" type="text" class="w-full p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
+                <input v-model="settingsDraft.default_hall_name" type="text" class="w-full p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
               </div>
               <div>
                 <label class="font-bold block mb-1">Lantai Meeting</label>
-                <input v-model="hallFloorDraft" type="text" class="w-full p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
+                <input v-model="settingsDraft.default_hall_floor" type="text" class="w-full p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
+              </div>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <div>
+                <label class="font-bold block mb-1">Lokasi Makan / Buffet</label>
+                <input v-model="settingsDraft.dining_location" type="text" class="w-full p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
+              </div>
+              <div>
+                <label class="font-bold block mb-1">Lokasi Salat</label>
+                <input v-model="settingsDraft.prayer_location" type="text" class="w-full p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
+              </div>
+              <div>
+                <label class="font-bold block mb-1">Penitipan Barang</label>
+                <input v-model="settingsDraft.luggage_location" type="text" class="w-full p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
+              </div>
+              <div>
+                <label class="font-bold block mb-1">Info Check-Out Minggu</label>
+                <input v-model="settingsDraft.checkout_info" type="text" class="w-full p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
               </div>
             </div>
             <button @click="saveQuickSettings" class="px-4 py-2.5 rounded-xl elok-purple-grad text-white font-bold">
@@ -415,21 +667,36 @@ onMounted(async () => {
         </div>
       </div>
 
-      <!-- TAB 2: ATTENDANCE CHECKLIST -->
+      <!-- TAB 2: ATTENDANCE CHECKLIST & CRUD PESERTA -->
       <div v-if="activeTab === 'attendance'" class="bg-white rounded-2xl border border-[#DCDFF2] p-5 space-y-4 text-xs">
-        <div class="flex flex-wrap items-center justify-between gap-3">
-          <input
-            v-model="searchParticipant"
-            type="text"
-            placeholder="Cari nama peserta atau divisi..."
-            class="w-full sm:w-72 p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]"
-          />
-          <a
-            :href="`/api/admin/attendance/export`"
-            class="px-3.5 py-2 rounded-xl bg-[#F3E8FF] text-[#661190] font-bold flex items-center gap-1.5"
-          >
-            <PhDownloadSimple :size="16" weight="duotone" /> Export CSV Rekap
-          </a>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-2">
+            <input
+              v-model="searchParticipant"
+              type="text"
+              placeholder="Cari nama peserta atau divisi..."
+              class="w-full sm:w-64 p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]"
+            />
+            <select v-model="attendanceFilter" class="p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2] font-semibold">
+              <option value="ALL">Semua Peserta ({{ adminStore.participants.length }})</option>
+              <option value="UNCHECKED_MORNING">Belum Absen Pagi</option>
+              <option value="UNCHECKED_NIGHT">Belum Absen Malam</option>
+            </select>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button
+              @click="openAddParticipant"
+              class="px-3.5 py-2 rounded-xl elok-purple-grad text-white font-bold flex items-center gap-1"
+            >
+              <PhPlus :size="15" weight="bold" /> Tambah Peserta
+            </button>
+            <a
+              :href="`/api/admin/attendance/export`"
+              class="px-3.5 py-2 rounded-xl bg-[#F3E8FF] text-[#661190] font-bold flex items-center gap-1.5"
+            >
+              <PhDownloadSimple :size="16" weight="duotone" /> Export CSV
+            </a>
+          </div>
         </div>
 
         <div class="overflow-x-auto">
@@ -438,9 +705,10 @@ onMounted(async () => {
               <tr class="border-b border-[#DCDFF2] text-[#6B5B7B]">
                 <th class="py-2 pr-3">Nama &amp; Kategori</th>
                 <th class="py-2 pr-3">Divisi &amp; Meja</th>
-                <th class="py-2 pr-3">Urut Kamar</th>
-                <th class="py-2 pr-3 text-center">Hadir Pagi</th>
-                <th class="py-2 text-center">Hadir Malam</th>
+                <th class="py-2 pr-3">Kamar</th>
+                <th class="py-2 pr-3 text-center">Pagi</th>
+                <th class="py-2 pr-3 text-center">Malam</th>
+                <th class="py-2 text-right">Aksi</th>
               </tr>
             </thead>
             <tbody>
@@ -465,13 +733,21 @@ onMounted(async () => {
                     {{ p.morning_checked_in ? 'Hadir' : 'Belum' }}
                   </button>
                 </td>
-                <td class="py-2.5 text-center">
+                <td class="py-2.5 pr-3 text-center">
                   <button
                     @click="adminStore.toggleAttendance(p.id, 'NIGHT', !p.night_checked_in)"
                     class="px-3 py-1 rounded-lg font-bold"
                     :class="p.night_checked_in ? 'bg-[#F3E8FF] text-[#661190]' : 'bg-[#F4F2FA] text-[#6B5B7B]'"
                   >
                     {{ p.night_checked_in ? 'Hadir' : 'Belum' }}
+                  </button>
+                </td>
+                <td class="py-2.5 text-right whitespace-nowrap">
+                  <button @click="openEditParticipant(p)" class="p-1.5 rounded-lg text-[#661190] hover:bg-[#F3E8FF]" title="Edit">
+                    <PhPencilSimple :size="15" weight="duotone" />
+                  </button>
+                  <button @click="removeParticipant(p)" class="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50" title="Hapus">
+                    <PhTrash :size="15" weight="duotone" />
                   </button>
                 </td>
               </tr>
@@ -520,10 +796,10 @@ onMounted(async () => {
         </div>
       </div>
 
-      <!-- TAB 4: REMOTE TIMEKEEPER ADINDA -->
+      <!-- TAB 4: REMOTE TIMEKEEPER ADINDA & EDIT RUNDOWN -->
       <div v-if="activeTab === 'timekeeper'" class="grid grid-cols-1 lg:grid-cols-12 gap-4 text-xs">
         <div class="lg:col-span-5 bg-white rounded-2xl border border-[#DCDFF2] p-5 space-y-4">
-          <h2 class="text-sm font-extrabold">Remote Control Adinda → /stage-timer</h2>
+          <h2 class="text-sm font-extrabold">Remote Control Adinda → /stage &amp; /stage-timer</h2>
           <div class="grid grid-cols-3 gap-2">
             <button @click="adminStore.controlTimekeeper({ action: 'start' })" class="py-3 rounded-xl bg-emerald-600 text-white font-bold flex items-center justify-center gap-1">
               <PhPlay :size="16" weight="fill" /> Start
@@ -554,21 +830,26 @@ onMounted(async () => {
           </div>
         </div>
 
-        <div class="lg:col-span-7 bg-white rounded-2xl border border-[#DCDFF2] p-5 space-y-2 max-h-[520px] overflow-y-auto">
+        <div class="lg:col-span-7 bg-white rounded-2xl border border-[#DCDFF2] p-5 space-y-2 max-h-[540px] overflow-y-auto">
           <h2 class="text-sm font-extrabold mb-2">Pilih Sesi dari Detail Durasi (40 Baris)</h2>
           <div
             v-for="r in adminStore.rundown"
             :key="r.id"
-            class="p-2.5 rounded-xl border flex items-center justify-between gap-2"
+            class="p-2.5 rounded-xl border flex flex-wrap items-center justify-between gap-2"
             :class="r.is_active ? 'bg-[#F3E8FF] border-[#911CCB]' : 'border-[#DCDFF2]'"
           >
-            <div class="min-w-0">
+            <div class="min-w-0 flex-1">
               <div class="font-bold truncate">{{ r.start_time }} · {{ r.title }}</div>
               <div class="text-[11px] text-[#6B5B7B]">{{ r.duration_mins }} menit · {{ r.is_public ? 'Publik' : 'Khusus Panitia' }}</div>
             </div>
-            <button @click="selectRundownForTimer(r)" class="px-3 py-1.5 rounded-xl elok-purple-grad text-white font-bold shrink-0">
-              Muat ke Timer
-            </button>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button @click="editingRundown = { ...r }" class="p-1.5 rounded-lg bg-[#F4F2FA] text-[#661190]" title="Edit Jam / Durasi">
+                <PhPencilSimple :size="15" weight="duotone" />
+              </button>
+              <button @click="selectRundownForTimer(r, true)" class="px-3 py-1.5 rounded-xl elok-purple-grad text-white font-bold">
+                Muat &amp; Tayangkan
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -576,15 +857,21 @@ onMounted(async () => {
       <!-- TAB 5: LIVE QUIZ CONTROLLER -->
       <div v-if="activeTab === 'quiz'" class="grid grid-cols-1 lg:grid-cols-12 gap-4 text-xs">
         <div class="lg:col-span-7 bg-white rounded-2xl border border-[#DCDFF2] p-5 space-y-3">
-          <div class="flex items-center justify-between">
+          <div class="flex flex-wrap items-center justify-between gap-2">
             <h2 class="text-sm font-extrabold">Bank Soal &amp; Kontrol Panggung</h2>
-            <div class="flex gap-2">
+            <div class="flex flex-wrap gap-2">
+              <button @click="setStageMode('QUIZ_LIVE')" class="px-3 py-1.5 rounded-xl bg-[#F3E8FF] text-[#661190] font-bold">Tayangkan ke /stage</button>
               <button @click="adminStore.controlQuiz('show_leaderboard')" class="px-3 py-1.5 rounded-xl bg-[#F5CB5C] text-[#2B0942] font-bold">Tampil Klasemen</button>
               <button @click="adminStore.controlQuiz('reset_quiz')" class="px-3 py-1.5 rounded-xl bg-rose-100 text-rose-800 font-bold">Reset Skor</button>
             </div>
           </div>
           <div v-for="q in adminStore.quizQuestions" :key="q.id" class="p-3.5 rounded-2xl bg-[#F4F2FA] space-y-2">
-            <div class="font-bold text-sm">{{ q.sort_order }}. {{ q.question_text }}</div>
+            <div class="flex items-start justify-between gap-2">
+              <div class="font-bold text-sm">{{ q.sort_order }}. {{ q.question_text }}</div>
+              <button @click="adminStore.deleteQuizQuestion(q.id)" class="p-1 rounded-lg text-rose-600 hover:bg-rose-50" title="Hapus Soal">
+                <PhTrash :size="15" weight="duotone" />
+              </button>
+            </div>
             <div class="text-[#6B5B7B]">Kunci: <strong>{{ q.correct_option }}</strong> · {{ q.time_limit_sec }} detik</div>
             <div class="flex gap-2">
               <button @click="adminStore.controlQuiz('open_question', q.id)" class="px-3 py-1.5 rounded-xl elok-purple-grad text-white font-bold">Buka Soal</button>
@@ -662,8 +949,27 @@ onMounted(async () => {
         </div>
 
         <div class="lg:col-span-6 bg-white rounded-2xl border border-[#DCDFF2] p-5 space-y-3">
-          <h2 class="text-sm font-extrabold">Moderasi Foto Instan &amp; /wall ({{ eventStore.photos.length }})</h2>
-          <div class="grid grid-cols-3 gap-2 max-h-[460px] overflow-y-auto">
+          <h2 class="text-sm font-extrabold flex items-center gap-2">
+            <PhCamera :size="18" weight="duotone" class="text-[#911CCB]" />
+            Unggah Foto Resmi (FG Andra) &amp; Moderasi ({{ eventStore.photos.length }})
+          </h2>
+          <div class="p-3 rounded-2xl bg-[#F4F2FA] space-y-2">
+            <input type="file" accept="image/*" @change="(e: any) => (officialPhotoFile = e.target.files?.[0] || null)" class="w-full" />
+            <div class="grid grid-cols-2 gap-2">
+              <input v-model="officialPhotoCaption" placeholder="Caption momen..." class="p-2 rounded-xl bg-white border border-[#DCDFF2]" />
+              <select v-model="officialPhotoCat" class="p-2 rounded-xl bg-white border border-[#DCDFF2]">
+                <option>Dokumentasi Panitia</option>
+                <option>Pembukaan</option>
+                <option>Evaluasi &amp; Launching</option>
+                <option>Acara Malam</option>
+              </select>
+            </div>
+            <button @click="handleOfficialPhotoUpload" :disabled="uploadingPhoto" class="w-full py-2 rounded-xl elok-purple-grad text-white font-bold">
+              {{ uploadingPhoto ? 'Mengunggah...' : 'Unggah ke Galeri & Photobooth' }}
+            </button>
+          </div>
+
+          <div class="grid grid-cols-3 gap-2 max-h-[380px] overflow-y-auto">
             <div v-for="ph in eventStore.photos" :key="ph.id" class="rounded-xl border border-[#DCDFF2] overflow-hidden">
               <img :src="ph.url" class="w-full aspect-square object-cover" />
               <div class="p-1.5 flex items-center justify-between bg-[#F4F2FA]">
@@ -678,6 +984,65 @@ onMounted(async () => {
             </div>
           </div>
         </div>
+      </div>
+    </div>
+
+    <!-- Modal Tambah/Edit Peserta -->
+    <div v-if="showParticipantModal" class="fixed inset-0 z-50 bg-[#2B0942]/50 backdrop-blur-xs flex items-center justify-center p-4">
+      <div class="w-full max-w-md rounded-3xl bg-white p-5 space-y-3 text-xs border border-[#DCDFF2] shadow-xl">
+        <div class="flex items-center justify-between">
+          <h3 class="text-sm font-extrabold">{{ participantForm.id ? 'Edit Peserta' : 'Tambah Peserta Baru' }}</h3>
+          <button @click="showParticipantModal = false" class="p-1 rounded-lg bg-[#F4F2FA]"><PhX :size="16" /></button>
+        </div>
+        <input v-model="participantForm.full_name" placeholder="Nama Lengkap" class="w-full p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
+        <div class="grid grid-cols-2 gap-2">
+          <select v-model="participantForm.participant_type" class="p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]">
+            <option value="TIM_ELOK">Tim Elok</option>
+            <option value="PENDAMPING">Pendamping / Keluarga</option>
+          </select>
+          <select v-model="participantForm.arrival_slot" class="p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]">
+            <option value="PAGI">Datang Pagi</option>
+            <option value="SIANG">Datang Siang</option>
+            <option value="SORE">Datang Sore</option>
+          </select>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <input v-model="participantForm.division" placeholder="Divisi" class="p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
+          <input v-model="participantForm.role_title" placeholder="Jabatan / Peran Petugas" class="p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <input v-model="participantForm.table_label" placeholder="Meja (mis. Meja FHC - 01)" class="p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
+          <input v-model="participantForm.room_number" placeholder="Urut Kamar (01–17)" class="p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
+        </div>
+        <input v-model="participantForm.committee_notes" placeholder="Catatan khusus petugas (opsional)" class="w-full p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
+        <button @click="submitParticipant" class="w-full py-3 rounded-xl elok-purple-grad text-white font-bold">
+          Simpan Peserta
+        </button>
+      </div>
+    </div>
+
+    <!-- Modal Edit Rundown Item -->
+    <div v-if="editingRundown" class="fixed inset-0 z-50 bg-[#2B0942]/50 backdrop-blur-xs flex items-center justify-center p-4">
+      <div class="w-full max-w-md rounded-3xl bg-white p-5 space-y-3 text-xs border border-[#DCDFF2] shadow-xl">
+        <div class="flex items-center justify-between">
+          <h3 class="text-sm font-extrabold">Edit Sesi Rundown</h3>
+          <button @click="editingRundown = null" class="p-1 rounded-lg bg-[#F4F2FA]"><PhX :size="16" /></button>
+        </div>
+        <div class="grid grid-cols-3 gap-2">
+          <input v-model="editingRundown.start_time" placeholder="Mulai" class="p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
+          <input v-model="editingRundown.end_time" placeholder="Selesai" class="p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
+          <input v-model.number="editingRundown.duration_mins" type="number" placeholder="Menit" class="p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
+        </div>
+        <input v-model="editingRundown.title" placeholder="Judul Detail Panitia" class="w-full p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
+        <input v-model="editingRundown.public_title" placeholder="Judul Versi Publik Peserta" class="w-full p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
+        <input v-model="editingRundown.pic_label" placeholder="PIC / Pemateri" class="w-full p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
+        <label class="flex items-center gap-2 font-bold">
+          <input v-model="editingRundown.is_public" type="checkbox" class="accent-[#661190]" />
+          Tampilkan di Rundown Publik Peserta
+        </label>
+        <button @click="saveRundownEdit" class="w-full py-3 rounded-xl elok-purple-grad text-white font-bold">
+          Simpan Perubahan Rundown
+        </button>
       </div>
     </div>
   </div>

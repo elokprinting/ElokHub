@@ -53,6 +53,13 @@ func seedSettings(db *sql.DB) error {
 		Status:           "IDLE",
 		ActiveQuestionID: 0,
 	})
+	stageJSON, _ := json.Marshal(models.StageState{
+		Mode:           "WELCOME",
+		LaunchStep:     3,
+		CustomBadge:    "ELOK 2027 XPANSION",
+		CustomTitle:    "Selamat Datang di Annual Meeting 2027",
+		CustomSubtitle: "Grand Launching · Company Vision · Strategic Direction",
+	})
 	contactsJSON, _ := json.Marshal([]models.LOContact{
 		{Name: "Adinda", Role: "LO Pagi & Timekeeper", Phone: "628117444342"},
 		{Name: "Ariyanto", Role: "Koordinator Acara & LO Siang", Phone: "628117444342"},
@@ -83,6 +90,7 @@ func seedSettings(db *sql.DB) error {
 		"gdrive_documentation_url":       "https://drive.google.com/drive/folders/1ANQSFxLP0w_LDdsui-sjJ96Qbq9uO2VX",
 		"timer_state_json":               string(timerJSON),
 		"quiz_state_json":                string(quizJSON),
+		"stage_state_json":               string(stageJSON),
 		"contacts_json":                  string(contactsJSON),
 	}
 

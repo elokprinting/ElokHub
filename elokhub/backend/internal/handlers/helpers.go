@@ -122,3 +122,23 @@ func (h *Handler) saveQuizState(st models.QuizLiveState) error {
 	}
 	return h.setSetting("quiz_state_json", string(b))
 }
+
+func (h *Handler) getStageState() models.StageState {
+	var raw string
+	_ = h.DB.QueryRow(`SELECT value FROM event_settings WHERE key = 'stage_state_json'`).Scan(&raw)
+	var st models.StageState
+	_ = json.Unmarshal([]byte(raw), &st)
+	if st.Mode == "" {
+		st.Mode = "WELCOME"
+	}
+	return st
+}
+
+func (h *Handler) saveStageState(st models.StageState) error {
+	st.UpdatedAtMs = time.Now().UnixMilli()
+	b, err := json.Marshal(st)
+	if err != nil {
+		return err
+	}
+	return h.setSetting("stage_state_json", string(b))
+}

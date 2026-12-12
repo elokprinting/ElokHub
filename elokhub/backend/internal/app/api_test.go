@@ -276,4 +276,24 @@ func TestElokHubCoreFlowsAndSecurity(t *testing.T) {
 	if len(matList) != 1 {
 		t.Errorf("expected 1 public material, got %d", len(matList))
 	}
+
+	// 10. Unified Stage Projector Control
+	code, stResp := doJSONReq(t, fiberApp, "POST", "/api/admin/stage/control", adminJWT, map[string]interface{}{
+		"mode":        "LAUNCHING",
+		"launch_step": 3,
+	})
+	if code != http.StatusOK {
+		t.Fatalf("stage control status=%d", code)
+	}
+	stData := stResp["data"].(map[string]interface{})
+	if stData["mode"] != "LAUNCHING" || int(stData["launch_step"].(float64)) != 3 {
+		t.Errorf("unexpected stage state: %v", stData)
+	}
+	code, pubSt := doJSONReq(t, fiberApp, "GET", "/api/public/stage", "", nil)
+	if code != http.StatusOK {
+		t.Fatalf("public stage status=%d", code)
+	}
+	if pubSt["data"].(map[string]interface{})["total_pax"].(float64) < 36 {
+		t.Errorf("expected >= 36 total_pax in stage state")
+	}
 }

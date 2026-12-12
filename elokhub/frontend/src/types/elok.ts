@@ -37,6 +37,24 @@ export interface TimerState {
   updated_at_ms: number
 }
 
+export interface StageState {
+  mode:
+    | 'WELCOME'
+    | 'RUNDOWN_DAY1'
+    | 'RUNDOWN_DAY2'
+    | 'LIVE_AGENDA'
+    | 'LAUNCHING'
+    | 'TIMER_FOCUS'
+    | 'PHOTO_WALL'
+    | 'QUIZ_LIVE'
+    | 'CUSTOM_SLIDE'
+  launch_step: number
+  custom_badge: string
+  custom_title: string
+  custom_subtitle: string
+  updated_at_ms: number
+}
+
 export interface EventInfo {
   event_title: string
   venue_name: string
@@ -60,6 +78,7 @@ export interface EventInfo {
   contacts: LOContact[]
   rundown: RundownItem[]
   timer: TimerState
+  stage?: StageState
 }
 
 export interface ParticipantLookupItem {
