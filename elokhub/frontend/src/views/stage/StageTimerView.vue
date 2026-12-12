@@ -63,11 +63,13 @@ async function syncTimerState() {
 onMounted(async () => {
   await syncTimerState()
   sweepKey.value++
-  eventStore.connectSSE({ onTimerUpdated: syncTimerState, onSettingsUpdated: syncTimerState })
+  eventStore.connectSSE({ onTimerUpdated: syncTimerState, onSettingsUpdated: syncTimerState, onStageUpdated: syncTimerState })
   ticker = window.setInterval(() => {
-    nowMs.value = Date.now()
+    if (eventStore.timer.status === 'RUNNING') {
+      nowMs.value = Date.now()
+    }
   }, 250)
-  syncTimer = window.setInterval(syncTimerState, 2500)
+  syncTimer = window.setInterval(syncTimerState, 15000)
 })
 
 onUnmounted(() => {

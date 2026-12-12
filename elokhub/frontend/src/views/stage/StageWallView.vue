@@ -31,15 +31,15 @@ async function loadWall() {
 }
 
 onMounted(async () => {
-  await loadWall()
+  await Promise.all([loadWall(), eventStore.fetchEventInfo()])
   sweepKey.value++
-  eventStore.connectSSE({ onWallUpdated: loadWall, onSettingsUpdated: loadWall })
+  eventStore.connectSSE({ onWallUpdated: loadWall, onSettingsUpdated: loadWall, onStageUpdated: () => eventStore.fetchEventInfo() })
   rotTimer = window.setInterval(() => {
     if (resolutions.value.length > 0) {
       resIdx.value = (resIdx.value + 1) % resolutions.value.length
     }
   }, 6000)
-  syncTimer = window.setInterval(loadWall, 3000)
+  syncTimer = window.setInterval(loadWall, 15000)
 })
 
 onUnmounted(() => {

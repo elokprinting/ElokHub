@@ -596,8 +596,10 @@ onMounted(async () => {
       },
     })
     opTicker = window.setInterval(() => {
-      nowMs.value = Date.now()
-    }, 500)
+      if (eventStore.timer.status === 'RUNNING') {
+        nowMs.value = Date.now()
+      }
+    }, 350)
   } catch {
     await adminStore.logout()
     router.replace('/admin/login?redirect=/operator')

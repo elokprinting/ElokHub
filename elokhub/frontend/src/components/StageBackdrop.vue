@@ -49,11 +49,20 @@ function toggleFullscreen() {
         ></div>
       </div>
     </Transition>
-    <!-- Ambient Living Spotlight & Starlight Orbs -->
+    <!-- Ambient Living Spotlight & Starlight Orbs (Pure Radial Gradients — zero heavy CSS blur passes) -->
     <div class="pointer-events-none fixed inset-0 overflow-hidden">
-      <div class="ambient-orb-1 absolute -top-28 -left-24 w-[520px] h-[520px] rounded-full bg-[#911CCB]/30 blur-[120px]"></div>
-      <div class="ambient-orb-2 absolute -bottom-32 -right-24 w-[560px] h-[560px] rounded-full bg-[#F5CB5C]/15 blur-[135px]"></div>
-      <div class="ambient-orb-3 absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[660px] h-[380px] rounded-full bg-[#2563EB]/16 blur-[125px]"></div>
+      <div
+        class="ambient-orb-1 absolute -top-28 -left-24 w-[540px] h-[540px] rounded-full will-change-transform"
+        style="background: radial-gradient(circle, rgba(145, 28, 203, 0.34) 0%, rgba(145, 28, 203, 0.1) 42%, transparent 72%)"
+      ></div>
+      <div
+        class="ambient-orb-2 absolute -bottom-32 -right-24 w-[580px] h-[580px] rounded-full will-change-transform"
+        style="background: radial-gradient(circle, rgba(245, 203, 92, 0.2) 0%, rgba(245, 203, 92, 0.06) 44%, transparent 72%)"
+      ></div>
+      <div
+        class="ambient-orb-3 absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[680px] h-[420px] rounded-full will-change-transform"
+        style="background: radial-gradient(circle, rgba(37, 99, 235, 0.22) 0%, rgba(37, 99, 235, 0.06) 45%, transparent 72%)"
+      ></div>
 
       <span class="star-twinkle absolute top-16 left-[14%] w-2 h-2 rotate-45 bg-[#FFF1B8]/75" style="animation-delay: 0s"></span>
       <span class="star-twinkle absolute top-28 right-[18%] w-2.5 h-2.5 rotate-45 bg-[#F5CB5C]/85" style="animation-delay: 1.4s"></span>
@@ -81,10 +90,10 @@ function toggleFullscreen() {
     <div class="diamond-pulse pointer-events-none fixed bottom-2 left-2 w-4 h-4 rotate-45 bg-[#F5CB5C] border border-[#FFF1B8]"></div>
     <div class="diamond-pulse pointer-events-none fixed bottom-2 right-2 w-4 h-4 rotate-45 bg-[#F5CB5C] border border-[#FFF1B8]"></div>
 
-    <!-- Hover Fullscreen Trigger -->
+    <!-- Hover-only Fullscreen Trigger (stays completely hidden in OBS Browser Source) -->
     <button
       @click="toggleFullscreen"
-      class="fixed top-6 right-7 z-30 p-2 rounded-xl bg-white/10 hover:bg-white/20 text-[#FDE68A] opacity-40 hover:opacity-100 transition-opacity"
+      class="fixed top-6 right-7 z-30 p-2 rounded-xl bg-white/10 hover:bg-white/20 text-[#FDE68A] opacity-0 hover:opacity-100 focus:opacity-100 transition-opacity"
       title="Layar Penuh (Fullscreen)"
     >
       <PhArrowsOut :size="18" weight="bold" />

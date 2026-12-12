@@ -25,6 +25,7 @@ func ConnectAndMigrate(dbPath string) (*sql.DB, error) {
 
 	pragmas := []string{
 		"PRAGMA journal_mode = WAL;",
+		"PRAGMA wal_autocheckpoint = 200;",
 		"PRAGMA busy_timeout = 5000;",
 		"PRAGMA synchronous = NORMAL;",
 		"PRAGMA foreign_keys = ON;",
@@ -35,6 +36,7 @@ func ConnectAndMigrate(dbPath string) (*sql.DB, error) {
 			return nil, fmt.Errorf("exec pragma %s: %w", p, err)
 		}
 	}
+	_, _ = db.Exec("PRAGMA wal_checkpoint(TRUNCATE);")
 
 	if err := runMigrations(db); err != nil {
 		_ = db.Close()

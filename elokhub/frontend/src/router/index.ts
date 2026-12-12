@@ -1,35 +1,22 @@
 import { createRouter, createWebHistory } from 'vue-router'
-import CheckInView from '../views/participant/CheckInView.vue'
-import PassView from '../views/participant/PassView.vue'
-import RundownView from '../views/participant/RundownView.vue'
-import InstanCameraView from '../views/participant/InstanCameraView.vue'
-import GalleryView from '../views/participant/GalleryView.vue'
-import QuizNotesView from '../views/participant/QuizNotesView.vue'
-import StageWallView from '../views/stage/StageWallView.vue'
-import StageTimerView from '../views/stage/StageTimerView.vue'
-import StageQuizView from '../views/stage/StageQuizView.vue'
-import StageMasterView from '../views/stage/StageMasterView.vue'
-import AdminLoginView from '../views/admin/AdminLoginView.vue'
-import AdminDashboardView from '../views/admin/AdminDashboardView.vue'
-import OperatorConsoleView from '../views/operator/OperatorConsoleView.vue'
 
 const router = createRouter({
   history: createWebHistory(),
   routes: [
-    { path: '/', component: PassView },
-    { path: '/p/:qr_token', component: PassView },
-    { path: '/checkin', component: CheckInView },
-    { path: '/rundown', component: RundownView },
-    { path: '/instan', component: InstanCameraView },
-    { path: '/galeri', component: GalleryView },
-    { path: '/quiz', component: QuizNotesView },
-    { path: '/stage', component: StageMasterView },
-    { path: '/wall', component: StageWallView },
-    { path: '/stage-timer', component: StageTimerView },
-    { path: '/stage-quiz', component: StageQuizView },
-    { path: '/admin/login', component: AdminLoginView },
-    { path: '/admin', component: AdminDashboardView },
-    { path: '/operator', component: OperatorConsoleView },
+    { path: '/', component: () => import('../views/participant/PassView.vue') },
+    { path: '/p/:qr_token', component: () => import('../views/participant/PassView.vue') },
+    { path: '/checkin', component: () => import('../views/participant/CheckInView.vue') },
+    { path: '/rundown', component: () => import('../views/participant/RundownView.vue') },
+    { path: '/instan', component: () => import('../views/participant/InstanCameraView.vue') },
+    { path: '/galeri', component: () => import('../views/participant/GalleryView.vue') },
+    { path: '/quiz', component: () => import('../views/participant/QuizNotesView.vue') },
+    { path: '/stage', component: () => import('../views/stage/StageMasterView.vue') },
+    { path: '/wall', component: () => import('../views/stage/StageWallView.vue') },
+    { path: '/stage-timer', component: () => import('../views/stage/StageTimerView.vue') },
+    { path: '/stage-quiz', component: () => import('../views/stage/StageQuizView.vue') },
+    { path: '/admin/login', component: () => import('../views/admin/AdminLoginView.vue') },
+    { path: '/admin', component: () => import('../views/admin/AdminDashboardView.vue') },
+    { path: '/operator', component: () => import('../views/operator/OperatorConsoleView.vue') },
   ],
 })
 

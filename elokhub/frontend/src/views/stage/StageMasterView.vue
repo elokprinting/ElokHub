@@ -120,16 +120,19 @@ onMounted(async () => {
     onPPTUpdated: () => refreshStageExtra(),
   })
   tickTimer = window.setInterval(() => {
-    nowMs.value = Date.now()
+    if (timer.value.status === 'RUNNING') {
+      nowMs.value = Date.now()
+    }
   }, 250)
   rotTimer = window.setInterval(() => {
-    if (wallData.value.resolutions.length > 0) {
+    if (stage.value.mode === 'PHOTO_WALL' && wallData.value.resolutions.length > 0) {
       resIdx.value = (resIdx.value + 1) % wallData.value.resolutions.length
     }
   }, 6000)
+  // Safety-net sync every 15s (primary updates arrive instantly via SSE)
   syncTimer = window.setInterval(() => {
-    refreshStageExtra(true)
-  }, 2500)
+    refreshStageExtra(false)
+  }, 15000)
 })
 
 onUnmounted(() => {

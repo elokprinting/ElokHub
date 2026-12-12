@@ -29,10 +29,10 @@ watch(
 )
 
 onMounted(async () => {
-  await loadQuiz()
+  await Promise.all([loadQuiz(), eventStore.fetchEventInfo()])
   sweepKey.value++
-  eventStore.connectSSE({ onQuizUpdated: loadQuiz })
-  syncTimer = window.setInterval(loadQuiz, 2000)
+  eventStore.connectSSE({ onQuizUpdated: loadQuiz, onStageUpdated: () => eventStore.fetchEventInfo() })
+  syncTimer = window.setInterval(loadQuiz, 15000)
 })
 
 onUnmounted(() => {
