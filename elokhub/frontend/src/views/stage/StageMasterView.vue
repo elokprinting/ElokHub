@@ -707,7 +707,8 @@ onUnmounted(() => {
                 <div
                   v-for="(item, idx) in activePPTSlide.bullets"
                   :key="idx"
-                  class="lux-slide-left card-sheen p-4 rounded-2xl bg-[#090D30]/75 border border-[#F5CB5C]/45 flex items-start gap-3 shadow-lg"
+                  class="card-sheen p-4 rounded-2xl bg-[#090D30]/75 border border-[#F5CB5C]/45 flex items-start gap-3 shadow-lg"
+                  :class="!activePPTSlide.image_url && activePPTSlide.bullets.length >= 6 && idx % 2 === 1 ? 'lux-slide-right' : 'lux-slide-left'"
                   :style="{ '--d': `${840 + idx * 110}ms` }"
                 >
                   <span class="w-6 h-6 rounded-lg bg-[#F5CB5C] text-[#2B0942] text-xs font-black flex items-center justify-center shrink-0 mt-0.5">
