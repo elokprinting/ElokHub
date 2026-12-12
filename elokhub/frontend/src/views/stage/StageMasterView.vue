@@ -628,9 +628,50 @@ onUnmounted(() => {
             >
               {{ activePPTSlide.badge || `${activePPTDeck?.title || 'PRESENTASI'} · SLIDE ${activePPTSlide.slide_number}/${activePPTDeck?.slide_count || 1}` }}
             </div>
-            <h1 class="lux-hero-zoom gold-metallic-shimmer text-4xl md:text-6xl font-black leading-tight" style="--d: 480ms">
-              {{ activePPTSlide.title }}
-            </h1>
+            <div class="relative inline-flex items-center justify-center py-2">
+              <div
+                class="xpansion-halo pointer-events-none absolute -inset-x-10 -inset-y-4 rounded-full blur-2xl"
+                style="background: radial-gradient(circle, rgba(245, 203, 92, 0.34), rgba(145, 28, 203, 0.2), transparent 72%)"
+              ></div>
+              <div class="xpansion-flare pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 h-[2px] bg-gradient-to-r from-transparent via-[#FFF6C6] to-transparent"></div>
+              <h1
+                v-if="activePPTSlide.title?.toUpperCase().includes('XPANSION')"
+                :aria-label="activePPTSlide.title"
+                class="relative inline-flex flex-wrap items-center justify-center gap-x-3 text-4xl md:text-6xl font-black leading-tight"
+                style="perspective: 900px"
+              >
+                <span
+                  v-if="activePPTSlide.title.toUpperCase().indexOf('XPANSION') > 0"
+                  class="lux-rise gold-metallic-shimmer"
+                  style="--d: 420ms"
+                >
+                  {{ activePPTSlide.title.slice(0, activePPTSlide.title.toUpperCase().indexOf('XPANSION')).trim() }}
+                </span>
+                <span class="inline-flex items-center gap-0.5 sm:gap-1">
+                  <span
+                    v-for="(ch, idx) in xpansionLetters"
+                    :key="ch + idx"
+                    class="xpansion-char gold-metallic-shimmer inline-block drop-shadow-[0_14px_38px_rgba(245,203,92,0.42)]"
+                    :style="{
+                      '--ld': `${560 + idx * 115}ms`,
+                      '--wd': `${2100 + idx * 160}ms`,
+                    }"
+                  >
+                    {{ ch }}
+                  </span>
+                </span>
+                <span
+                  v-if="activePPTSlide.title.toUpperCase().indexOf('XPANSION') + 8 < activePPTSlide.title.length"
+                  class="lux-rise gold-metallic-shimmer"
+                  style="--d: 960ms"
+                >
+                  {{ activePPTSlide.title.slice(activePPTSlide.title.toUpperCase().indexOf('XPANSION') + 8).trim() }}
+                </span>
+              </h1>
+              <h1 v-else class="relative lux-hero-zoom gold-metallic-shimmer text-4xl md:text-6xl font-black leading-tight" style="--d: 480ms">
+                {{ activePPTSlide.title }}
+              </h1>
+            </div>
             <div class="lux-line h-0.5 w-64 mx-auto bg-gradient-to-r from-transparent via-[#F5CB5C] to-transparent" style="--d: 760ms"></div>
             <p v-if="activePPTSlide.subtitle" class="lux-rise text-xl md:text-2xl text-[#E8EEFF] leading-relaxed" style="--d: 940ms">
               {{ activePPTSlide.subtitle }}
