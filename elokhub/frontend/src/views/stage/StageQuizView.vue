@@ -112,29 +112,43 @@ onUnmounted(() => {
 
 <style scoped>
 .quiz-morph-enter-active {
-  transition: all 0.95s cubic-bezier(0.16, 1, 0.3, 1);
+  transition:
+    opacity 1.25s cubic-bezier(0.16, 1, 0.3, 1),
+    transform 1.3s cubic-bezier(0.16, 1, 0.3, 1),
+    clip-path 1.25s cubic-bezier(0.16, 1, 0.3, 1),
+    filter 1.25s ease;
 }
 .quiz-morph-leave-active {
-  transition: all 0.6s cubic-bezier(0.65, 0, 0.35, 1);
+  transition:
+    opacity 0.78s cubic-bezier(0.45, 0, 0.55, 1),
+    transform 0.8s cubic-bezier(0.45, 0, 0.55, 1),
+    filter 0.75s ease;
 }
 .quiz-morph-enter-from {
   opacity: 0;
-  transform: translateY(30px) scale(0.94);
-  filter: blur(10px);
+  transform: translateY(28px) scale(0.95);
+  clip-path: inset(0 6% 0 6%);
+  filter: blur(10px) brightness(1.25);
+}
+.quiz-morph-enter-to {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  clip-path: inset(0 0% 0 0%);
+  filter: blur(0) brightness(1);
 }
 .quiz-morph-leave-to {
   opacity: 0;
-  transform: translateY(-22px) scale(0.94);
-  filter: blur(8px);
+  transform: translateY(-20px) scale(0.95);
+  filter: blur(8px) brightness(0.5);
 }
 .lux-down {
-  animation: luxDown 0.95s cubic-bezier(0.16, 1, 0.3, 1) var(--d, 0ms) both;
+  animation: luxDown 1.15s cubic-bezier(0.16, 1, 0.3, 1) var(--d, 0ms) both;
 }
 .lux-rise {
-  animation: luxRise 0.95s cubic-bezier(0.16, 1, 0.3, 1) var(--d, 0ms) both;
+  animation: luxRise 1.15s cubic-bezier(0.16, 1, 0.3, 1) var(--d, 0ms) both;
 }
 .lux-zoom {
-  animation: luxZoom 1.05s cubic-bezier(0.16, 1, 0.3, 1) var(--d, 0ms) both;
+  animation: luxZoom 1.25s cubic-bezier(0.16, 1, 0.3, 1) var(--d, 0ms) both;
 }
 @keyframes luxDown {
   from { opacity: 0; transform: translateY(-22px); filter: blur(5px); }

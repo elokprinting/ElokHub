@@ -153,38 +153,46 @@ onUnmounted(() => {
 <style scoped>
 .attr-swap-enter-active {
   transition:
-    opacity 0.85s cubic-bezier(0.16, 1, 0.3, 1),
-    transform 0.92s cubic-bezier(0.16, 1, 0.3, 1),
-    filter 0.85s ease;
+    opacity 1.15s cubic-bezier(0.16, 1, 0.3, 1),
+    transform 1.2s cubic-bezier(0.16, 1, 0.3, 1),
+    clip-path 1.15s cubic-bezier(0.16, 1, 0.3, 1),
+    filter 1.15s ease;
 }
 .attr-swap-leave-active {
   transition:
-    opacity 0.55s cubic-bezier(0.65, 0, 0.35, 1),
-    transform 0.58s cubic-bezier(0.65, 0, 0.35, 1),
-    filter 0.52s ease;
+    opacity 0.72s cubic-bezier(0.45, 0, 0.55, 1),
+    transform 0.75s cubic-bezier(0.45, 0, 0.55, 1),
+    filter 0.72s ease;
 }
 .attr-swap-enter-from {
   opacity: 0;
-  transform: translateY(28px) scale(0.95);
-  filter: blur(10px);
+  transform: translateY(28px) scale(0.96);
+  clip-path: inset(0 6% 0 6%);
+  filter: blur(10px) brightness(1.3);
+}
+.attr-swap-enter-to {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  clip-path: inset(0 0% 0 0%);
+  filter: blur(0) brightness(1);
 }
 .attr-swap-leave-to {
   opacity: 0;
-  transform: translateY(-22px) scale(0.94);
-  filter: blur(8px);
+  transform: translateY(-20px) scale(0.95);
+  filter: blur(8px) brightness(0.5);
 }
 
 .lux-down {
-  animation: luxDown 0.95s cubic-bezier(0.16, 1, 0.3, 1) var(--d, 0ms) both;
+  animation: luxDown 1.15s cubic-bezier(0.16, 1, 0.3, 1) var(--d, 0ms) both;
 }
 .lux-rise {
-  animation: luxRise 1s cubic-bezier(0.16, 1, 0.3, 1) var(--d, 0ms) both;
+  animation: luxRise 1.2s cubic-bezier(0.16, 1, 0.3, 1) var(--d, 0ms) both;
 }
 .lux-zoom {
-  animation: luxZoom 1.15s cubic-bezier(0.16, 1, 0.3, 1) var(--d, 0ms) both;
+  animation: luxZoom 1.35s cubic-bezier(0.16, 1, 0.3, 1) var(--d, 0ms) both;
 }
 .line-draw {
-  animation: lineDraw 1.05s cubic-bezier(0.22, 1, 0.36, 1) 0.25s both;
+  animation: lineDraw 1.2s cubic-bezier(0.22, 1, 0.36, 1) 0.32s both;
 }
 
 @keyframes luxDown {

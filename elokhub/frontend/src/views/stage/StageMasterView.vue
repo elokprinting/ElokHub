@@ -160,7 +160,7 @@ onUnmounted(() => {
       <span class="star-twinkle absolute top-1/3 right-[9%] w-1.5 h-1.5 rotate-45 bg-white/60" style="animation-delay: 3.1s"></span>
     </div>
 
-    <!-- Ceremonial Dual Curtain Light Sweep + Royal Veil Bloom on Screen Switch -->
+    <!-- Ceremonial Formal Luma Veil + Masked Gold Light Sweep -->
     <div :key="sweepKey" class="pointer-events-none fixed inset-0 z-20 overflow-hidden">
       <div class="stage-veil-flash"></div>
       <div class="stage-curtain-sweep"></div>
@@ -213,31 +213,31 @@ onUnmounted(() => {
       </Transition>
     </header>
 
-    <!-- Dynamic Slide Body with Majestic 3D Perspective Transition + Unhurried Choreography -->
+    <!-- Dynamic Slide Body with Formal Luma Fade, Cross Dissolve & Gold Masking Reveal -->
     <main class="relative z-10 flex-1 flex items-center justify-center px-4 py-6" style="perspective: 1600px">
       <Transition name="stage-grand" mode="out-in">
         <!-- 1. WELCOME COVER -->
         <section v-if="stage.mode === 'WELCOME'" key="welcome" class="text-center max-w-4xl space-y-6">
-          <div class="lux-down-tracking text-sm font-bold uppercase text-[#FFF1B8]" style="--d: 260ms">
+          <div class="lux-down-tracking text-sm font-bold uppercase text-[#FFF1B8]" style="--d: 420ms">
             SELAMAT DATANG · ANNUAL MEETING 2027
           </div>
           <div class="space-y-1">
-            <div class="lux-rise text-xl font-extrabold tracking-[0.35em] text-[#B6C0EA]" style="--d: 480ms">ELOK 2027</div>
-            <h1 class="lux-hero-zoom gold-metallic-shimmer text-6xl md:text-8xl font-black tracking-tight drop-shadow-[0_14px_38px_rgba(245,203,92,0.34)]" style="--d: 680ms">
+            <div class="lux-rise text-xl font-extrabold tracking-[0.35em] text-[#B6C0EA]" style="--d: 680ms">ELOK 2027</div>
+            <h1 class="lux-hero-zoom gold-metallic-shimmer text-6xl md:text-8xl font-black tracking-tight drop-shadow-[0_14px_38px_rgba(245,203,92,0.34)]" style="--d: 920ms">
               XPANSION
             </h1>
           </div>
           <div class="flex items-center justify-center gap-4 max-w-md mx-auto">
-            <div class="lux-line h-px flex-1 bg-gradient-to-r from-transparent to-[#F5CB5C]" style="--d: 960ms"></div>
-            <div class="lux-zoom w-3.5 h-3.5 rotate-45 bg-[#F5CB5C] shadow-[0_0_18px_rgba(245,203,92,0.95)]" style="--d: 900ms"></div>
-            <div class="lux-line h-px flex-1 bg-gradient-to-l from-transparent to-[#F5CB5C]" style="--d: 960ms"></div>
+            <div class="lux-line h-px flex-1 bg-gradient-to-r from-transparent to-[#F5CB5C]" style="--d: 1260ms"></div>
+            <div class="lux-zoom w-3.5 h-3.5 rotate-45 bg-[#F5CB5C] shadow-[0_0_18px_rgba(245,203,92,0.95)]" style="--d: 1180ms"></div>
+            <div class="lux-line h-px flex-1 bg-gradient-to-l from-transparent to-[#F5CB5C]" style="--d: 1260ms"></div>
           </div>
-          <p class="lux-rise text-xl text-[#E8EEFF] font-medium" style="--d: 1180ms">
+          <p class="lux-rise text-xl text-[#E8EEFF] font-medium" style="--d: 1480ms">
             Grand Launching · Company Vision · Strategic Direction
           </p>
           <div
             class="lux-rise card-sheen inline-flex flex-wrap items-center justify-center gap-4 px-6 py-4 rounded-2xl bg-[#090D30]/85 border border-[#F5CB5C]/75 shadow-2xl"
-            style="--d: 1400ms"
+            style="--d: 1720ms"
           >
             <div class="text-left pr-4 border-r border-white/15">
               <div class="text-[11px] uppercase tracking-widest text-[#B6C0EA]">Presensi 07.30 · Pembukaan</div>
@@ -617,74 +617,95 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
-/* Grand Ceremonial 3D Perspective Stage Slide Transition (Unhurried Tempo) */
+/* Formal Executive Luma Fade + Cross Dissolve + Masked Curtain Reveal (Slow & Deliberate) */
 .stage-grand-enter-active {
   transition:
-    opacity 1.15s cubic-bezier(0.16, 1, 0.3, 1),
-    transform 1.25s cubic-bezier(0.16, 1, 0.3, 1),
-    filter 1.15s cubic-bezier(0.16, 1, 0.3, 1);
+    opacity 1.5s cubic-bezier(0.16, 1, 0.3, 1),
+    transform 1.6s cubic-bezier(0.16, 1, 0.3, 1),
+    clip-path 1.55s cubic-bezier(0.16, 1, 0.3, 1),
+    filter 1.5s cubic-bezier(0.16, 1, 0.3, 1);
 }
 .stage-grand-leave-active {
   transition:
-    opacity 0.72s cubic-bezier(0.65, 0, 0.35, 1),
-    transform 0.76s cubic-bezier(0.65, 0, 0.35, 1),
-    filter 0.72s ease;
+    opacity 0.95s cubic-bezier(0.45, 0, 0.55, 1),
+    transform 1s cubic-bezier(0.45, 0, 0.55, 1),
+    clip-path 0.95s cubic-bezier(0.45, 0, 0.55, 1),
+    filter 0.95s ease;
 }
 .stage-grand-enter-from {
   opacity: 0;
-  transform: translateY(44px) scale(1.07) rotateX(-5deg);
-  filter: blur(14px) brightness(1.22);
+  transform: scale(1.035) translateY(22px);
+  clip-path: inset(0 7% 0 7% round 24px);
+  filter: blur(12px) brightness(1.32) contrast(1.12);
+}
+.stage-grand-enter-to {
+  opacity: 1;
+  transform: scale(1) translateY(0);
+  clip-path: inset(0 0% 0 0% round 0px);
+  filter: blur(0) brightness(1) contrast(1);
+}
+.stage-grand-leave-from {
+  opacity: 1;
+  transform: scale(1) translateY(0);
+  clip-path: inset(0 0% 0 0% round 0px);
+  filter: blur(0) brightness(1) contrast(1);
 }
 .stage-grand-leave-to {
   opacity: 0;
-  transform: translateY(-28px) scale(0.88) rotateX(5deg);
-  filter: blur(12px) brightness(0.7);
+  transform: scale(0.95) translateY(-16px);
+  clip-path: inset(0 4% 0 4% round 20px);
+  filter: blur(10px) brightness(0.48) contrast(1.3);
 }
 
-/* Nested Attribute Luxury Transition (Session swap, Quiz question, Quote swap) */
-.attr-luxury-enter-active,
+/* Nested Attribute Formal Luma Dissolve (Session swap, Quiz question, Quote swap) */
+.attr-luxury-enter-active {
+  transition:
+    opacity 0.98s cubic-bezier(0.16, 1, 0.3, 1),
+    transform 1.05s cubic-bezier(0.16, 1, 0.3, 1),
+    filter 0.95s ease;
+}
 .attr-luxury-leave-active {
   transition:
-    opacity 0.72s cubic-bezier(0.16, 1, 0.3, 1),
-    transform 0.78s cubic-bezier(0.16, 1, 0.3, 1),
-    filter 0.68s ease;
+    opacity 0.65s cubic-bezier(0.45, 0, 0.55, 1),
+    transform 0.68s cubic-bezier(0.45, 0, 0.55, 1),
+    filter 0.65s ease;
 }
 .attr-luxury-enter-from {
   opacity: 0;
-  transform: translateY(22px) scale(0.95);
-  filter: blur(8px);
+  transform: translateY(20px) scale(0.96);
+  filter: blur(8px) brightness(1.25);
 }
 .attr-luxury-leave-to {
   opacity: 0;
-  transform: translateY(-18px) scale(0.95);
-  filter: blur(8px);
+  transform: translateY(-16px) scale(0.96);
+  filter: blur(8px) brightness(0.55);
 }
 
-/* Staggered Post-Transition Attribute Entrance Choreography (0.95s - 1.25s Graceful Reveal) */
+/* Staggered Post-Transition Attribute Entrance Choreography (1.15s - 1.48s Deliberate Reveal) */
 .lux-rise {
-  animation: luxRise 1s cubic-bezier(0.16, 1, 0.3, 1) var(--d, 0ms) both;
+  animation: luxRise 1.2s cubic-bezier(0.16, 1, 0.3, 1) var(--d, 0ms) both;
 }
 .lux-down {
-  animation: luxDown 1s cubic-bezier(0.16, 1, 0.3, 1) var(--d, 0ms) both;
+  animation: luxDown 1.2s cubic-bezier(0.16, 1, 0.3, 1) var(--d, 0ms) both;
 }
 .lux-down-tracking {
-  animation: luxDownTracking 1.15s cubic-bezier(0.16, 1, 0.3, 1) var(--d, 0ms) both;
+  animation: luxDownTracking 1.38s cubic-bezier(0.16, 1, 0.3, 1) var(--d, 0ms) both;
 }
 .lux-slide-left {
-  animation: luxLeft 0.98s cubic-bezier(0.16, 1, 0.3, 1) var(--d, 0ms) both;
+  animation: luxLeft 1.18s cubic-bezier(0.16, 1, 0.3, 1) var(--d, 0ms) both;
 }
 .lux-slide-right {
-  animation: luxRight 0.98s cubic-bezier(0.16, 1, 0.3, 1) var(--d, 0ms) both;
+  animation: luxRight 1.18s cubic-bezier(0.16, 1, 0.3, 1) var(--d, 0ms) both;
 }
 .lux-zoom {
-  animation: luxZoom 1.05s cubic-bezier(0.16, 1, 0.3, 1) var(--d, 0ms) both;
+  animation: luxZoom 1.25s cubic-bezier(0.16, 1, 0.3, 1) var(--d, 0ms) both;
 }
 .lux-hero-zoom {
-  animation: luxHeroZoom 1.28s cubic-bezier(0.16, 1, 0.3, 1) var(--d, 0ms) both;
+  animation: luxHeroZoom 1.5s cubic-bezier(0.16, 1, 0.3, 1) var(--d, 0ms) both;
 }
 .lux-line {
   transform-origin: center;
-  animation: luxLine 1.1s cubic-bezier(0.22, 1, 0.36, 1) var(--d, 0ms) both;
+  animation: luxLine 1.25s cubic-bezier(0.22, 1, 0.36, 1) var(--d, 0ms) both;
 }
 
 @keyframes luxRise {
@@ -815,17 +836,17 @@ onUnmounted(() => {
   }
 }
 
-/* Dual Ceremonial Light Sweep Curtain & Radial Bloom */
+/* Dual Ceremonial Light Sweep Curtain & Radial Luma Bloom */
 .stage-veil-flash {
   position: absolute;
   inset: 0;
-  background: radial-gradient(circle at center, rgba(245, 203, 92, 0.16) 0%, rgba(74, 25, 133, 0.28) 55%, transparent 80%);
-  animation: veilPulse 1.5s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  background: radial-gradient(circle at center, rgba(245, 203, 92, 0.18) 0%, rgba(74, 25, 133, 0.32) 55%, transparent 82%);
+  animation: veilPulse 2.1s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 .stage-curtain-sweep {
   position: absolute;
   inset: 0;
-  width: 55%;
+  width: 58%;
   background: linear-gradient(
     105deg,
     transparent 0%,
@@ -835,12 +856,12 @@ onUnmounted(() => {
     transparent 100%
   );
   transform: translateX(-150%) skewX(-20deg);
-  animation: curtainSweep 1.65s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: curtainSweep 2.15s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 .stage-curtain-sweep-secondary {
   position: absolute;
   inset: 0;
-  width: 28%;
+  width: 30%;
   background: linear-gradient(
     105deg,
     transparent 0%,
@@ -848,7 +869,7 @@ onUnmounted(() => {
     transparent 100%
   );
   transform: translateX(-180%) skewX(-20deg);
-  animation: curtainSweep 1.85s cubic-bezier(0.22, 1, 0.36, 1) 0.18s forwards;
+  animation: curtainSweep 2.35s cubic-bezier(0.22, 1, 0.36, 1) 0.22s forwards;
 }
 @keyframes veilPulse {
   0% {
