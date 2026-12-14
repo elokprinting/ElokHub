@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	
 	"strings"
 	"testing"
 
@@ -318,6 +319,7 @@ func TestElokHubCoreFlowsAndSecurity(t *testing.T) {
 	var impBody bytes.Buffer
 	impWriter := multipart.NewWriter(&impBody)
 	_ = impWriter.WriteField("title", "Dek Uji Annual 2027")
+	_ = impWriter.WriteField("render_mode", "text_only")
 	pfw, _ := impWriter.CreateFormFile("file", "uji_annual.pptx")
 	_, _ = pfw.Write(pptBuf.Bytes())
 	_ = impWriter.Close()
@@ -423,5 +425,67 @@ func TestElokHubCoreFlowsAndSecurity(t *testing.T) {
 	slidesSlice := imgDeckJSON["data"].(map[string]interface{})["slides"].([]interface{})
 	if len(slidesSlice) != 2 || slidesSlice[0].(map[string]interface{})["layout_hint"] != "FULL_IMAGE" {
 		t.Errorf("expected 2 FULL_IMAGE slides, got %v", slidesSlice)
+	}
+
+	// 13. Reusable Custom Grand Launching + Excel (.xlsx) Template Download & Import for Rundown & Quiz
+	code, lnResp := doJSONReq(t, fiberApp, "POST", "/api/admin/stage/control", adminJWT, map[string]interface{}{
+		"mode":                  "LAUNCHING",
+		"launch_step":           0,
+		"launch_kicker":         "PELUNCURAN PRODUK BARU 2028",
+		"launch_pre_title":      "MEMPERKENALKAN INOVASI TERBARU",
+		"launch_title":          "ELOK NEXTGEN",
+		"launch_subtitle":       "Visionary · Fast · Reliable",
+		"launch_countdown_from": 5,
+	})
+	if code != http.StatusOK {
+		t.Fatalf("custom launching control status=%d", code)
+	}
+	lnData := lnResp["data"].(map[string]interface{})
+	if lnData["launch_title"] != "ELOK NEXTGEN" || int(lnData["launch_countdown_from"].(float64)) != 5 {
+		t.Errorf("unexpected custom launching state: %v", lnData)
+	}
+
+	reqTmplR := httptest.NewRequest("GET", "/api/admin/templates/rundown.xlsx", nil)
+	reqTmplR.Header.Set("Authorization", "Bearer "+adminJWT)
+	respTmplR, err := fiberApp.Test(reqTmplR, -1)
+	if err != nil || respTmplR.StatusCode != http.StatusOK {
+		t.Fatalf("template rundown.xlsx failed: err=%v status=%d", err, respTmplR.StatusCode)
+	}
+	tmplRBytes, _ := io.ReadAll(respTmplR.Body)
+
+	var rdImpBody bytes.Buffer
+	rdW := multipart.NewWriter(&rdImpBody)
+	_ = rdW.WriteField("mode", "replace")
+	rdf, _ := rdW.CreateFormFile("file", "rundown.xlsx")
+	_, _ = rdf.Write(tmplRBytes)
+	_ = rdW.Close()
+	reqRdImp := httptest.NewRequest("POST", "/api/admin/rundown/import", &rdImpBody)
+	reqRdImp.Header.Set("Content-Type", rdW.FormDataContentType())
+	reqRdImp.Header.Set("Authorization", "Bearer "+adminJWT)
+	respRdImp, err := fiberApp.Test(reqRdImp, -1)
+	if err != nil || respRdImp.StatusCode != http.StatusOK {
+		t.Fatalf("rundown xlsx import failed: err=%v status=%d", err, respRdImp.StatusCode)
+	}
+
+	reqTmplQ := httptest.NewRequest("GET", "/api/admin/templates/quiz.xlsx", nil)
+	reqTmplQ.Header.Set("Authorization", "Bearer "+adminJWT)
+	respTmplQ, err := fiberApp.Test(reqTmplQ, -1)
+	if err != nil || respTmplQ.StatusCode != http.StatusOK {
+		t.Fatalf("template quiz.xlsx failed: err=%v status=%d", err, respTmplQ.StatusCode)
+	}
+	tmplQBytes, _ := io.ReadAll(respTmplQ.Body)
+
+	var qImpBody bytes.Buffer
+	qW := multipart.NewWriter(&qImpBody)
+	_ = qW.WriteField("mode", "replace")
+	qf, _ := qW.CreateFormFile("file", "quiz.xlsx")
+	_, _ = qf.Write(tmplQBytes)
+	_ = qW.Close()
+	reqQImp := httptest.NewRequest("POST", "/api/admin/quiz/import", &qImpBody)
+	reqQImp.Header.Set("Content-Type", qW.FormDataContentType())
+	reqQImp.Header.Set("Authorization", "Bearer "+adminJWT)
+	respQImp, err := fiberApp.Test(reqQImp, -1)
+	if err != nil || respQImp.StatusCode != http.StatusOK {
+		t.Fatalf("quiz xlsx import failed: err=%v status=%d", err, respQImp.StatusCode)
 	}
 }

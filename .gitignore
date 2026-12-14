@@ -21,6 +21,8 @@ elokhub/backend/storage/uploads/photos/*
 !elokhub/backend/storage/uploads/photos/.gitkeep
 elokhub/backend/storage/uploads/materials/*
 !elokhub/backend/storage/uploads/materials/.gitkeep
+elokhub/backend/storage/uploads/ppt/*
+elokhub/backend/storage/uploads/backgrounds/*
 
 # Build Artifacts & Dependencies
 elokhub/backend/*.exe

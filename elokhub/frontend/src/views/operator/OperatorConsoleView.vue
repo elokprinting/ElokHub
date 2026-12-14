@@ -5,43 +5,56 @@ import { useAdminStore } from '../../stores/admin'
 import { useEventStore } from '../../stores/event'
 import { apiRequest } from '../../api/client'
 import type { QuizPayload } from '../../types/elok'
-import { STAGE_BG_PRESETS, getStageBackdropGradient, getStageBackdropTint, type StageBgPresetId } from '../../utils/stageThemes'
+import {
+  STAGE_BG_PRESETS,
+  getStageBackdropGradient,
+  getStageBackdropTint,
+  type StageBgPresetId,
+} from '../../utils/stageThemes'
 import stageBgPpt from '../../assets/brand/stage_bg_ppt.png'
 import elokOfficialLogo from '../../assets/brand/elok_official_logo.png'
 import xpansionHeroImg from '../../assets/brand/xpansion_hero.png'
 import {
-  PhMonitorPlay,
-  PhSlidersHorizontal,
-  PhSignOut,
-  PhCaretLeft,
-  PhCaretRight,
-  PhPlay,
-  PhPause,
-  PhArrowCounterClockwise,
-  PhTrophy,
-  PhAperture,
-  PhTimer,
-  PhBroadcast,
-  PhKeyboard,
-  PhFilePpt,
-  PhUploadSimple,
-  PhTrash,
-  PhPencilSimple,
-  PhX,
-  PhNote,
-  PhPalette,
-  PhImages,
-  PhImage,
-  PhSparkle,
-  PhEye,
-  PhEyeSlash,
-  PhMegaphone,
-  PhClockCountdown,
-} from '@phosphor-icons/vue'
+  MonitorPlay,
+  SlidersHorizontal,
+  LogOut,
+  ChevronLeft,
+  ChevronRight,
+  Play,
+  Pause,
+  RotateCcw,
+  Trophy,
+  Aperture,
+  Timer,
+  Radio,
+  Keyboard,
+  Presentation,
+  UploadCloud,
+  Trash2,
+  Pencil,
+  X,
+  StickyNote,
+  Palette,
+  Images,
+  Image as ImageIcon,
+  Sparkles,
+  Eye,
+  EyeOff,
+  Megaphone,
+  Clock,
+  FileSpreadsheet,
+  Download,
+  Plus,
+  CheckCircle2,
+  RefreshCw,
+} from 'lucide-vue-next'
 
 const router = useRouter()
 const adminStore = useAdminStore()
 const eventStore = useEventStore()
+
+type StudioTab = 'slides' | 'theme' | 'rundown' | 'quiz'
+const studioTab = ref<StudioTab>('slides')
 
 const stageMode = ref('PPT_SLIDE')
 const customCue = ref('')
@@ -52,12 +65,24 @@ const customMinutes = ref(15)
 const customSeconds = ref(0)
 const customTimerTitle = ref('')
 
-// Real-Time Stage Background & Show Specials
+// Real-Time Stage Background & Banner
 const uploadingBg = ref(false)
 const bgInputRef = ref<HTMLInputElement | null>(null)
 const customSlideBadge = ref('PENGUMUMAN')
 const customSlideTitle = ref('COFFEE BREAK')
 const customSlideSubtitle = ref('Silakan nikmati hidangan yang telah disiapkan panitia.')
+
+// Reusable Custom Grand Launching Form
+const launchForm = ref({
+  kicker: 'GRAND LAUNCHING',
+  preTitle: 'DENGAN BANGGA MELUNCURKAN',
+  title: 'ELOK 2027 XPANSION',
+  subtitle: 'Grand Launching · Company Vision · Strategic Direction',
+  countdownFrom: 3,
+})
+const uploadingLaunchLogo = ref(false)
+const launchLogoInputRef = ref<HTMLInputElement | null>(null)
+const savingLaunchConfig = ref(false)
 
 // Multi-Format Deck Importer (.pptx + Exported Slide Images)
 interface PendingPPTFile {
@@ -67,6 +92,7 @@ interface PendingPPTFile {
 const pendingPPTFiles = ref<PendingPPTFile[]>([])
 const pendingImageFiles = ref<File[]>([])
 const imageDeckTitle = ref('Deck Slide Full HD')
+const applyPPTThemeOnImport = ref(true)
 const isDragging = ref(false)
 const importingDeck = ref(false)
 const importProgressText = ref('')
@@ -84,6 +110,37 @@ const editingSlide = ref<{
   notes: string
   layout_hint: string
 } | null>(null)
+
+// Rundown Excel Import & Inline Form
+const rundownImportMode = ref<'replace' | 'append'>('replace')
+const importingRundown = ref(false)
+const rundownFileRef = ref<HTMLInputElement | null>(null)
+const newRundown = ref({
+  day_label: 'Hari 1',
+  start_time: '08.00',
+  end_time: '08.30',
+  duration_mins: 30,
+  title: '',
+  public_title: '',
+})
+
+// Quiz Studio: Excel Import + Direct Question Builder
+const quizImportMode = ref<'replace' | 'append'>('replace')
+const importingQuiz = ref(false)
+const quizFileRef = ref<HTMLInputElement | null>(null)
+const quizForm = ref({
+  id: 0,
+  sort_order: 0,
+  question_text: '',
+  option_a: '',
+  option_b: '',
+  option_c: '',
+  option_d: '',
+  correct_option: 'A' as 'A' | 'B' | 'C' | 'D',
+  time_limit_sec: 20,
+  points_base: 500,
+})
+const savingQuiz = ref(false)
 
 const statusMsg = ref('')
 const statusIsError = ref(false)
@@ -111,15 +168,11 @@ const timerProgressPct = computed(() => {
   return Math.min(100, Math.max(0, (remSec.value / total) * 100))
 })
 
-const activeRundownIndex = computed(() => {
-  return adminStore.rundown.findIndex((r) => r.is_active)
-})
-
+const activeRundownIndex = computed(() => adminStore.rundown.findIndex((r) => r.is_active))
 const activeRundown = computed(() => {
   if (activeRundownIndex.value >= 0) return adminStore.rundown[activeRundownIndex.value]
   return adminStore.rundown[0] || null
 })
-
 const nextRundown = computed(() => {
   const list = adminStore.rundown
   if (!list.length) return null
@@ -147,12 +200,27 @@ const activeBgImageURL = computed(() => eventStore.stage?.bg_image_url || '')
 const activeBgOverlayAlpha = computed(() => eventStore.stage?.bg_overlay_alpha ?? 45)
 const hideStageTimer = computed(() => Boolean(eventStore.stage?.hide_stage_timer))
 
+const launchCountdownSteps = computed(() => {
+  const n = Math.min(10, Math.max(3, launchForm.value.countdownFrom || 3))
+  return Array.from({ length: n }, (_, i) => n - i)
+})
+
 function notify(msg: string, isError = false) {
   statusMsg.value = msg
   statusIsError.value = isError
   setTimeout(() => {
     if (statusMsg.value === msg) statusMsg.value = ''
-  }, 3200)
+  }, 3400)
+}
+
+function syncLaunchFormFromStage() {
+  const st = eventStore.stage
+  if (!st) return
+  if (st.launch_kicker) launchForm.value.kicker = st.launch_kicker
+  if (st.launch_pre_title) launchForm.value.preTitle = st.launch_pre_title
+  if (st.launch_title) launchForm.value.title = st.launch_title
+  if (st.launch_subtitle) launchForm.value.subtitle = st.launch_subtitle
+  if (st.launch_countdown_from) launchForm.value.countdownFrom = st.launch_countdown_from
 }
 
 function enqueueMixedFiles(fileList: FileList | null | undefined) {
@@ -238,6 +306,7 @@ async function loadOperatorData() {
     stageMode.value = eventStore.stage.mode
     if (eventStore.stage.ppt_deck_id) activePPTDeckId.value = eventStore.stage.ppt_deck_id
     if (eventStore.stage.ppt_slide_number) activePPTSlideNum.value = eventStore.stage.ppt_slide_number
+    syncLaunchFormFromStage()
   }
   if (eventStore.timer?.duration_sec) {
     customMinutes.value = Math.floor(eventStore.timer.duration_sec / 60)
@@ -303,11 +372,61 @@ async function toggleStageHeaderTimer() {
   }
 }
 
+async function saveLaunchSettings() {
+  savingLaunchConfig.value = true
+  try {
+    await adminStore.controlStage({
+      launch_kicker: launchForm.value.kicker,
+      launch_pre_title: launchForm.value.preTitle,
+      launch_title: launchForm.value.title,
+      launch_subtitle: launchForm.value.subtitle,
+      launch_countdown_from: launchForm.value.countdownFrom,
+    })
+    notify('Pengaturan Grand Launching disimpan!')
+  } catch (e: any) {
+    notify(e.message || 'Gagal menyimpan pengaturan Grand Launching', true)
+  } finally {
+    savingLaunchConfig.value = false
+  }
+}
+
+async function onLaunchLogoPicked(e: Event) {
+  const file = (e.target as HTMLInputElement).files?.[0]
+  if (!file) return
+  uploadingLaunchLogo.value = true
+  try {
+    await adminStore.uploadLaunchingLogo(file)
+    notify('Logo reveal Grand Launching diperbarui!')
+  } catch (err: any) {
+    notify(err.message || 'Gagal mengunggah logo launching', true)
+  } finally {
+    uploadingLaunchLogo.value = false
+    if (launchLogoInputRef.value) launchLogoInputRef.value.value = ''
+  }
+}
+
+async function clearLaunchLogo() {
+  try {
+    await adminStore.controlStage({ launch_logo_url: '' })
+    notify('Logo gambar dihapus (memakai judul teks animasi)')
+  } catch (e: any) {
+    notify(e.message || 'Gagal menghapus logo', true)
+  }
+}
+
 async function triggerLaunching(step: number) {
   try {
-    const res = await adminStore.controlStage({ mode: 'LAUNCHING', launch_step: step })
+    const res = await adminStore.controlStage({
+      mode: 'LAUNCHING',
+      launch_step: step,
+      launch_kicker: launchForm.value.kicker,
+      launch_pre_title: launchForm.value.preTitle,
+      launch_title: launchForm.value.title,
+      launch_subtitle: launchForm.value.subtitle,
+      launch_countdown_from: launchForm.value.countdownFrom,
+    })
     stageMode.value = res?.mode || 'LAUNCHING'
-    notify(step === 0 ? 'GRAND LAUNCHING REVEAL!' : `Hitungan Mundur ${step}...`)
+    notify(step === 0 ? `LAUNCHING REVEAL: ${launchForm.value.title}!` : `Hitungan Mundur ${step}...`)
   } catch (e: any) {
     notify(e.message || 'Gagal menjalankan animasi launching', true)
   }
@@ -346,6 +465,15 @@ async function selectPPTDeck(deckId: number) {
   }
 }
 
+async function handleApplyDeckTheme(deckId: number) {
+  try {
+    await adminStore.applyPPTDeckTheme(deckId)
+    notify('Tema background panggung disamakan dengan file PPT ini!')
+  } catch (e: any) {
+    notify(e.message || 'Deck ini tidak memiliki gambar latar khusus', true)
+  }
+}
+
 async function handleImportAllPending() {
   if (pendingPPTFiles.value.length === 0 && pendingImageFiles.value.length === 0) {
     notify('Pilih minimal 1 file .pptx atau kumpulan gambar slide!', true)
@@ -353,21 +481,27 @@ async function handleImportAllPending() {
   }
   importingDeck.value = true
   let lastDeckId = 0
-  let summaryParts: string[] = []
+  const summaryParts: string[] = []
   try {
     if (pendingPPTFiles.value.length > 0) {
       const total = pendingPPTFiles.value.length
       let slidesSum = 0
+      let renderedCount = 0
       for (let i = 0; i < total; i++) {
         const item = pendingPPTFiles.value[i]
         if (!item) continue
-        importProgressText.value = `Mengimpor PPTX ${i + 1}/${total}: ${item.file.name}`
-        const res = await adminStore.importPPT(item.file, item.title)
+        importProgressText.value = `Merender & mengimpor PPTX ${i + 1}/${total}: ${item.file.name}`
+        const res = await adminStore.importPPT(item.file, item.title, applyPPTThemeOnImport.value)
         if (res?.deck?.id) lastDeckId = res.deck.id
         slidesSum += res.slides?.length || 0
+        if (res.rendered_full) renderedCount++
       }
       pendingPPTFiles.value = []
-      summaryParts.push(`${total} PPTX (${slidesSum} slide)`)
+      summaryParts.push(
+        renderedCount > 0
+          ? `${total} PPTX (${slidesSum} slide presisi Full HD)`
+          : `${total} PPTX (${slidesSum} slide)`
+      )
     }
 
     if (pendingImageFiles.value.length > 0) {
@@ -531,9 +665,150 @@ async function runTimer(payload: Record<string, any>, msg: string) {
   }
 }
 
+// Excel Template Downloader & Importers for Rundown & Quiz
+async function downloadTemplateXLSX(kind: 'rundown' | 'quiz') {
+  try {
+    const res = await fetch(`/api/admin/templates/${kind}.xlsx`, {
+      headers: { Authorization: `Bearer ${adminStore.token}` },
+    })
+    if (!res.ok) throw new Error('Gagal mengunduh template')
+    const blob = await res.blob()
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `template_${kind}_elokhub.xlsx`
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+    URL.revokeObjectURL(url)
+    notify(`Template ${kind}.xlsx diunduh`)
+  } catch (e: any) {
+    notify(e.message || 'Gagal mengunduh template Excel', true)
+  }
+}
+
+async function onRundownFilePicked(e: Event) {
+  const file = (e.target as HTMLInputElement).files?.[0]
+  if (!file) return
+  importingRundown.value = true
+  try {
+    const res = await adminStore.importRundownFile(file, rundownImportMode.value)
+    notify(`Berhasil impor ${res.inserted} sesi rundown ke sistem!`)
+  } catch (err: any) {
+    notify(err.message || 'Gagal mengimpor file rundown', true)
+  } finally {
+    importingRundown.value = false
+    if (rundownFileRef.value) rundownFileRef.value.value = ''
+  }
+}
+
+async function addSingleRundown() {
+  if (!newRundown.value.title.trim()) {
+    notify('Judul kegiatan wajib diisi!', true)
+    return
+  }
+  try {
+    await adminStore.createRundownItem({ ...newRundown.value, is_public: true })
+    newRundown.value.title = ''
+    newRundown.value.public_title = ''
+    notify('Sesi rundown baru ditambahkan')
+  } catch (e: any) {
+    notify(e.message || 'Gagal menambah sesi rundown', true)
+  }
+}
+
+async function removeRundownRow(id: number) {
+  try {
+    await adminStore.deleteRundownItem(id)
+    notify('Sesi rundown dihapus')
+  } catch (e: any) {
+    notify(e.message || 'Gagal menghapus sesi rundown', true)
+  }
+}
+
+async function onQuizFilePicked(e: Event) {
+  const file = (e.target as HTMLInputElement).files?.[0]
+  if (!file) return
+  importingQuiz.value = true
+  try {
+    const res = await adminStore.importQuizFile(file, quizImportMode.value)
+    await refreshExtras()
+    notify(`Berhasil impor ${res.inserted} soal quiz ke Bank Soal!`)
+  } catch (err: any) {
+    notify(err.message || 'Gagal mengimpor file soal quiz', true)
+  } finally {
+    importingQuiz.value = false
+    if (quizFileRef.value) quizFileRef.value.value = ''
+  }
+}
+
+function editQuizQuestionRow(q: any) {
+  quizForm.value = {
+    id: q.id,
+    sort_order: q.sort_order || 0,
+    question_text: q.question_text || '',
+    option_a: q.option_a || '',
+    option_b: q.option_b || '',
+    option_c: q.option_c || '',
+    option_d: q.option_d || '',
+    correct_option: q.correct_option || 'A',
+    time_limit_sec: q.time_limit_sec || 20,
+    points_base: q.points_base || 500,
+  }
+}
+
+function resetQuizForm() {
+  quizForm.value = {
+    id: 0,
+    sort_order: 0,
+    question_text: '',
+    option_a: '',
+    option_b: '',
+    option_c: '',
+    option_d: '',
+    correct_option: 'A',
+    time_limit_sec: 20,
+    points_base: 500,
+  }
+}
+
+async function saveQuizQuestionDirect() {
+  if (!quizForm.value.question_text.trim()) {
+    notify('Isi pertanyaan quiz terlebih dahulu!', true)
+    return
+  }
+  savingQuiz.value = true
+  try {
+    await adminStore.saveQuizQuestion({ ...quizForm.value })
+    await refreshExtras()
+    notify(quizForm.value.id ? 'Soal quiz diperbarui' : 'Soal quiz baru berhasil ditambahkan!')
+    resetQuizForm()
+  } catch (e: any) {
+    notify(e.message || 'Gagal menyimpan soal quiz', true)
+  } finally {
+    savingQuiz.value = false
+  }
+}
+
+async function deleteQuizRow(id: number) {
+  if (!confirm('Hapus soal quiz ini?')) return
+  try {
+    await adminStore.deleteQuizQuestion(id)
+    await refreshExtras()
+    notify('Soal quiz dihapus')
+  } catch (e: any) {
+    notify(e.message || 'Gagal menghapus soal quiz', true)
+  }
+}
+
 async function runQuiz(action: string, qId = 0, msg = 'Quiz diperbarui') {
   try {
     await adminStore.controlQuiz(action, qId)
+    if (action === 'open_question' || action === 'show_leaderboard' || action === 'reveal_answer') {
+      if (stageMode.value !== 'QUIZ_LIVE') {
+        await switchMode('QUIZ_LIVE')
+      }
+    }
     await refreshExtras()
     notify(msg)
   } catch (e: any) {
@@ -588,9 +863,12 @@ onMounted(async () => {
           stageMode.value = eventStore.stage.mode
           if (eventStore.stage.ppt_deck_id) activePPTDeckId.value = eventStore.stage.ppt_deck_id
           if (eventStore.stage.ppt_slide_number) activePPTSlideNum.value = eventStore.stage.ppt_slide_number
+          syncLaunchFormFromStage()
         }
       },
-      onQuizUpdated: refreshExtras,
+      onQuizUpdated: async () => {
+        await Promise.all([refreshExtras(), adminStore.fetchQuizQuestions()])
+      },
       onWallUpdated: refreshExtras,
       onTimerUpdated: () => adminStore.fetchRundown(),
       onSettingsUpdated: () => adminStore.fetchRundown(),
@@ -624,12 +902,12 @@ onUnmounted(() => {
       <header class="bg-white rounded-2xl border border-[#DCDFF2] p-4 shadow-xs space-y-3">
         <div class="flex items-center justify-between gap-3">
           <div class="flex items-center gap-3 min-w-0">
-            <div class="w-10 h-10 rounded-xl elok-purple-grad text-white flex items-center justify-center shrink-0">
-              <PhMonitorPlay :size="22" weight="duotone" />
+            <div class="w-10 h-10 rounded-xl elok-purple-grad text-white flex items-center justify-center shrink-0 shadow-xs">
+              <MonitorPlay class="w-5 h-5" />
             </div>
             <div class="min-w-0">
               <div class="text-[11px] font-extrabold tracking-wider uppercase text-[#911CCB]">
-                KONSOL OPERATOR PANGGUNG · PUSAT KENDALI WEB &amp; PROYEKTOR
+                KONSOL OPERATOR PANGGUNG · PUSAT KENDALI LIVE
               </div>
               <h1 class="text-base sm:text-lg font-extrabold truncate">Operator Stage Studio</h1>
             </div>
@@ -638,15 +916,15 @@ onUnmounted(() => {
           <div class="flex items-center gap-2 shrink-0">
             <RouterLink
               to="/admin"
-              class="px-3 py-2 rounded-xl bg-[#F4F2FA] hover:bg-[#E9D5FF]/50 text-[#661190] text-xs font-bold flex items-center gap-1.5 whitespace-nowrap"
+              class="px-3 py-2 rounded-xl bg-[#F4F2FA] hover:bg-[#E9D5FF]/60 text-[#661190] text-xs font-bold flex items-center gap-1.5 whitespace-nowrap"
             >
-              <PhSlidersHorizontal :size="15" weight="duotone" /> Panel Panitia
+              <SlidersHorizontal class="w-4 h-4" /> Panel Panitia
             </RouterLink>
             <button
               @click="handleLogout"
-              class="px-3 py-2 rounded-xl border border-[#DCDFF2] hover:bg-rose-50 hover:text-rose-700 text-[#6B5B7B] text-xs font-bold flex items-center gap-1 whitespace-nowrap"
+              class="px-3 py-2 rounded-xl border border-[#DCDFF2] hover:bg-rose-50 hover:text-rose-700 text-[#6B5B7B] text-xs font-bold flex items-center gap-1.5 whitespace-nowrap"
             >
-              <PhSignOut :size="15" weight="bold" /> Keluar
+              <LogOut class="w-4 h-4" /> Keluar
             </button>
           </div>
         </div>
@@ -658,38 +936,40 @@ onUnmounted(() => {
               target="_blank"
               class="px-3.5 py-2 rounded-xl elok-purple-grad text-white font-bold flex items-center gap-1.5 shadow-xs whitespace-nowrap"
             >
-              <PhMonitorPlay :size="16" weight="duotone" /> Buka Layar Proyektor
+              <MonitorPlay class="w-4 h-4" /> Buka Layar Proyektor
             </RouterLink>
             <div class="inline-flex items-center rounded-xl bg-[#F4F2FA] p-1 gap-1 border border-[#DCDFF2]/80">
-              <RouterLink to="/wall" target="_blank" class="px-2.5 py-1.5 rounded-lg hover:bg-white text-[#661190] font-bold flex items-center gap-1 whitespace-nowrap">
-                <PhAperture :size="14" weight="duotone" /> Photo Wall
+              <RouterLink to="/wall" target="_blank" class="px-2.5 py-1.5 rounded-lg hover:bg-white text-[#661190] font-bold flex items-center gap-1.5 whitespace-nowrap">
+                <Aperture class="w-3.5 h-3.5" /> Photo Wall
               </RouterLink>
-              <RouterLink to="/stage-timer" target="_blank" class="px-2.5 py-1.5 rounded-lg hover:bg-white text-[#661190] font-bold flex items-center gap-1 whitespace-nowrap">
-                <PhTimer :size="14" weight="duotone" /> Layar Timer
+              <RouterLink to="/stage-timer" target="_blank" class="px-2.5 py-1.5 rounded-lg hover:bg-white text-[#661190] font-bold flex items-center gap-1.5 whitespace-nowrap">
+                <Timer class="w-3.5 h-3.5" /> Layar Timer
               </RouterLink>
-              <RouterLink to="/stage-quiz" target="_blank" class="px-2.5 py-1.5 rounded-lg hover:bg-white text-[#661190] font-bold flex items-center gap-1 whitespace-nowrap">
-                <PhTrophy :size="14" weight="duotone" /> Layar Quiz
+              <RouterLink to="/stage-quiz" target="_blank" class="px-2.5 py-1.5 rounded-lg hover:bg-white text-[#661190] font-bold flex items-center gap-1.5 whitespace-nowrap">
+                <Trophy class="w-3.5 h-3.5" /> Layar Quiz
               </RouterLink>
             </div>
           </div>
 
           <div class="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2] text-[11px] font-bold text-[#661190]">
-            <PhKeyboard :size="15" weight="duotone" />
+            <Keyboard class="w-4 h-4" />
             <span>Pintasan: Panah ← / → Ganti Slide · Spasi Play/Pause Timer</span>
           </div>
         </div>
       </header>
 
-      <!-- Main Studio Grid -->
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 text-xs">
-        <!-- LEFT 5 COLS: Live Stage Mirror + Speaker Notes + Custom Timer & Rundown -->
+      <!-- Main Studio Grid: Left Control Tower (5 Cols) + Right 4-Tab Studio (7 Cols) -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 text-xs items-start">
+        <!-- LEFT 5 COLS: Live Stage Mirror + Custom Timer & Rundown Controller -->
         <div class="lg:col-span-5 space-y-4">
           <!-- 1. WYSIWYG Live Stage Monitor -->
           <div class="bg-white rounded-2xl border border-[#DCDFF2] p-4 space-y-3 shadow-xs">
             <div class="flex items-center justify-between gap-2">
-              <div class="font-extrabold text-sm flex items-center gap-1.5">
-                <PhBroadcast :size="18" weight="duotone" class="text-emerald-600" />
-                Pratinjau Layar Proyektor
+              <div class="font-extrabold text-sm flex items-center gap-2">
+                <span class="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
+                  <Radio class="w-4 h-4" />
+                </span>
+                <span>Pratinjau Layar Proyektor</span>
               </div>
               <div class="flex items-center gap-1.5">
                 <span class="px-2 py-0.5 rounded-lg bg-[#F4F2FA] text-[#6B5B7B] font-bold text-[10px] border border-[#DCDFF2]">
@@ -701,28 +981,20 @@ onUnmounted(() => {
               </div>
             </div>
 
-            <!-- 16:9 Live Mirror Screen with Official PPT Starlight Background & Frame -->
+            <!-- 16:9 Live Mirror Screen -->
             <div
               class="stage-ppt-theme aspect-video rounded-2xl p-3 sm:p-4 flex flex-col justify-between text-white border-2 border-[#F5CB5C]/85 relative overflow-hidden transition-all duration-700"
               :style="{ background: activeBgGradient }"
             >
               <template v-if="activeBgPreset === 'CUSTOM_IMAGE' && activeBgImageURL">
-                <img
-                  :src="activeBgImageURL"
-                  class="absolute inset-0 w-full h-full object-cover pointer-events-none"
-                  alt="Preview Stage BG"
-                />
+                <img :src="activeBgImageURL" class="absolute inset-0 w-full h-full object-cover pointer-events-none" alt="Preview Stage BG" />
                 <div
                   class="absolute inset-0 pointer-events-none"
                   :style="{ background: `rgba(7, 10, 36, ${Math.min(0.9, Math.max(0, activeBgOverlayAlpha / 100))})` }"
                 ></div>
               </template>
               <template v-else>
-                <img
-                  :src="stageBgPpt"
-                  class="absolute inset-0 w-full h-full object-cover pointer-events-none"
-                  alt=""
-                />
+                <img :src="stageBgPpt" class="absolute inset-0 w-full h-full object-cover pointer-events-none" alt="" />
                 <div
                   v-if="activeBgTint !== 'transparent'"
                   class="absolute inset-0 pointer-events-none"
@@ -730,7 +1002,7 @@ onUnmounted(() => {
                 ></div>
               </template>
 
-              <!-- Preview Inner Frame & Rich Starlight Sparkles -->
+              <!-- Preview Inner Frame & 4-Point Stars -->
               <div class="pointer-events-none absolute inset-1.5 border border-[#B6C0EA]/35 z-[2]"></div>
               <div class="pointer-events-none absolute inset-0 z-[2] overflow-hidden">
                 <svg class="star-twinkle absolute top-[14%] left-[6%] w-3 h-3 text-[#FFF6C6]" viewBox="0 0 24 24" fill="currentColor" style="animation-delay: 0s">
@@ -743,12 +1015,6 @@ onUnmounted(() => {
                   <path d="M12 1L14.3 9.7L23 12L14.3 14.3L12 23L9.7 14.3L1 12L9.7 9.7L12 1Z" />
                 </svg>
                 <svg class="star-twinkle absolute bottom-[22%] right-[10%] w-3 h-3 text-[#FFF6C6]" viewBox="0 0 24 24" fill="currentColor" style="animation-delay: 2.4s">
-                  <path d="M12 1L14.3 9.7L23 12L14.3 14.3L12 23L9.7 14.3L1 12L9.7 9.7L12 1Z" />
-                </svg>
-                <svg class="star-twinkle absolute top-[48%] left-[4%] w-2 h-2 text-[#B6C0EA]" viewBox="0 0 24 24" fill="currentColor" style="animation-delay: 1.2s">
-                  <path d="M12 1L14.3 9.7L23 12L14.3 14.3L12 23L9.7 14.3L1 12L9.7 9.7L12 1Z" />
-                </svg>
-                <svg class="star-twinkle absolute top-[54%] right-[5%] w-2.5 h-2.5 text-[#F5CB5C]" viewBox="0 0 24 24" fill="currentColor" style="animation-delay: 2.9s">
                   <path d="M12 1L14.3 9.7L23 12L14.3 14.3L12 23L9.7 14.3L1 12L9.7 9.7L12 1Z" />
                 </svg>
               </div>
@@ -770,17 +1036,14 @@ onUnmounted(() => {
               <!-- Preview Active Canvas -->
               <Transition name="mini-morph" mode="out-in">
                 <div
-                  :key="`${stageMode}-${activePPTDeckId}-${activePPTSlideNum}-${activeRundown?.id || 0}-${eventStore.stage?.launch_step || 0}-${eventStore.stage?.custom_title || ''}`"
+                  :key="`${stageMode}-${activePPTDeckId}-${activePPTSlideNum}-${activeRundown?.id || 0}-${eventStore.stage?.launch_step || 0}-${eventStore.stage?.custom_title || ''}-${eventStore.stage?.launch_title || ''}`"
                   class="relative z-10 my-auto py-1 min-h-0 flex-1 flex flex-col justify-center overflow-hidden"
                 >
-                  <!-- Mode: PPT_SLIDE -->
                   <template v-if="stageMode === 'PPT_SLIDE'">
                     <div v-if="!currentPPTSlide" class="text-center space-y-1 px-2">
                       <div class="text-sm font-black text-[#F5CB5C]">Belum ada slide dipilih</div>
                       <div class="text-[11px] text-[#E8EEFF]">Import PPTX atau Slide Gambar di kanan untuk mulai menayangkan.</div>
                     </div>
-
-                    <!-- FULL_IMAGE Exported Design Slide -->
                     <div
                       v-else-if="currentPPTSlide.layout_hint === 'FULL_IMAGE' && currentPPTSlide.image_url"
                       class="h-full w-full flex items-center justify-center p-0.5"
@@ -791,14 +1054,12 @@ onUnmounted(() => {
                         class="max-h-full max-w-full object-contain rounded-lg border border-[#F5CB5C]/70 shadow-lg"
                       />
                     </div>
-
-                    <!-- Structured Text / Split Image PPTX Slide -->
                     <div v-else class="h-full flex flex-col justify-center gap-1.5 px-1">
                       <div class="text-center space-y-0.5 shrink-0">
                         <div class="text-[9px] font-extrabold text-[#67E8F9] uppercase tracking-wider truncate">
                           {{ currentPPTSlide.badge || adminStore.activePPTDeck?.title || 'DECK PPT' }} · SLIDE {{ activePPTSlideNum }}/{{ adminStore.activePPTSlides.length || 1 }}
                         </div>
-                        <div class="text-sm sm:text-base font-black text-[#F5CB5C] leading-tight line-clamp-1">
+                        <div class="font-ppt-serif text-sm sm:text-base font-bold text-[#F5CB5C] leading-tight line-clamp-1">
                           {{ currentPPTSlide.title }}
                         </div>
                         <div v-if="currentPPTSlide.subtitle" class="text-[10px] text-[#E8EEFF] line-clamp-1">
@@ -834,7 +1095,6 @@ onUnmounted(() => {
                             <span class="text-[9px] leading-tight font-semibold text-white line-clamp-2">{{ item }}</span>
                           </div>
                         </div>
-
                         <div
                           v-if="currentPPTSlide.image_url"
                           :class="currentPPTSlide.bullets?.length ? 'col-span-4' : 'col-span-12'"
@@ -849,7 +1109,6 @@ onUnmounted(() => {
                     </div>
                   </template>
 
-                  <!-- Mode: LIVE_AGENDA -->
                   <template v-else-if="stageMode === 'LIVE_AGENDA'">
                     <div class="grid grid-cols-12 gap-2 px-1 items-stretch">
                       <div class="col-span-8 p-2.5 rounded-xl bg-[#0E1442]/90 border border-[#F5CB5C]/75 space-y-1.5 text-left">
@@ -857,7 +1116,7 @@ onUnmounted(() => {
                           <span>SEKARANG</span>
                           <span class="text-[#FDE68A]">{{ activeRundown ? `${activeRundown.start_time} – ${activeRundown.end_time}` : 'LIVE' }}</span>
                         </div>
-                        <div class="text-xs sm:text-sm font-black text-[#F5CB5C] line-clamp-2">
+                        <div class="font-ppt-serif text-xs sm:text-sm font-bold text-[#F5CB5C] line-clamp-2">
                           {{ eventStore.timer.session_title || activeRundown?.public_title || activeRundown?.title }}
                         </div>
                         <div class="flex items-center justify-end text-[10px]">
@@ -879,58 +1138,66 @@ onUnmounted(() => {
                     </div>
                   </template>
 
-                  <!-- Mode: LAUNCHING -->
                   <template v-else-if="stageMode === 'LAUNCHING'">
                     <div class="text-center space-y-1 px-2">
-                      <div class="text-[9px] font-extrabold tracking-[0.25em] text-[#FFF1B8]">GRAND LAUNCHING 2027</div>
+                      <div class="text-[9px] font-extrabold tracking-[0.25em] text-[#FFF1B8]">
+                        {{ eventStore.stage?.launch_kicker || launchForm.kicker }}
+                      </div>
                       <div v-if="(eventStore.stage?.launch_step || 0) > 0" class="font-ppt-num text-5xl font-bold text-[#F5CB5C]">
                         {{ eventStore.stage?.launch_step }}
                       </div>
-                      <img v-else :src="xpansionHeroImg" alt="ELOK 2027 XPANSION" class="h-14 w-auto object-contain mx-auto" />
+                      <img
+                        v-else-if="eventStore.stage?.launch_logo_url"
+                        :src="eventStore.stage?.launch_logo_url"
+                        class="h-14 w-auto object-contain mx-auto"
+                      />
+                      <img
+                        v-else-if="!(eventStore.stage?.launch_title) || eventStore.stage?.launch_title.toUpperCase().includes('XPANSION')"
+                        :src="xpansionHeroImg"
+                        class="h-14 w-auto object-contain mx-auto"
+                      />
+                      <div v-else class="font-ppt-serif text-xl font-black text-[#F5CB5C] line-clamp-1">
+                        {{ eventStore.stage?.launch_title }}
+                      </div>
                     </div>
                   </template>
 
-                  <!-- Mode: CUSTOM_SLIDE -->
                   <template v-else-if="stageMode === 'CUSTOM_SLIDE'">
                     <div class="text-center space-y-1 px-3">
                       <div class="inline-block px-2.5 py-0.5 rounded-full bg-[#090D30]/80 border border-[#F5CB5C]/70 text-[9px] font-extrabold text-[#F5CB5C]">
                         {{ eventStore.stage?.custom_badge || 'PENGUMUMAN' }}
                       </div>
-                      <div class="text-lg font-black text-[#F5CB5C] line-clamp-1">{{ eventStore.stage?.custom_title || 'PENGUMUMAN' }}</div>
+                      <div class="font-ppt-serif text-lg font-bold text-[#F5CB5C] line-clamp-1">{{ eventStore.stage?.custom_title || 'PENGUMUMAN' }}</div>
                       <div class="text-[11px] text-[#E8EEFF] line-clamp-2">{{ eventStore.stage?.custom_subtitle }}</div>
                     </div>
                   </template>
 
-                  <!-- Mode: TIMER_FOCUS -->
                   <template v-else-if="stageMode === 'TIMER_FOCUS'">
                     <div class="text-center space-y-1 px-2">
-                      <div class="text-xs font-bold text-[#FDE68A] truncate">{{ activeSessionLabel }}</div>
-                      <div class="text-4xl font-black tabular-nums">{{ formattedTime }}</div>
+                      <div class="font-ppt-serif text-xs font-bold text-[#FDE68A] truncate">{{ activeSessionLabel }}</div>
+                      <div class="font-ppt-num text-4xl font-bold tabular-nums">{{ formattedTime }}</div>
                       <div class="max-w-xs mx-auto h-1.5 rounded-full bg-white/10 overflow-hidden">
                         <div class="h-full bg-[#F5CB5C]" :style="{ width: `${timerProgressPct}%` }"></div>
                       </div>
                     </div>
                   </template>
 
-                  <!-- Mode: PHOTO_WALL -->
                   <template v-else-if="stageMode === 'PHOTO_WALL'">
                     <div class="text-center space-y-1">
-                      <div class="text-lg font-extrabold text-[#F5CB5C]">Live Photo Wall</div>
+                      <div class="font-ppt-serif text-lg font-bold text-[#F5CB5C]">Live Photo Wall</div>
                       <div class="text-xs text-[#E8EEFF]">{{ wallSummary.photos }} Foto · {{ wallSummary.resolutions }} Resolusi</div>
                     </div>
                   </template>
 
-                  <!-- Mode: QUIZ_LIVE -->
                   <template v-else-if="stageMode === 'QUIZ_LIVE'">
                     <div class="text-center space-y-1 px-2">
-                      <div class="text-base font-extrabold text-[#F5CB5C]">Quiz Recall ({{ quizLiveState?.state.status || 'IDLE' }})</div>
+                      <div class="text-sm font-extrabold text-[#F5CB5C]">Quiz Recall ({{ quizLiveState?.state.status || 'IDLE' }})</div>
                       <div class="text-xs text-[#E8EEFF] line-clamp-2">
                         {{ quizLiveState?.active_question?.question_text || 'Siap Bermain Quiz Recall!' }}
                       </div>
                     </div>
                   </template>
 
-                  <!-- Mode: WELCOME / Fallback -->
                   <template v-else>
                     <div class="text-center space-y-1.5">
                       <img :src="xpansionHeroImg" alt="ELOK 2027 XPANSION" class="h-14 w-auto object-contain mx-auto" />
@@ -964,16 +1231,16 @@ onUnmounted(() => {
               <button
                 @click="stepPPTSlide(-1)"
                 :disabled="!adminStore.activePPTSlides.length"
-                class="py-2.5 px-3 rounded-xl bg-[#F4F2FA] hover:bg-[#E9D5FF]/60 text-[#2B0942] font-bold flex items-center justify-center gap-1 disabled:opacity-50"
+                class="py-2.5 px-3 rounded-xl bg-[#F4F2FA] hover:bg-[#E9D5FF]/60 text-[#2B0942] font-bold flex items-center justify-center gap-1.5 disabled:opacity-50"
               >
-                <PhCaretLeft :size="15" weight="bold" /> Slide Sebelumnya
+                <ChevronLeft class="w-4 h-4" /> Slide Sebelumnya
               </button>
               <button
                 @click="stepPPTSlide(1)"
                 :disabled="!adminStore.activePPTSlides.length"
-                class="py-2.5 px-3 rounded-xl elok-purple-grad text-white font-bold flex items-center justify-center gap-1 disabled:opacity-50"
+                class="py-2.5 px-3 rounded-xl elok-purple-grad text-white font-bold flex items-center justify-center gap-1.5 disabled:opacity-50"
               >
-                Slide Berikutnya <PhCaretRight :size="15" weight="bold" />
+                Slide Berikutnya <ChevronRight class="w-4 h-4" />
               </button>
             </div>
 
@@ -1018,8 +1285,8 @@ onUnmounted(() => {
 
             <!-- Speaker Notes Box -->
             <div v-if="currentPPTSlide" class="p-3 rounded-xl bg-amber-50 border border-amber-200 space-y-1">
-              <div class="text-[10px] font-extrabold uppercase text-amber-800 flex items-center gap-1">
-                <PhNote :size="14" weight="duotone" /> Catatan Pembicara (Slide {{ currentPPTSlide.slide_number }})
+              <div class="text-[10px] font-extrabold uppercase text-amber-800 flex items-center gap-1.5">
+                <StickyNote class="w-3.5 h-3.5" /> Catatan Pembicara (Slide {{ currentPPTSlide.slide_number }})
               </div>
               <p class="text-[11px] text-amber-950 whitespace-pre-line leading-relaxed">
                 {{ currentPPTSlide.notes || 'Tidak ada catatan khusus pada slide ini.' }}
@@ -1030,19 +1297,21 @@ onUnmounted(() => {
           <!-- 2. Integrated Web Timer (Custom Duration + Rundown Session Sync) -->
           <div class="bg-white rounded-2xl border border-[#DCDFF2] p-4 space-y-3 shadow-xs">
             <div class="flex items-center justify-between gap-2">
-              <h2 class="text-sm font-extrabold flex items-center gap-1.5">
-                <PhClockCountdown :size="17" weight="duotone" class="text-[#911CCB]" />
-                Kendali Timer &amp; Sesi Rundown
+              <h2 class="text-sm font-extrabold flex items-center gap-2">
+                <span class="w-7 h-7 rounded-lg bg-[#F3E8FF] text-[#661190] flex items-center justify-center">
+                  <Clock class="w-4 h-4" />
+                </span>
+                <span>Kendali Timer &amp; Sesi Rundown</span>
               </h2>
               <button
                 @click="switchMode('LIVE_AGENDA')"
-                class="px-2.5 py-1 rounded-lg bg-[#F3E8FF] hover:bg-[#E9D5FF] text-[#661190] font-bold text-[11px]"
+                class="px-2.5 py-1.5 rounded-lg bg-[#F3E8FF] hover:bg-[#E9D5FF] text-[#661190] font-bold text-[11px] shrink-0"
               >
                 Tayangkan Sesi
               </button>
             </div>
 
-            <!-- Rundown Active Card -->
+            <!-- Active Session Card -->
             <div class="p-3 rounded-xl bg-[#F3E8FF] border border-[#911CCB]/40 space-y-1">
               <div class="text-[10px] font-extrabold uppercase text-[#911CCB]">Sesi Timer Aktif</div>
               <div class="font-extrabold text-[#2B0942]">
@@ -1061,23 +1330,23 @@ onUnmounted(() => {
             <div class="grid grid-cols-2 gap-2">
               <button
                 @click="stepRundown(-1)"
-                class="py-2 px-3 rounded-xl border border-[#DCDFF2] hover:bg-[#F4F2FA] font-bold flex items-center justify-center gap-1"
+                class="py-2 px-3 rounded-xl border border-[#DCDFF2] hover:bg-[#F4F2FA] font-bold flex items-center justify-center gap-1.5"
               >
-                <PhCaretLeft :size="14" weight="bold" /> Sesi Sebelumnya
+                <ChevronLeft class="w-4 h-4" /> Sesi Sebelumnya
               </button>
               <button
                 @click="stepRundown(1)"
-                class="py-2 px-3 rounded-xl elok-purple-grad text-white font-bold flex items-center justify-center gap-1"
+                class="py-2 px-3 rounded-xl elok-purple-grad text-white font-bold flex items-center justify-center gap-1.5"
               >
-                Lanjut Sesi Berikutnya <PhCaretRight :size="14" weight="bold" />
+                Lanjut Sesi Berikutnya <ChevronRight class="w-4 h-4" />
               </button>
             </div>
 
             <!-- Custom Timer Duration Setter -->
-            <div class="pt-3 border-t border-[#DCDFF2] space-y-2">
+            <div class="pt-3 border-t border-[#DCDFF2] space-y-2.5">
               <div class="flex items-center justify-between">
                 <span class="font-bold text-[#2B0942]">Atur Durasi Timer Bebas (Web)</span>
-                <span class="font-black text-base text-[#661190] tabular-nums">{{ formattedTime }}</span>
+                <span class="font-ppt-num font-black text-base text-[#661190] tabular-nums">{{ formattedTime }}</span>
               </div>
 
               <div class="flex flex-wrap gap-1.5">
@@ -1114,16 +1383,16 @@ onUnmounted(() => {
                 Terapkan Durasi Custom
               </button>
 
-              <!-- Play / Pause / Reset / +-1m -->
+              <!-- Playback -->
               <div class="grid grid-cols-5 gap-1.5 pt-1">
                 <button @click="runTimer({ action: 'start' }, 'Timer dimulai')" class="py-2 rounded-xl bg-emerald-600 text-white font-bold flex items-center justify-center" title="Start">
-                  <PhPlay :size="14" weight="fill" />
+                  <Play class="w-4 h-4 fill-current" />
                 </button>
                 <button @click="runTimer({ action: 'pause' }, 'Timer dijeda')" class="py-2 rounded-xl bg-amber-500 text-white font-bold flex items-center justify-center" title="Pause">
-                  <PhPause :size="14" weight="fill" />
+                  <Pause class="w-4 h-4 fill-current" />
                 </button>
                 <button @click="runTimer({ action: 'reset' }, 'Timer di-reset')" class="py-2 rounded-xl bg-[#F4F2FA] text-[#2B0942] font-bold flex items-center justify-center" title="Reset">
-                  <PhArrowCounterClockwise :size="14" weight="bold" />
+                  <RotateCcw class="w-4 h-4" />
                 </button>
                 <button @click="runTimer({ action: 'adjust_sec', delta_sec: -60 }, '-1 menit')" class="py-2 rounded-xl border border-[#DCDFF2] font-bold">
                   -1m
@@ -1136,335 +1405,711 @@ onUnmounted(() => {
               <!-- Toggle Header Timer on /stage -->
               <button
                 @click="toggleStageHeaderTimer"
-                class="w-full py-2 px-3 rounded-xl border font-bold flex items-center justify-center gap-1.5"
+                class="w-full py-2 px-3 rounded-xl border font-bold flex items-center justify-center gap-2"
                 :class="hideStageTimer ? 'bg-amber-50 border-amber-300 text-amber-800' : 'bg-[#F4F2FA] border-[#DCDFF2] text-[#661190]'"
               >
-                <component :is="hideStageTimer ? PhEyeSlash : PhEye" :size="15" weight="duotone" />
-                <span>{{ hideStageTimer ? 'Header Timer di /stage Tersembunyi (Klik untuk Tampilkan)' : 'Header Timer Tampil di /stage (Klik untuk Sembunyikan)' }}</span>
+                <component :is="hideStageTimer ? EyeOff : Eye" class="w-4 h-4 shrink-0" />
+                <span class="truncate">{{ hideStageTimer ? 'Header Timer /stage Tersembunyi' : 'Header Timer Tampil di /stage' }}</span>
               </button>
 
               <!-- Flash Cue -->
               <div class="flex gap-1.5 pt-1">
-                <input v-model="customCue" placeholder="Pesan cue singkat ke pemateri..." class="flex-1 p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
-                <button @click="runTimer({ action: 'flash_cue', flash_cue_text: customCue }, 'Cue terkirim')" class="px-3 py-2 rounded-xl bg-[#661190] text-white font-bold">Kirim Cue</button>
-                <button v-if="eventStore.timer.flash_cue_text" @click="runTimer({ action: 'flash_cue', flash_cue_text: '' }, 'Cue dibersihkan')" class="px-2.5 py-2 rounded-xl bg-rose-100 text-rose-700 font-bold">Hapus</button>
+                <input v-model="customCue" placeholder="Pesan cue ke pemateri..." class="flex-1 min-w-0 p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
+                <button @click="runTimer({ action: 'flash_cue', flash_cue_text: customCue }, 'Cue terkirim')" class="px-3 py-2 rounded-xl bg-[#661190] text-white font-bold shrink-0">Kirim</button>
+                <button v-if="eventStore.timer.flash_cue_text" @click="runTimer({ action: 'flash_cue', flash_cue_text: '' }, 'Cue dibersihkan')" class="px-2.5 py-2 rounded-xl bg-rose-100 text-rose-700 font-bold shrink-0">Hapus</button>
               </div>
             </div>
           </div>
         </div>
 
-        <!-- RIGHT 7 COLS: Real-Time Stage Atmosphere + Unified Deck Studio + Show Specials + Quiz -->
+        <!-- RIGHT 7 COLS: Clean 4-Tab Studio Workspace (Zero Overflow, Spacious Cards) -->
         <div class="lg:col-span-7 space-y-4">
-          <!-- 3. Real-Time Stage Background & Show Atmosphere Studio -->
-          <div class="bg-white rounded-2xl border border-[#DCDFF2] p-5 space-y-4 shadow-xs">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h2 class="text-sm font-extrabold flex items-center gap-1.5">
-                  <PhPalette :size="18" weight="duotone" class="text-[#911CCB]" />
-                  Suasana &amp; Background Panggung Real-Time
-                </h2>
-                <p class="text-[#6B5B7B] mt-0.5">
-                  Ganti warna panggung atau pasang foto/poster latar secara instan di <code>/stage</code>, <code>/wall</code>, <code>/stage-timer</code>, dan <code>/stage-quiz</code>.
-                </p>
+          <!-- Studio Navigation Tabs -->
+          <div class="bg-white rounded-2xl border border-[#DCDFF2] p-1.5 grid grid-cols-2 sm:grid-cols-4 gap-1.5 shadow-xs">
+            <button
+              @click="studioTab = 'slides'"
+              class="py-2.5 px-3 rounded-xl font-extrabold flex items-center justify-center gap-2 transition-all"
+              :class="studioTab === 'slides' ? 'elok-purple-grad text-white shadow-xs' : 'text-[#6B5B7B] hover:bg-[#F4F2FA]'"
+            >
+              <Presentation class="w-4 h-4 shrink-0" />
+              <span>Slide &amp; Materi</span>
+            </button>
+            <button
+              @click="studioTab = 'theme'"
+              class="py-2.5 px-3 rounded-xl font-extrabold flex items-center justify-center gap-2 transition-all"
+              :class="studioTab === 'theme' ? 'elok-purple-grad text-white shadow-xs' : 'text-[#6B5B7B] hover:bg-[#F4F2FA]'"
+            >
+              <Palette class="w-4 h-4 shrink-0" />
+              <span>Tema &amp; Launching</span>
+            </button>
+            <button
+              @click="studioTab = 'rundown'"
+              class="py-2.5 px-3 rounded-xl font-extrabold flex items-center justify-center gap-2 transition-all"
+              :class="studioTab === 'rundown' ? 'elok-purple-grad text-white shadow-xs' : 'text-[#6B5B7B] hover:bg-[#F4F2FA]'"
+            >
+              <FileSpreadsheet class="w-4 h-4 shrink-0" />
+              <span>Rundown (Excel)</span>
+            </button>
+            <button
+              @click="studioTab = 'quiz'"
+              class="py-2.5 px-3 rounded-xl font-extrabold flex items-center justify-center gap-2 transition-all"
+              :class="studioTab === 'quiz' ? 'elok-purple-grad text-white shadow-xs' : 'text-[#6B5B7B] hover:bg-[#F4F2FA]'"
+            >
+              <Trophy class="w-4 h-4 shrink-0" />
+              <span>Quiz Studio</span>
+            </button>
+          </div>
+
+          <!-- TAB 1: SLIDE & MATERI (Auto Full-HD PPTX Render + Exported PNG/JPG + Theme Extractor) -->
+          <div v-show="studioTab === 'slides'" class="space-y-4">
+            <div class="bg-white rounded-2xl border border-[#DCDFF2] p-5 space-y-3.5 shadow-xs">
+              <div class="flex items-start justify-between gap-3">
+                <div class="flex items-start gap-2.5">
+                  <span class="w-8 h-8 rounded-xl bg-[#F3E8FF] text-[#661190] flex items-center justify-center shrink-0">
+                    <UploadCloud class="w-4 h-4" />
+                  </span>
+                  <div>
+                    <h2 class="text-sm font-extrabold">Import Materi Slide (.pptx atau Slide Gambar PNG/JPG)</h2>
+                    <p class="text-[#6B5B7B] mt-0.5 leading-relaxed">
+                      File PowerPoint (<span class="font-bold text-[#661190]">.pptx</span>) otomatis dirender menjadi slide Full HD agar penamaan, isi, tata letak &amp; desainnya tampil persis sama di proyektor Web, serta mengekstrak tema latarnya.
+                    </p>
+                  </div>
+                </div>
               </div>
-              <label
-                class="px-3.5 py-2 rounded-xl elok-purple-grad text-white font-bold flex items-center gap-1.5 cursor-pointer hover:opacity-95 shadow-xs"
-              >
-                <PhImage :size="15" weight="duotone" />
-                <span>{{ uploadingBg ? 'Mengunggah...' : 'Upload Background Custom' }}</span>
-                <input
-                  ref="bgInputRef"
-                  type="file"
-                  accept=".png,.jpg,.jpeg,.webp,.gif"
-                  @change="onBgFilePicked"
-                  class="hidden"
-                />
+
+              <label class="flex items-center gap-2 text-[11px] font-bold text-[#661190] cursor-pointer">
+                <input v-model="applyPPTThemeOnImport" type="checkbox" class="rounded border-[#DCDFF2] text-[#661190]" />
+                <span>Otomatis terapkan background tema dari file PPT yang diimpor ke proyektor</span>
               </label>
-            </div>
 
-            <!-- 4 Preset Theme Cards -->
-            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-              <button
-                v-for="preset in STAGE_BG_PRESETS"
-                :key="preset.id"
-                @click="applyBgPreset(preset.id)"
-                class="p-2.5 rounded-2xl border text-left transition-all space-y-2"
-                :class="
-                  activeBgPreset === preset.id
-                    ? 'border-[#911CCB] ring-2 ring-[#911CCB]/30 bg-[#F3E8FF]/60'
-                    : 'border-[#DCDFF2] bg-[#F4F2FA]/70 hover:border-[#911CCB]'
-                "
+              <div
+                @dragover.prevent="isDragging = true"
+                @dragleave.prevent="isDragging = false"
+                @drop.prevent="onDropFiles"
+                class="p-5 rounded-2xl border-2 border-dashed transition-all text-center space-y-2.5"
+                :class="isDragging ? 'border-[#911CCB] bg-[#F3E8FF]/60' : 'border-[#DCDFF2] bg-[#F4F2FA]/70'"
               >
-                <div class="h-10 rounded-xl border border-[#F5CB5C]/70 bg-gradient-to-br shadow-inner" :class="preset.swatch"></div>
-                <div>
-                  <div class="font-extrabold text-[11px] text-[#2B0942] leading-tight">{{ preset.label }}</div>
-                  <div class="text-[10px] text-[#6B5B7B]">{{ preset.hint }}</div>
-                </div>
-              </button>
-            </div>
-
-            <!-- Custom Image Active Dimming Slider -->
-            <div
-              v-if="activeBgImageURL"
-              class="p-3 rounded-2xl bg-[#F4F2FA] border border-[#DCDFF2] flex flex-wrap items-center justify-between gap-3"
-            >
-              <div class="flex items-center gap-2.5 min-w-0">
-                <img :src="activeBgImageURL" class="w-14 h-9 rounded-lg object-cover border border-[#911CCB]/40 shrink-0" />
-                <div class="min-w-0">
-                  <div class="font-extrabold text-[#2B0942]">Gambar Background Custom</div>
-                  <div class="text-[10px] text-[#6B5B7B]">
-                    {{ activeBgPreset === 'CUSTOM_IMAGE' ? 'Sedang aktif tayang di seluruh proyektor' : 'Tersimpan — klik Pakai untuk mengaktifkan kembali' }}
-                  </div>
-                </div>
-              </div>
-              <div class="flex items-center gap-2.5">
-                <button
-                  v-if="activeBgPreset !== 'CUSTOM_IMAGE'"
-                  @click="applyBgPreset('CUSTOM_IMAGE')"
-                  class="px-3 py-1.5 rounded-lg bg-[#661190] text-white font-bold"
-                >
-                  Pakai Lagi
-                </button>
-                <div class="flex items-center gap-2 text-[11px] font-bold text-[#661190]">
-                  <span>Gelap Latar {{ activeBgOverlayAlpha }}%</span>
-                  <input
-                    type="range"
-                    min="0"
-                    max="85"
-                    step="5"
-                    :value="activeBgOverlayAlpha"
-                    @change="(e) => updateBgOverlayAlpha(Number((e.target as HTMLInputElement).value))"
-                    class="w-24 accent-[#661190]"
-                  />
-                </div>
-              </div>
-            </div>
-
-            <!-- Compact Special Stage Triggers (Launching + Announcement Banner) -->
-            <div class="pt-3 border-t border-[#DCDFF2] grid grid-cols-1 md:grid-cols-12 gap-3">
-              <div class="md:col-span-5 p-3 rounded-2xl bg-gradient-to-br from-[#2B0942] to-[#192260] text-white space-y-2">
-                <div class="text-[10px] font-extrabold text-[#F5CB5C] flex items-center gap-1">
-                  <PhSparkle :size="14" weight="duotone" /> GRAND LAUNCHING 2027
-                </div>
-                <div class="grid grid-cols-4 gap-1">
-                  <button @click="triggerLaunching(3)" class="py-1.5 rounded-lg bg-white/15 hover:bg-white/25 font-black">3</button>
-                  <button @click="triggerLaunching(2)" class="py-1.5 rounded-lg bg-white/15 hover:bg-white/25 font-black">2</button>
-                  <button @click="triggerLaunching(1)" class="py-1.5 rounded-lg bg-white/15 hover:bg-white/25 font-black">1</button>
-                  <button @click="triggerLaunching(0)" class="py-1.5 rounded-lg bg-[#F5CB5C] text-[#2B0942] font-black">REVEAL</button>
-                </div>
-              </div>
-
-              <div class="md:col-span-7 p-3 rounded-2xl bg-[#F4F2FA] border border-[#DCDFF2] space-y-2">
-                <div class="flex items-center justify-between gap-2">
-                  <span class="text-[10px] font-extrabold text-[#661190] flex items-center gap-1">
-                    <PhMegaphone :size="14" weight="duotone" /> BANNER PENGUMUMAN CEPAT (/stage)
+                <div class="flex items-center justify-center gap-2.5 text-[#661190]">
+                  <span class="w-10 h-10 rounded-2xl bg-white border border-[#DCDFF2] flex items-center justify-center shadow-2xs">
+                    <Presentation class="w-5 h-5" />
                   </span>
-                  <div class="flex flex-wrap gap-1">
-                    <button @click="applyCustomPreset('JEDA', 'COFFEE BREAK', 'Silakan nikmati hidangan coffee break di area depan ballroom.')" class="px-2 py-0.5 rounded bg-white border border-[#DCDFF2] font-bold text-[10px]">Break</button>
-                    <button @click="applyCustomPreset('ACARA MALAM', 'WISUDA LDP BATCH 1', 'Prosesi Wisuda & Penyerahan Sertifikat')" class="px-2 py-0.5 rounded bg-white border border-[#DCDFF2] font-bold text-[10px]">Wisuda</button>
-                    <button @click="applyCustomPreset('AWARDING', 'ELOK AWARDING NIGHT', 'Apresiasi Insan Terbaik 2026')" class="px-2 py-0.5 rounded bg-white border border-[#DCDFF2] font-bold text-[10px]">Awarding</button>
-                    <button @click="applyCustomPreset('KAMAR', 'PEMBAGIAN KAMAR 17.00', 'Silakan cek pasangan kamar melalui Pas QR Anda.')" class="px-2 py-0.5 rounded bg-white border border-[#DCDFF2] font-bold text-[10px]">Kamar</button>
-                  </div>
-                </div>
-                <div class="flex gap-1.5">
-                  <input v-model="customSlideTitle" placeholder="Judul banner..." class="flex-1 p-1.5 px-2.5 rounded-lg bg-white border border-[#DCDFF2] font-bold" />
-                  <input v-model="customSlideSubtitle" placeholder="Keterangan singkat..." class="flex-1 p-1.5 px-2.5 rounded-lg bg-white border border-[#DCDFF2]" />
-                  <button @click="sendCustomSlide" class="px-3 py-1.5 rounded-lg elok-purple-grad text-white font-bold shrink-0">Tayangkan</button>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <!-- 4. Unified Slide Studio (PPTX + 100% Exact Full-HD PNG/JPG Slide Exports) -->
-          <div class="bg-white rounded-2xl border border-[#DCDFF2] p-5 space-y-3 shadow-xs">
-            <div>
-              <h2 class="text-sm font-extrabold flex items-center gap-1.5">
-                <PhUploadSimple :size="17" weight="duotone" class="text-[#911CCB]" />
-                Import Materi Slide (`.pptx` atau Slide Gambar `.png`/`.jpg`)
-              </h2>
-              <p class="text-[#6B5B7B] mt-0.5">
-                Impor file <code class="font-bold text-[#661190]">.pptx</code> (untuk teks, poin &amp; catatan MC) <strong>atau</strong> sekumpulan gambar hasil <em>Export PNG/JPG</em> dari PowerPoint/Canva agar desain asli tampil <strong>100% persis</strong> di proyektor web!
-              </p>
-            </div>
-
-            <!-- Mixed Drag & Drop Zone -->
-            <div
-              @dragover.prevent="isDragging = true"
-              @dragleave.prevent="isDragging = false"
-              @drop.prevent="onDropFiles"
-              class="p-4 rounded-2xl border-2 border-dashed transition-all text-center space-y-2"
-              :class="isDragging ? 'border-[#911CCB] bg-[#F3E8FF]/60' : 'border-[#DCDFF2] bg-[#F4F2FA]/70'"
-            >
-              <div class="flex items-center justify-center gap-2 text-[#661190]">
-                <PhFilePpt :size="26" weight="duotone" />
-                <PhImages :size="26" weight="duotone" />
-              </div>
-              <div class="font-bold text-[#2B0942]">
-                Seret file <code class="text-[#661190]">.pptx</code> atau kumpulan gambar slide <code class="text-[#661190]">.png/.jpg</code> ke sini
-              </div>
-              <input
-                ref="fileInputRef"
-                type="file"
-                accept=".pptx,.png,.jpg,.jpeg,.webp"
-                multiple
-                @change="onFileInputChange"
-                class="mx-auto block text-xs file:mr-3 file:py-2 file:px-3.5 file:rounded-xl file:border-0 file:font-bold file:bg-[#661190] file:text-white hover:file:opacity-90 cursor-pointer"
-              />
-            </div>
-
-            <!-- Selected File Queues -->
-            <div v-if="pendingPPTFiles.length > 0 || pendingImageFiles.length > 0" class="space-y-2.5 pt-1">
-              <div v-for="(item, idx) in pendingPPTFiles" :key="item.file.name + idx" class="p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2] flex flex-wrap items-center gap-2">
-                <span class="px-2 py-0.5 rounded bg-white text-[10px] font-black text-[#661190] border border-[#DCDFF2]">PPTX #{{ idx + 1 }}</span>
-                <span class="text-[11px] font-semibold text-[#6B5B7B] truncate max-w-[160px]" :title="item.file.name">{{ item.file.name }}</span>
-                <input v-model="item.title" placeholder="Nama deck PPT..." class="flex-1 min-w-[160px] p-1.5 px-2.5 rounded-lg bg-white border border-[#DCDFF2] font-bold" />
-                <button @click="removePendingPPT(idx)" class="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50"><PhX :size="14" weight="bold" /></button>
-              </div>
-
-              <div v-if="pendingImageFiles.length > 0" class="p-3 rounded-xl bg-[#F3E8FF]/60 border border-[#911CCB]/40 space-y-2">
-                <div class="flex items-center justify-between gap-2">
-                  <span class="font-extrabold text-[#661190]">
-                    Deck Slide Gambar Full HD ({{ pendingImageFiles.length }} Halaman berurutan sesuai nama file)
+                  <span class="w-10 h-10 rounded-2xl bg-white border border-[#DCDFF2] flex items-center justify-center shadow-2xs">
+                    <Images class="w-5 h-5" />
                   </span>
-                  <button @click="clearPendingImages" class="text-rose-600 font-bold hover:underline">Batal</button>
                 </div>
-                <input v-model="imageDeckTitle" placeholder="Nama Deck Slide Gambar..." class="w-full p-2 rounded-lg bg-white border border-[#DCDFF2] font-bold" />
+                <div class="font-bold text-[#2B0942]">
+                  Seret file <span class="text-[#661190]">.pptx</span> atau kumpulan gambar slide <span class="text-[#661190]">.png/.jpg</span> ke sini
+                </div>
+                <input
+                  ref="fileInputRef"
+                  type="file"
+                  accept=".pptx,.png,.jpg,.jpeg,.webp"
+                  multiple
+                  @change="onFileInputChange"
+                  class="mx-auto block text-xs file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:font-bold file:bg-[#661190] file:text-white hover:file:opacity-90 cursor-pointer"
+                />
               </div>
 
-              <button
-                @click="handleImportAllPending"
-                :disabled="importingDeck"
-                class="w-full py-3 rounded-xl elok-purple-grad text-white font-extrabold flex items-center justify-center gap-2 shadow-sm disabled:opacity-60"
-              >
-                <PhUploadSimple :size="16" weight="bold" />
-                {{ importingDeck ? importProgressText || 'Mengimpor...' : 'Import & Aktifkan Sekarang' }}
-              </button>
-            </div>
-          </div>
+              <div v-if="pendingPPTFiles.length > 0 || pendingImageFiles.length > 0" class="space-y-2.5 pt-1">
+                <div v-for="(item, idx) in pendingPPTFiles" :key="item.file.name + idx" class="p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2] flex flex-wrap items-center gap-2">
+                  <span class="px-2 py-0.5 rounded bg-white text-[10px] font-black text-[#661190] border border-[#DCDFF2]">PPTX #{{ idx + 1 }}</span>
+                  <span class="text-[11px] font-semibold text-[#6B5B7B] truncate max-w-[160px]" :title="item.file.name">{{ item.file.name }}</span>
+                  <input v-model="item.title" placeholder="Nama deck PPT..." class="flex-1 min-w-[160px] p-1.5 px-2.5 rounded-lg bg-white border border-[#DCDFF2] font-bold" />
+                  <button @click="removePendingPPT(idx)" class="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50"><X class="w-4 h-4" /></button>
+                </div>
 
-          <!-- 5. Decks & Slide Grid Navigator -->
-          <div class="bg-white rounded-2xl border border-[#DCDFF2] p-5 space-y-4 shadow-xs">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <h2 class="text-sm font-extrabold">Deck Slide Tersimpan ({{ adminStore.pptDecks.length }})</h2>
-              <div v-if="adminStore.activePPTSlides.length > 0" class="flex items-center gap-1.5">
-                <button @click="stepPPTSlide(-1)" class="px-2.5 py-1.5 rounded-lg bg-[#F4F2FA] text-[#2B0942] font-bold flex items-center gap-1">
-                  <PhCaretLeft :size="14" weight="bold" /> Prev
-                </button>
-                <span class="px-2.5 py-1.5 rounded-lg bg-[#F3E8FF] text-[#661190] font-extrabold tabular-nums">
-                  Slide {{ activePPTSlideNum }} / {{ adminStore.activePPTSlides.length }}
-                </span>
-                <button @click="stepPPTSlide(1)" class="px-2.5 py-1.5 rounded-lg elok-purple-grad text-white font-bold flex items-center gap-1">
-                  Next <PhCaretRight :size="14" weight="bold" />
-                </button>
-              </div>
-            </div>
-
-            <div v-if="adminStore.pptDecks.length === 0" class="p-8 rounded-2xl bg-[#F4F2FA] text-center text-[#6B5B7B] space-y-1">
-              <PhFilePpt :size="36" weight="duotone" class="mx-auto text-[#911CCB]" />
-              <div class="font-bold text-[#2B0942]">Belum ada deck slide yang diimpor</div>
-              <div>Unggah file <code class="font-bold text-[#661190]">.pptx</code> atau slide gambar <code class="font-bold text-[#661190]">.png/.jpg</code> di atas.</div>
-            </div>
-
-            <template v-else>
-              <div class="flex flex-wrap gap-2">
-                <div
-                  v-for="d in adminStore.pptDecks"
-                  :key="d.id"
-                  class="inline-flex items-center rounded-xl border overflow-hidden"
-                  :class="activePPTDeckId === d.id ? 'border-[#911CCB] bg-[#F3E8FF]' : 'border-[#DCDFF2] bg-[#F4F2FA]'"
-                >
-                  <button @click="selectPPTDeck(d.id)" class="px-3 py-2 font-bold text-left flex items-center gap-1.5">
-                    <component :is="d.original_name === 'IMAGE_DECK' ? PhImages : PhFilePpt" :size="16" weight="duotone" class="text-[#661190]" />
-                    <span>{{ d.title }}</span>
-                    <span class="px-1.5 py-0.5 rounded bg-white text-[10px] text-[#661190] border border-[#DCDFF2]">
-                      {{ d.slide_count }} Slide
+                <div v-if="pendingImageFiles.length > 0" class="p-3 rounded-xl bg-[#F3E8FF]/60 border border-[#911CCB]/40 space-y-2">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="font-extrabold text-[#661190]">
+                      Deck Slide Gambar Full HD ({{ pendingImageFiles.length }} Halaman berurutan sesuai nama file)
                     </span>
+                    <button @click="clearPendingImages" class="text-rose-600 font-bold hover:underline">Batal</button>
+                  </div>
+                  <input v-model="imageDeckTitle" placeholder="Nama Deck Slide Gambar..." class="w-full p-2 rounded-lg bg-white border border-[#DCDFF2] font-bold" />
+                </div>
+
+                <button
+                  @click="handleImportAllPending"
+                  :disabled="importingDeck"
+                  class="w-full py-3 rounded-xl elok-purple-grad text-white font-extrabold flex items-center justify-center gap-2 shadow-sm disabled:opacity-60"
+                >
+                  <UploadCloud class="w-4 h-4" />
+                  {{ importingDeck ? importProgressText || 'Memproses...' : 'Import & Aktifkan Sekarang' }}
+                </button>
+              </div>
+            </div>
+
+            <!-- Deck List & Slide Grid -->
+            <div class="bg-white rounded-2xl border border-[#DCDFF2] p-5 space-y-4 shadow-xs">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <h2 class="text-sm font-extrabold flex items-center gap-2">
+                  <span class="w-7 h-7 rounded-lg bg-[#F3E8FF] text-[#661190] flex items-center justify-center">
+                    <Presentation class="w-4 h-4" />
+                  </span>
+                  <span>Deck Slide Tersimpan ({{ adminStore.pptDecks.length }})</span>
+                </h2>
+                <div v-if="adminStore.activePPTSlides.length > 0" class="flex items-center gap-1.5">
+                  <button @click="stepPPTSlide(-1)" class="px-2.5 py-1.5 rounded-lg bg-[#F4F2FA] text-[#2B0942] font-bold flex items-center gap-1">
+                    <ChevronLeft class="w-3.5 h-3.5" /> Prev
                   </button>
-                  <button @click="removePPTDeck(d.id)" class="px-2 py-2 text-rose-600 hover:bg-rose-50" title="Hapus Deck">
-                    <PhTrash :size="14" weight="duotone" />
+                  <span class="px-2.5 py-1.5 rounded-lg bg-[#F3E8FF] text-[#661190] font-extrabold tabular-nums">
+                    Slide {{ activePPTSlideNum }} / {{ adminStore.activePPTSlides.length }}
+                  </span>
+                  <button @click="stepPPTSlide(1)" class="px-2.5 py-1.5 rounded-lg elok-purple-grad text-white font-bold flex items-center gap-1">
+                    Next <ChevronRight class="w-3.5 h-3.5" />
                   </button>
                 </div>
               </div>
 
-              <!-- Ordered Slide Cards Grid -->
-              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-[480px] overflow-y-auto pr-1">
-                <div
-                  v-for="s in adminStore.activePPTSlides"
-                  :key="s.id"
-                  class="p-3 rounded-2xl border transition-all flex flex-col justify-between gap-2 cursor-pointer"
-                  :class="
-                    stageMode === 'PPT_SLIDE' && activePPTSlideNum === s.slide_number
-                      ? 'elok-purple-grad text-white border-transparent shadow-md'
-                      : 'bg-[#F4F2FA] border-[#DCDFF2] hover:border-[#911CCB]'
-                  "
-                  @click="showPPTSlide(activePPTDeckId, s.slide_number)"
-                >
-                  <div class="flex items-start justify-between gap-2">
-                    <div class="min-w-0 flex-1">
-                      <div class="flex items-center gap-1.5 mb-1">
-                        <span
-                          class="px-1.5 py-0.5 rounded text-[10px] font-black"
-                          :class="stageMode === 'PPT_SLIDE' && activePPTSlideNum === s.slide_number ? 'bg-white/20 text-white' : 'bg-white text-[#661190] border border-[#DCDFF2]'"
-                        >
-                          Slide {{ s.slide_number }}
-                        </span>
-                        <span v-if="s.layout_hint === 'FULL_IMAGE'" class="text-[10px] font-bold opacity-85">· Full Desain</span>
-                        <span v-else-if="s.image_url" class="text-[10px] font-bold opacity-80">· Ada Gambar</span>
-                      </div>
-                      <img
-                        v-if="s.layout_hint === 'FULL_IMAGE' && s.image_url"
-                        :src="s.image_url"
-                        class="w-full h-24 object-cover rounded-xl border border-white/20 mb-1.5"
-                      />
-                      <div class="font-extrabold text-sm line-clamp-2">{{ s.title }}</div>
-                      <div
-                        v-if="s.subtitle"
-                        class="text-[11px] line-clamp-1 mt-0.5"
-                        :class="stageMode === 'PPT_SLIDE' && activePPTSlideNum === s.slide_number ? 'text-[#E9D5FF]' : 'text-[#6B5B7B]'"
-                      >
-                        {{ s.subtitle }}
-                      </div>
-                    </div>
+              <div v-if="adminStore.pptDecks.length === 0" class="p-8 rounded-2xl bg-[#F4F2FA] text-center text-[#6B5B7B] space-y-2">
+                <div class="w-12 h-12 rounded-2xl bg-white border border-[#DCDFF2] flex items-center justify-center mx-auto text-[#911CCB]">
+                  <Presentation class="w-6 h-6" />
+                </div>
+                <div class="font-bold text-[#2B0942]">Belum ada deck slide yang diimpor</div>
+                <div>Unggah file <span class="font-bold text-[#661190]">.pptx</span> atau slide gambar <span class="font-bold text-[#661190]">.png/.jpg</span> di atas.</div>
+              </div>
+
+              <template v-else>
+                <div class="flex flex-wrap gap-2">
+                  <div
+                    v-for="d in adminStore.pptDecks"
+                    :key="d.id"
+                    class="inline-flex items-center rounded-xl border overflow-hidden"
+                    :class="activePPTDeckId === d.id ? 'border-[#911CCB] bg-[#F3E8FF]' : 'border-[#DCDFF2] bg-[#F4F2FA]'"
+                  >
+                    <button @click="selectPPTDeck(d.id)" class="px-3 py-2 font-bold text-left flex items-center gap-1.5">
+                      <component :is="d.original_name === 'IMAGE_DECK' ? Images : Presentation" class="w-4 h-4 text-[#661190]" />
+                      <span>{{ d.title }}</span>
+                      <span class="px-1.5 py-0.5 rounded bg-white text-[10px] text-[#661190] border border-[#DCDFF2]">
+                        {{ d.slide_count }} Slide
+                      </span>
+                    </button>
                     <button
-                      @click.stop="openSlideEditor(s)"
-                      class="p-1.5 rounded-lg shrink-0"
-                      :class="stageMode === 'PPT_SLIDE' && activePPTSlideNum === s.slide_number ? 'bg-white/20 text-white hover:bg-white/30' : 'bg-white text-[#661190] border border-[#DCDFF2] hover:bg-[#F3E8FF]'"
-                      title="Edit Isi Slide"
+                      v-if="d.theme_bg_url"
+                      @click="handleApplyDeckTheme(d.id)"
+                      class="px-2 py-2 text-[#661190] hover:bg-white/70 border-l border-[#DCDFF2]/70"
+                      title="Terapkan Tema Latar dari File Ini"
                     >
-                      <PhPencilSimple :size="14" weight="duotone" />
+                      <Palette class="w-3.5 h-3.5" />
+                    </button>
+                    <button @click="removePPTDeck(d.id)" class="px-2 py-2 text-rose-600 hover:bg-rose-50 border-l border-[#DCDFF2]/70" title="Hapus Deck">
+                      <Trash2 class="w-3.5 h-3.5" />
                     </button>
                   </div>
+                </div>
+
+                <!-- Ordered Slide Cards Grid -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-[480px] overflow-y-auto pr-1">
                   <div
-                    class="text-[10px] font-semibold"
-                    :class="stageMode === 'PPT_SLIDE' && activePPTSlideNum === s.slide_number ? 'text-[#FDE68A]' : 'text-[#6B5B7B]'"
+                    v-for="s in adminStore.activePPTSlides"
+                    :key="s.id"
+                    class="p-3 rounded-2xl border transition-all flex flex-col justify-between gap-2 cursor-pointer"
+                    :class="
+                      stageMode === 'PPT_SLIDE' && activePPTSlideNum === s.slide_number
+                        ? 'elok-purple-grad text-white border-transparent shadow-md'
+                        : 'bg-[#F4F2FA] border-[#DCDFF2] hover:border-[#911CCB]'
+                    "
+                    @click="showPPTSlide(activePPTDeckId, s.slide_number)"
                   >
-                    {{ s.bullets?.length ? `${s.bullets.length} poin isi` : s.layout_hint }}
-                    <span v-if="s.notes"> · Ada catatan MC</span>
+                    <div class="flex items-start justify-between gap-2">
+                      <div class="min-w-0 flex-1">
+                        <div class="flex items-center gap-1.5 mb-1">
+                          <span
+                            class="px-1.5 py-0.5 rounded text-[10px] font-black"
+                            :class="stageMode === 'PPT_SLIDE' && activePPTSlideNum === s.slide_number ? 'bg-white/20 text-white' : 'bg-white text-[#661190] border border-[#DCDFF2]'"
+                          >
+                            Slide {{ s.slide_number }}
+                          </span>
+                          <span v-if="s.layout_hint === 'FULL_IMAGE'" class="text-[10px] font-bold opacity-85">· Full Desain</span>
+                          <span v-else-if="s.image_url" class="text-[10px] font-bold opacity-80">· Ada Gambar</span>
+                        </div>
+                        <img
+                          v-if="s.layout_hint === 'FULL_IMAGE' && s.image_url"
+                          :src="s.image_url"
+                          class="w-full h-24 object-cover rounded-xl border border-white/20 mb-1.5"
+                        />
+                        <div class="font-extrabold text-sm line-clamp-2">{{ s.title }}</div>
+                        <div
+                          v-if="s.subtitle"
+                          class="text-[11px] line-clamp-1 mt-0.5"
+                          :class="stageMode === 'PPT_SLIDE' && activePPTSlideNum === s.slide_number ? 'text-[#E9D5FF]' : 'text-[#6B5B7B]'"
+                        >
+                          {{ s.subtitle }}
+                        </div>
+                      </div>
+                      <button
+                        @click.stop="openSlideEditor(s)"
+                        class="p-1.5 rounded-lg shrink-0"
+                        :class="stageMode === 'PPT_SLIDE' && activePPTSlideNum === s.slide_number ? 'bg-white/20 text-white hover:bg-white/30' : 'bg-white text-[#661190] border border-[#DCDFF2] hover:bg-[#F3E8FF]'"
+                        title="Edit Isi Slide"
+                      >
+                        <Pencil class="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                    <div
+                      class="text-[10px] font-semibold"
+                      :class="stageMode === 'PPT_SLIDE' && activePPTSlideNum === s.slide_number ? 'text-[#FDE68A]' : 'text-[#6B5B7B]'"
+                    >
+                      {{ s.bullets?.length ? `${s.bullets.length} poin isi` : s.layout_hint }}
+                      <span v-if="s.notes"> · Ada catatan MC</span>
+                    </div>
+                  </div>
+                </div>
+              </template>
+            </div>
+          </div>
+
+          <!-- TAB 2: TEMA BACKGROUND, REUSABLE GRAND LAUNCHING & BANNER -->
+          <div v-show="studioTab === 'theme'" class="space-y-4">
+            <!-- Stage Atmosphere & Theme From File -->
+            <div class="bg-white rounded-2xl border border-[#DCDFF2] p-5 space-y-4 shadow-xs">
+              <div class="flex flex-wrap items-center justify-between gap-3">
+                <div class="flex items-start gap-2.5 min-w-0">
+                  <span class="w-8 h-8 rounded-xl bg-[#F3E8FF] text-[#661190] flex items-center justify-center shrink-0">
+                    <Palette class="w-4 h-4" />
+                  </span>
+                  <div class="min-w-0">
+                    <h2 class="text-sm font-extrabold">Suasana &amp; Background Panggung Real-Time</h2>
+                    <p class="text-[#6B5B7B] mt-0.5">
+                      Ubah tema seluruh proyektor (/stage, /wall, /stage-timer, /stage-quiz) secara instan atau pakai latar dari file PPT yang diimpor.
+                    </p>
+                  </div>
+                </div>
+                <label class="px-3.5 py-2 rounded-xl elok-purple-grad text-white font-bold flex items-center gap-1.5 cursor-pointer hover:opacity-95 shadow-xs shrink-0">
+                  <ImageIcon class="w-4 h-4" />
+                  <span>{{ uploadingBg ? 'Mengunggah...' : 'Upload Background' }}</span>
+                  <input ref="bgInputRef" type="file" accept=".png,.jpg,.jpeg,.webp,.gif" @change="onBgFilePicked" class="hidden" />
+                </label>
+              </div>
+
+              <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                <button
+                  v-for="preset in STAGE_BG_PRESETS"
+                  :key="preset.id"
+                  @click="applyBgPreset(preset.id)"
+                  class="p-2.5 rounded-2xl border text-left transition-all space-y-2"
+                  :class="activeBgPreset === preset.id ? 'border-[#911CCB] ring-2 ring-[#911CCB]/30 bg-[#F3E8FF]/60' : 'border-[#DCDFF2] bg-[#F4F2FA]/70 hover:border-[#911CCB]'"
+                >
+                  <div class="h-10 rounded-xl border border-[#F5CB5C]/70 bg-gradient-to-br shadow-inner" :class="preset.swatch"></div>
+                  <div>
+                    <div class="font-extrabold text-[11px] text-[#2B0942] leading-tight">{{ preset.label }}</div>
+                    <div class="text-[10px] text-[#6B5B7B]">{{ preset.hint }}</div>
+                  </div>
+                </button>
+              </div>
+
+              <div v-if="activeBgImageURL" class="p-3 rounded-2xl bg-[#F4F2FA] border border-[#DCDFF2] flex flex-wrap items-center justify-between gap-3">
+                <div class="flex items-center gap-2.5 min-w-0">
+                  <img :src="activeBgImageURL" class="w-14 h-9 rounded-lg object-cover border border-[#911CCB]/40 shrink-0" />
+                  <div class="min-w-0">
+                    <div class="font-extrabold text-[#2B0942]">Background Gambar Aktif / Tersimpan</div>
+                    <div class="text-[10px] text-[#6B5B7B]">{{ activeBgPreset === 'CUSTOM_IMAGE' ? 'Sedang tampil di proyektor' : 'Klik Pakai untuk mengaktifkan kembali' }}</div>
+                  </div>
+                </div>
+                <div class="flex flex-wrap items-center gap-2.5">
+                  <button v-if="activeBgPreset !== 'CUSTOM_IMAGE'" @click="applyBgPreset('CUSTOM_IMAGE')" class="px-3 py-1.5 rounded-lg bg-[#661190] text-white font-bold">
+                    Pakai Gambar Ini
+                  </button>
+                  <div class="flex items-center gap-2 text-[11px] font-bold text-[#661190]">
+                    <span>Gelap {{ activeBgOverlayAlpha }}%</span>
+                    <input type="range" min="0" max="85" step="5" :value="activeBgOverlayAlpha" @change="(e) => updateBgOverlayAlpha(Number((e.target as HTMLInputElement).value))" class="w-24 accent-[#661190]" />
                   </div>
                 </div>
               </div>
-            </template>
-          </div>
 
-          <!-- 6. Compact Live Quiz Dock -->
-          <div class="bg-white rounded-2xl border border-[#DCDFF2] p-4 space-y-2.5 shadow-xs">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <h2 class="text-sm font-extrabold">Kendali Cepat Quiz Recall</h2>
-              <div class="flex gap-1.5">
-                <button @click="switchMode('QUIZ_LIVE')" class="px-2.5 py-1 rounded-lg bg-[#F3E8FF] text-[#661190] font-bold">Tampil Quiz</button>
-                <button @click="runQuiz('show_leaderboard', 0, 'Klasemen ditampilkan')" class="px-2.5 py-1 rounded-lg bg-[#F5CB5C] text-[#2B0942] font-extrabold">Klasemen</button>
+              <!-- Quick Theme From Imported Decks -->
+              <div v-if="adminStore.pptDecks.some((d) => d.theme_bg_url)" class="pt-3 border-t border-[#DCDFF2] space-y-2">
+                <div class="font-bold text-[#661190]">Tema Latar dari File Import PPT:</div>
+                <div class="flex flex-wrap gap-2">
+                  <button
+                    v-for="d in adminStore.pptDecks.filter((x) => x.theme_bg_url)"
+                    :key="d.id"
+                    @click="handleApplyDeckTheme(d.id)"
+                    class="px-3 py-1.5 rounded-xl bg-[#F4F2FA] hover:bg-[#E9D5FF] border border-[#DCDFF2] font-bold flex items-center gap-2"
+                  >
+                    <img :src="d.theme_bg_url" class="w-6 h-4 rounded object-cover border border-[#F5CB5C]/60" />
+                    <span>Pakai Tema "{{ d.title }}"</span>
+                  </button>
+                </div>
               </div>
             </div>
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-40 overflow-y-auto">
-              <div
-                v-for="q in adminStore.quizQuestions"
-                :key="q.id"
-                class="p-2 rounded-xl border border-[#DCDFF2] flex items-center justify-between gap-2"
-              >
-                <span class="truncate font-semibold">{{ q.sort_order }}. {{ q.question_text }}</span>
-                <div class="flex gap-1 shrink-0">
-                  <button @click="runQuiz('open_question', q.id, `Soal #${q.sort_order} dibuka`)" class="px-2 py-1 rounded-lg elok-purple-grad text-white font-bold">Buka</button>
-                  <button @click="runQuiz('reveal_answer', q.id, 'Jawaban dibuka')" class="px-2 py-1 rounded-lg bg-emerald-600 text-white font-bold">Kunci</button>
+
+            <!-- Reusable Custom Grand Launching Builder -->
+            <div class="bg-white rounded-2xl border border-[#DCDFF2] p-5 space-y-3.5 shadow-xs">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-start gap-2.5">
+                  <span class="w-8 h-8 rounded-xl bg-[#2B0942] text-[#F5CB5C] flex items-center justify-center shrink-0">
+                    <Sparkles class="w-4 h-4" />
+                  </span>
+                  <div>
+                    <h2 class="text-sm font-extrabold">Grand Launching Custom (Bisa Dipakai Ulang Kapan Saja)</h2>
+                    <p class="text-[#6B5B7B] mt-0.5">Ubah judul acara, pengantar, dan logo reveal agar siap dipakai untuk peluncuran produk atau tahun berikutnya.</p>
+                  </div>
+                </div>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div>
+                  <label class="font-bold text-[#6B5B7B] block mb-1">Header Atas / Kicker</label>
+                  <input v-model="launchForm.kicker" placeholder="Mis. GRAND LAUNCHING 2027" class="w-full p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2] font-bold" />
+                </div>
+                <div>
+                  <label class="font-bold text-[#6B5B7B] block mb-1">Kalimat Pengantar Hitungan</label>
+                  <input v-model="launchForm.preTitle" placeholder="Mis. DENGAN BANGGA MELUNCURKAN" class="w-full p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2] font-bold" />
+                </div>
+                <div>
+                  <label class="font-bold text-[#6B5B7B] block mb-1">Judul Reveal Utama</label>
+                  <input v-model="launchForm.title" placeholder="Mis. ELOK 2027 XPANSION" class="w-full p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2] font-bold" />
+                </div>
+                <div>
+                  <label class="font-bold text-[#6B5B7B] block mb-1">Subtitle / Tagline</label>
+                  <input v-model="launchForm.subtitle" placeholder="Company Vision · Strategic Direction" class="w-full p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
+                </div>
+              </div>
+
+              <div class="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]">
+                <div class="flex items-center gap-2.5">
+                  <span class="font-bold text-[#2B0942]">Hitungan Mulai Dari:</span>
+                  <select v-model.number="launchForm.countdownFrom" class="p-1.5 px-2.5 rounded-lg bg-white border border-[#DCDFF2] font-extrabold text-[#661190]">
+                    <option :value="3">3 Detik (3-2-1)</option>
+                    <option :value="5">5 Detik (5-4-3-2-1)</option>
+                    <option :value="10">10 Detik (10..1)</option>
+                  </select>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2">
+                  <label class="px-3 py-1.5 rounded-lg bg-white border border-[#DCDFF2] font-bold text-[#661190] cursor-pointer hover:bg-[#F3E8FF] flex items-center gap-1.5">
+                    <ImageIcon class="w-3.5 h-3.5" />
+                    <span>{{ uploadingLaunchLogo ? 'Mengunggah...' : 'Upload Logo Reveal' }}</span>
+                    <input ref="launchLogoInputRef" type="file" accept=".png,.jpg,.jpeg,.webp,.gif" @change="onLaunchLogoPicked" class="hidden" />
+                  </label>
+                  <button v-if="eventStore.stage?.launch_logo_url" @click="clearLaunchLogo" class="px-2.5 py-1.5 rounded-lg bg-rose-50 text-rose-700 font-bold">
+                    Reset Logo
+                  </button>
+                  <button @click="saveLaunchSettings" :disabled="savingLaunchConfig" class="px-3.5 py-1.5 rounded-lg elok-purple-grad text-white font-bold">
+                    Simpan Pengaturan
+                  </button>
+                </div>
+              </div>
+
+              <!-- Countdown Triggers -->
+              <div class="p-3.5 rounded-2xl bg-gradient-to-br from-[#2B0942] to-[#192260] text-white space-y-2.5">
+                <div class="flex items-center justify-between text-[11px] font-extrabold text-[#F5CB5C]">
+                  <span>KENDALI LIVE: {{ launchForm.kicker || 'GRAND LAUNCHING' }}</span>
+                  <span>{{ launchForm.title }}</span>
+                </div>
+                <div class="flex flex-wrap gap-2">
+                  <button
+                    v-for="num in launchCountdownSteps"
+                    :key="num"
+                    @click="triggerLaunching(num)"
+                    class="flex-1 min-w-[44px] py-2 rounded-xl bg-white/15 hover:bg-white/25 font-black text-sm transition-colors"
+                  >
+                    {{ num }}
+                  </button>
+                  <button
+                    @click="triggerLaunching(0)"
+                    class="flex-[2] min-w-[110px] py-2 px-4 rounded-xl bg-[#F5CB5C] hover:brightness-105 text-[#2B0942] font-black text-sm"
+                  >
+                    REVEAL!
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Quick Announcement Banner (Zero Overflow Grid) -->
+            <div class="bg-white rounded-2xl border border-[#DCDFF2] p-5 space-y-3 shadow-xs">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <h2 class="text-sm font-extrabold flex items-center gap-2">
+                  <span class="w-7 h-7 rounded-lg bg-[#F3E8FF] text-[#661190] flex items-center justify-center">
+                    <Megaphone class="w-4 h-4" />
+                  </span>
+                  <span>Banner Pengumuman Cepat (/stage)</span>
+                </h2>
+                <div class="flex flex-wrap gap-1.5">
+                  <button @click="applyCustomPreset('JEDA', 'COFFEE BREAK', 'Silakan nikmati hidangan coffee break di area depan ballroom.')" class="px-2.5 py-1 rounded-lg bg-[#F4F2FA] hover:bg-[#E9D5FF] border border-[#DCDFF2] font-bold">Break</button>
+                  <button @click="applyCustomPreset('ACARA MALAM', 'WISUDA LDP BATCH 1', 'Prosesi Wisuda & Penyerahan Sertifikat')" class="px-2.5 py-1 rounded-lg bg-[#F4F2FA] hover:bg-[#E9D5FF] border border-[#DCDFF2] font-bold">Wisuda</button>
+                  <button @click="applyCustomPreset('AWARDING', 'ELOK AWARDING NIGHT', 'Apresiasi Insan Terbaik 2026')" class="px-2.5 py-1 rounded-lg bg-[#F4F2FA] hover:bg-[#E9D5FF] border border-[#DCDFF2] font-bold">Awarding</button>
+                  <button @click="applyCustomPreset('KAMAR', 'PEMBAGIAN KAMAR 17.00', 'Silakan cek pasangan kamar melalui Pas QR Anda.')" class="px-2.5 py-1 rounded-lg bg-[#F4F2FA] hover:bg-[#E9D5FF] border border-[#DCDFF2] font-bold">Kamar</button>
+                </div>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+                <input v-model="customSlideBadge" placeholder="Badge (JEDA / INFO)" class="sm:col-span-3 p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2] font-bold" />
+                <input v-model="customSlideTitle" placeholder="Judul Utama Banner..." class="sm:col-span-4 p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2] font-bold" />
+                <input v-model="customSlideSubtitle" placeholder="Keterangan singkat..." class="sm:col-span-5 p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
+              </div>
+              <button @click="sendCustomSlide" class="w-full py-2.5 rounded-xl elok-purple-grad text-white font-extrabold flex items-center justify-center gap-2">
+                <Megaphone class="w-4 h-4" /> Tayangkan Banner ke Proyektor
+              </button>
+            </div>
+          </div>
+
+          <!-- TAB 3: RUNDOWN (IMPORT EXCEL XLSX / CSV + INLINE EDIT) -->
+          <div v-show="studioTab === 'rundown'" class="space-y-4">
+            <div class="bg-white rounded-2xl border border-[#DCDFF2] p-5 space-y-4 shadow-xs">
+              <div class="flex flex-wrap items-start justify-between gap-3">
+                <div class="flex items-start gap-2.5">
+                  <span class="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
+                    <FileSpreadsheet class="w-4 h-4" />
+                  </span>
+                  <div>
+                    <h2 class="text-sm font-extrabold">Import Rundown &amp; Timer dari Excel (.xlsx / .csv)</h2>
+                    <p class="text-[#6B5B7B] mt-0.5">
+                      Urutan sesi di Kendali Timer &amp; Sesi Rundown mengikuti tabel Excel Anda sepenuhnya. Unduh template atau unggah file Anda langsung.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  @click="downloadTemplateXLSX('rundown')"
+                  class="px-3 py-2 rounded-xl bg-[#F4F2FA] hover:bg-[#E9D5FF] text-[#661190] border border-[#DCDFF2] font-bold flex items-center gap-1.5 shrink-0"
+                >
+                  <Download class="w-4 h-4" /> Template Excel
+                </button>
+              </div>
+
+              <div class="p-4 rounded-2xl bg-[#F4F2FA] border border-[#DCDFF2] flex flex-wrap items-center justify-between gap-3">
+                <div class="flex items-center gap-3">
+                  <label class="flex items-center gap-1.5 font-bold cursor-pointer">
+                    <input v-model="rundownImportMode" type="radio" value="replace" class="text-[#661190]" />
+                    <span>Ganti Semua Sesi</span>
+                  </label>
+                  <label class="flex items-center gap-1.5 font-bold cursor-pointer">
+                    <input v-model="rundownImportMode" type="radio" value="append" class="text-[#661190]" />
+                    <span>Tambah ke Daftar</span>
+                  </label>
+                </div>
+
+                <label class="px-4 py-2 rounded-xl elok-purple-grad text-white font-extrabold flex items-center gap-1.5 cursor-pointer hover:opacity-95 shadow-xs">
+                  <UploadCloud class="w-4 h-4" />
+                  <span>{{ importingRundown ? 'Mengimpor...' : 'Pilih File Excel (.xlsx / .csv)' }}</span>
+                  <input ref="rundownFileRef" type="file" accept=".xlsx,.csv" @change="onRundownFilePicked" class="hidden" />
+                </label>
+              </div>
+
+              <!-- Quick Inline Add Rundown -->
+              <div class="pt-3 border-t border-[#DCDFF2] space-y-2">
+                <div class="font-bold text-[#661190]">Tambah Sesi Cepat Manual:</div>
+                <div class="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                  <input v-model="newRundown.start_time" placeholder="Mulai (08.00)" class="sm:col-span-2 p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2] font-bold" />
+                  <input v-model="newRundown.end_time" placeholder="Selesai (08.30)" class="sm:col-span-2 p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2] font-bold" />
+                  <input v-model.number="newRundown.duration_mins" type="number" min="1" placeholder="Menit" class="sm:col-span-2 p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2] font-bold" />
+                  <input v-model="newRundown.title" placeholder="Judul kegiatan..." class="sm:col-span-4 p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2] font-bold" />
+                  <button @click="addSingleRundown" class="sm:col-span-2 py-2 px-3 rounded-xl bg-[#2B0942] text-[#FDE68A] font-extrabold flex items-center justify-center gap-1">
+                    <Plus class="w-4 h-4" /> Tambah
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Rundown Rows List -->
+            <div class="bg-white rounded-2xl border border-[#DCDFF2] p-5 space-y-3 shadow-xs">
+              <div class="flex items-center justify-between">
+                <h2 class="text-sm font-extrabold">Urutan Sesi Saat Ini ({{ adminStore.rundown.length }} Sesi)</h2>
+              </div>
+              <div class="space-y-2 max-h-[460px] overflow-y-auto pr-1">
+                <div
+                  v-for="item in adminStore.rundown"
+                  :key="item.id"
+                  class="p-3 rounded-2xl border flex flex-wrap items-center justify-between gap-2 transition-all"
+                  :class="item.is_active ? 'bg-[#F3E8FF] border-[#911CCB] shadow-2xs' : 'bg-[#F4F2FA] border-[#DCDFF2]'"
+                >
+                  <div class="flex items-center gap-3 min-w-0 flex-1">
+                    <span class="px-2.5 py-1 rounded-lg bg-white border border-[#DCDFF2] font-ppt-num font-extrabold text-[#661190] shrink-0">
+                      {{ item.start_time }}
+                    </span>
+                    <div class="min-w-0">
+                      <div class="font-extrabold text-[#2B0942] truncate">{{ item.title }}</div>
+                      <div class="text-[11px] text-[#6B5B7B]">{{ item.day_label }} · {{ item.duration_mins }} menit</div>
+                    </div>
+                  </div>
+                  <div class="flex items-center gap-1.5 shrink-0">
+                    <button
+                      @click="activateRundownSession(item)"
+                      class="px-3 py-1.5 rounded-xl font-bold"
+                      :class="item.is_active ? 'bg-[#661190] text-white' : 'bg-white border border-[#DCDFF2] text-[#661190] hover:bg-[#E9D5FF]'"
+                    >
+                      {{ item.is_active ? 'Sedang Aktif' : 'Set Aktif' }}
+                    </button>
+                    <button @click="removeRundownRow(item.id)" class="p-1.5 rounded-xl text-rose-600 hover:bg-rose-50" title="Hapus Sesi">
+                      <Trash2 class="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- TAB 4: QUIZ STUDIO (IMPORT EXCEL + BUAT SOAL LANGSUNG + KENDALI STAGE) -->
+          <div v-show="studioTab === 'quiz'" class="space-y-4">
+            <!-- Live Quiz Control Dock -->
+            <div class="bg-white rounded-2xl border border-[#DCDFF2] p-5 space-y-3.5 shadow-xs">
+              <div class="flex flex-wrap items-center justify-between gap-3">
+                <div class="flex items-center gap-2.5">
+                  <span class="w-8 h-8 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
+                    <Trophy class="w-4 h-4" />
+                  </span>
+                  <div>
+                    <h2 class="text-sm font-extrabold">Kendali Live Quiz Recall</h2>
+                    <div class="text-[11px] text-[#6B5B7B]">
+                      Status Panggung: <strong class="text-[#661190]">{{ quizLiveState?.state.status || 'IDLE' }}</strong> ·
+                      {{ quizLiveState?.total_answers || 0 }} jawaban masuk
+                    </div>
+                  </div>
+                </div>
+                <div class="flex flex-wrap gap-1.5">
+                  <button @click="switchMode('QUIZ_LIVE')" class="px-3 py-1.5 rounded-xl bg-[#F3E8FF] text-[#661190] font-bold">
+                    Tampil ke /stage
+                  </button>
+                  <button @click="runQuiz('show_leaderboard', 0, 'Klasemen ditampilkan')" class="px-3 py-1.5 rounded-xl bg-[#F5CB5C] text-[#2B0942] font-extrabold">
+                    Klasemen Top 3
+                  </button>
+                  <button @click="runQuiz('set_idle', 0, 'Layar quiz kembali Idle')" class="px-3 py-1.5 rounded-xl border border-[#DCDFF2] font-bold">
+                    Idle
+                  </button>
+                  <button @click="runQuiz('reset_quiz', 0, 'Semua skor & jawaban quiz di-reset')" class="px-3 py-1.5 rounded-xl bg-rose-50 text-rose-700 font-bold flex items-center gap-1">
+                    <RefreshCw class="w-3.5 h-3.5" /> Reset Skor
+                  </button>
+                </div>
+              </div>
+
+              <!-- Excel Quiz Importer -->
+              <div class="p-3.5 rounded-2xl bg-[#F4F2FA] border border-[#DCDFF2] flex flex-wrap items-center justify-between gap-3">
+                <div class="flex flex-wrap items-center gap-3">
+                  <span class="font-extrabold text-[#2B0942] flex items-center gap-1.5">
+                    <FileSpreadsheet class="w-4 h-4 text-[#661190]" /> Import Materi Soal Quiz (.xlsx / .csv)
+                  </span>
+                  <label class="flex items-center gap-1 text-[11px] font-bold cursor-pointer">
+                    <input v-model="quizImportMode" type="radio" value="replace" class="text-[#661190]" /> Ganti Bank Soal
+                  </label>
+                  <label class="flex items-center gap-1 text-[11px] font-bold cursor-pointer">
+                    <input v-model="quizImportMode" type="radio" value="append" class="text-[#661190]" /> Tambah
+                  </label>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                  <button @click="downloadTemplateXLSX('quiz')" class="px-3 py-1.5 rounded-xl bg-white border border-[#DCDFF2] text-[#661190] font-bold flex items-center gap-1">
+                    <Download class="w-3.5 h-3.5" /> Template
+                  </button>
+                  <label class="px-3.5 py-1.5 rounded-xl elok-purple-grad text-white font-extrabold flex items-center gap-1.5 cursor-pointer hover:opacity-95">
+                    <UploadCloud class="w-3.5 h-3.5" />
+                    <span>{{ importingQuiz ? 'Mengimpor...' : 'Upload File Soal' }}</span>
+                    <input ref="quizFileRef" type="file" accept=".xlsx,.csv" @change="onQuizFilePicked" class="hidden" />
+                  </label>
+                </div>
+              </div>
+            </div>
+
+            <!-- Direct Question Creator / Editor -->
+            <div class="bg-white rounded-2xl border border-[#DCDFF2] p-5 space-y-3 shadow-xs">
+              <div class="flex items-center justify-between">
+                <h3 class="text-sm font-extrabold flex items-center gap-2">
+                  <span class="w-7 h-7 rounded-lg bg-[#F3E8FF] text-[#661190] flex items-center justify-center">
+                    <Plus class="w-4 h-4" />
+                  </span>
+                  <span>{{ quizForm.id ? `Edit Soal #${quizForm.sort_order}` : 'Buat Soal Quiz Langsung' }}</span>
+                </h3>
+                <button v-if="quizForm.id" @click="resetQuizForm" class="text-rose-600 font-bold hover:underline">Batal Edit</button>
+              </div>
+
+              <input v-model="quizForm.question_text" placeholder="Tulis pertanyaan quiz di sini..." class="w-full p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2] font-bold" />
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <input v-model="quizForm.option_a" placeholder="Pilihan A" class="p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
+                <input v-model="quizForm.option_b" placeholder="Pilihan B" class="p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
+                <input v-model="quizForm.option_c" placeholder="Pilihan C" class="p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
+                <input v-model="quizForm.option_d" placeholder="Pilihan D" class="p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
+              </div>
+
+              <div class="flex flex-wrap items-center justify-between gap-2.5">
+                <div class="flex flex-wrap items-center gap-2">
+                  <div class="flex items-center gap-1.5 bg-[#F4F2FA] px-2.5 py-1.5 rounded-xl border border-[#DCDFF2]">
+                    <span class="font-bold text-[#6B5B7B]">Kunci:</span>
+                    <select v-model="quizForm.correct_option" class="bg-transparent font-black text-[#661190] outline-none">
+                      <option value="A">A</option>
+                      <option value="B">B</option>
+                      <option value="C">C</option>
+                      <option value="D">D</option>
+                    </select>
+                  </div>
+                  <div class="flex items-center gap-1.5 bg-[#F4F2FA] px-2.5 py-1.5 rounded-xl border border-[#DCDFF2]">
+                    <span class="font-bold text-[#6B5B7B]">Detik:</span>
+                    <input v-model.number="quizForm.time_limit_sec" type="number" min="5" max="120" class="w-12 bg-transparent font-extrabold text-center outline-none" />
+                  </div>
+                  <div class="flex items-center gap-1.5 bg-[#F4F2FA] px-2.5 py-1.5 rounded-xl border border-[#DCDFF2]">
+                    <span class="font-bold text-[#6B5B7B]">Poin:</span>
+                    <input v-model.number="quizForm.points_base" type="number" min="50" step="50" class="w-16 bg-transparent font-extrabold text-center outline-none" />
+                  </div>
+                </div>
+
+                <button
+                  @click="saveQuizQuestionDirect"
+                  :disabled="savingQuiz"
+                  class="px-5 py-2.5 rounded-xl elok-purple-grad text-white font-extrabold flex items-center gap-1.5 shadow-xs"
+                >
+                  <CheckCircle2 class="w-4 h-4" />
+                  {{ quizForm.id ? 'Simpan Perubahan Soal' : 'Tambah ke Bank Soal' }}
+                </button>
+              </div>
+            </div>
+
+            <!-- Question Bank Cards -->
+            <div class="bg-white rounded-2xl border border-[#DCDFF2] p-5 space-y-3 shadow-xs">
+              <h3 class="text-sm font-extrabold">Bank Soal Quiz ({{ adminStore.quizQuestions.length }} Soal)</h3>
+              <div class="space-y-2.5 max-h-[440px] overflow-y-auto pr-1">
+                <div
+                  v-for="(q, idx) in adminStore.quizQuestions"
+                  :key="q.id"
+                  class="p-3.5 rounded-2xl border transition-all space-y-2.5"
+                  :class="
+                    quizLiveState?.active_question?.id === q.id && quizLiveState?.state.status !== 'IDLE'
+                      ? 'bg-[#F3E8FF] border-[#911CCB]'
+                      : 'bg-[#F4F2FA] border-[#DCDFF2]'
+                  "
+                >
+                  <div class="flex items-start justify-between gap-2">
+                    <div class="min-w-0">
+                      <div class="flex flex-wrap items-center gap-1.5 mb-1">
+                        <span class="px-2 py-0.5 rounded bg-white text-[10px] font-black text-[#661190] border border-[#DCDFF2]">Soal #{{ idx + 1 }}</span>
+                        <span class="px-2 py-0.5 rounded bg-emerald-50 text-[10px] font-extrabold text-emerald-700">Kunci: {{ q.correct_option }}</span>
+                        <span class="text-[10px] text-[#6B5B7B] font-bold">{{ q.time_limit_sec }}d · {{ q.points_base }} pts</span>
+                      </div>
+                      <div class="font-extrabold text-sm text-[#2B0942]">{{ q.question_text }}</div>
+                    </div>
+                    <div class="flex items-center gap-1 shrink-0">
+                      <button @click="editQuizQuestionRow(q)" class="p-1.5 rounded-lg bg-white border border-[#DCDFF2] text-[#661190] hover:bg-[#E9D5FF]" title="Edit Soal">
+                        <Pencil class="w-3.5 h-3.5" />
+                      </button>
+                      <button @click="deleteQuizRow(q.id)" class="p-1.5 rounded-lg bg-white border border-[#DCDFF2] text-rose-600 hover:bg-rose-50" title="Hapus Soal">
+                        <Trash2 class="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+
+                  <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-[11px]">
+                    <div
+                      v-for="opt in (['A', 'B', 'C', 'D'] as const)"
+                      :key="opt"
+                      class="px-2 py-1 rounded-lg border truncate"
+                      :class="q.correct_option === opt ? 'bg-emerald-50 border-emerald-300 text-emerald-800 font-extrabold' : 'bg-white border-[#DCDFF2] text-[#6B5B7B]'"
+                    >
+                      <strong>{{ opt }}.</strong> {{ q[`option_${opt.toLowerCase()}` as 'option_a' | 'option_b' | 'option_c' | 'option_d'] }}
+                    </div>
+                  </div>
+
+                  <div class="flex flex-wrap gap-2 pt-1">
+                    <button
+                      @click="runQuiz('open_question', q.id, `Soal #${idx + 1} dibuka di /stage & HP peserta`)"
+                      class="px-3.5 py-1.5 rounded-xl elok-purple-grad text-white font-extrabold flex items-center gap-1.5"
+                    >
+                      <Play class="w-3.5 h-3.5 fill-current" /> Tayangkan &amp; Buka Soal
+                    </button>
+                    <button
+                      @click="runQuiz('reveal_answer', q.id, 'Kunci jawaban dibuka')"
+                      class="px-3.5 py-1.5 rounded-xl bg-emerald-600 text-white font-extrabold flex items-center gap-1.5"
+                    >
+                      <CheckCircle2 class="w-3.5 h-3.5" /> Buka Kunci Jawaban
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>
@@ -1478,7 +2123,7 @@ onUnmounted(() => {
       <div class="w-full max-w-lg rounded-3xl bg-white p-5 space-y-3 text-xs border border-[#DCDFF2] shadow-xl">
         <div class="flex items-center justify-between">
           <h3 class="text-sm font-extrabold">Edit Slide #{{ editingSlide.slide_number }}</h3>
-          <button @click="editingSlide = null" class="p-1 rounded-lg bg-[#F4F2FA]"><PhX :size="16" /></button>
+          <button @click="editingSlide = null" class="p-1.5 rounded-lg bg-[#F4F2FA]"><X class="w-4 h-4" /></button>
         </div>
         <div class="grid grid-cols-2 gap-2">
           <input v-model="editingSlide.badge" placeholder="Badge Atas (opsional)" class="p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />

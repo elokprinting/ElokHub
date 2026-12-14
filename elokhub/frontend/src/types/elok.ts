@@ -50,6 +50,12 @@ export interface StageState {
     | 'CUSTOM_SLIDE'
     | 'PPT_SLIDE'
   launch_step: number
+  launch_kicker?: string
+  launch_pre_title?: string
+  launch_title?: string
+  launch_subtitle?: string
+  launch_logo_url?: string
+  launch_countdown_from?: number
   custom_badge: string
   custom_title: string
   custom_subtitle: string
@@ -67,6 +73,8 @@ export interface PPTDeck {
   title: string
   original_name: string
   slide_count: number
+  theme_bg_url?: string
+  theme_accent?: string
   uploaded_by: string
   created_at: string
 }

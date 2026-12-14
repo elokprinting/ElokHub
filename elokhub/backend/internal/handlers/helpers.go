@@ -134,6 +134,21 @@ func (h *Handler) getStageState() models.StageState {
 	if st.BgPreset == "" {
 		st.BgPreset = "ROYAL_PURPLE"
 	}
+	if st.LaunchKicker == "" {
+		st.LaunchKicker = "GRAND LAUNCHING"
+	}
+	if st.LaunchPreTitle == "" {
+		st.LaunchPreTitle = "DENGAN BANGGA MELUNCURKAN"
+	}
+	if st.LaunchTitle == "" {
+		st.LaunchTitle = "ELOK 2027 XPANSION"
+	}
+	if st.LaunchSubtitle == "" {
+		st.LaunchSubtitle = "Grand Launching · Company Vision · Strategic Direction"
+	}
+	if st.LaunchCountdownFrom <= 0 {
+		st.LaunchCountdownFrom = 3
+	}
 	return st
 }
 

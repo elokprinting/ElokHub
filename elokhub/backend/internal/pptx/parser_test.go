@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -116,9 +117,9 @@ func TestParsePPTXSyntheticAndWorkspaceDecks(t *testing.T) {
 		if len(realSlides) != 35 {
 			t.Fatalf("expected exact 35 slides from Annual Meeting PPTX, got %d", len(realSlides))
 		}
-		// Ensure slide 2 rundown retains >14 items instead of truncating early
-		if len(realSlides[1].Bullets) <= 14 {
-			t.Fatalf("expected >14 items preserved on Rundown slide 2, got %d", len(realSlides[1].Bullets))
+		// Ensure slide 2 rundown merges time + description siblings cleanly into 10 rows
+		if len(realSlides[1].Bullets) != 10 || !strings.Contains(realSlides[1].Bullets[0], "07.30") {
+			t.Fatalf("expected 10 merged rundown rows starting with 07.30, got %d: %v", len(realSlides[1].Bullets), realSlides[1].Bullets)
 		}
 	}
 

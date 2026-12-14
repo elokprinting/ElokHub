@@ -24,7 +24,12 @@ type ParsedSlide struct {
 	Bullets     []string
 	Notes       string
 	ImageURL    string
-	LayoutHint  string // "HERO" | "CONTENT" | "SPLIT_IMAGE"
+	LayoutHint  string // "HERO" | "CONTENT" | "SPLIT_IMAGE" | "FULL_IMAGE"
+}
+
+type DeckTheme struct {
+	ThemeBgURL  string
+	ThemeAccent string
 }
 
 type relEntry struct {
@@ -57,9 +62,16 @@ var slideNumRe = regexp.MustCompile(`(\d+)\.xml$`)
 
 // ParsePPTX extracts ordered slides, structured text, speaker notes, and foreground images from a .pptx stream.
 func ParsePPTX(r io.ReaderAt, size int64, mediaOutDir, urlPrefix string) ([]ParsedSlide, error) {
+	slides, _, err := ParsePPTXWithTheme(r, size, mediaOutDir, urlPrefix)
+	return slides, err
+}
+
+// ParsePPTXWithTheme extracts slides along with deck background theme assets/accent colors.
+func ParsePPTXWithTheme(r io.ReaderAt, size int64, mediaOutDir, urlPrefix string) ([]ParsedSlide, DeckTheme, error) {
+	var theme DeckTheme
 	zr, err := zip.NewReader(r, size)
 	if err != nil {
-		return nil, fmt.Errorf("file bukan arsip PPTX valid: %w", err)
+		return nil, theme, fmt.Errorf("file bukan arsip PPTX valid: %w", err)
 	}
 
 	entryMap := make(map[string]*zip.File, len(zr.File))
@@ -69,7 +81,7 @@ func ParsePPTX(r io.ReaderAt, size int64, mediaOutDir, urlPrefix string) ([]Pars
 
 	slidePaths := resolveSlideOrder(entryMap)
 	if len(slidePaths) == 0 {
-		return nil, fmt.Errorf("tidak ditemukan slide di dalam file PPTX")
+		return nil, theme, fmt.Errorf("tidak ditemukan slide di dalam file PPTX")
 	}
 
 	slides := make([]ParsedSlide, 0, len(slidePaths))
@@ -80,11 +92,14 @@ func ParsePPTX(r io.ReaderAt, size int64, mediaOutDir, urlPrefix string) ([]Pars
 		}
 		rawXML, err := readZipEntry(zf)
 		if err != nil {
-			return nil, fmt.Errorf("gagal membaca slide %d: %w", idx+1, err)
+			return nil, theme, fmt.Errorf("gagal membaca slide %d: %w", idx+1, err)
 		}
 
 		blocks, pics := extractSlideContent(rawXML)
 		rels := readSlideRels(entryMap, spPath)
+		if idx == 0 {
+			theme = extractDeckThemeAssets(rawXML, entryMap, pics, rels, spPath, mediaOutDir, urlPrefix)
+		}
 		notes := extractNotes(entryMap, spPath, rels)
 		imgURL := extractForegroundImage(entryMap, pics, rels, spPath, mediaOutDir, urlPrefix, idx+1)
 
@@ -92,7 +107,7 @@ func ParsePPTX(r io.ReaderAt, size int64, mediaOutDir, urlPrefix string) ([]Pars
 		slides = append(slides, ps)
 	}
 
-	return slides, nil
+	return slides, theme, nil
 }
 
 func resolveSlideOrder(entryMap map[string]*zip.File) []string {
@@ -409,6 +424,59 @@ func extractNotes(entryMap map[string]*zip.File, slidePath string, rels map[stri
 	return ""
 }
 
+func extractDeckThemeAssets(rawXML []byte, entryMap map[string]*zip.File, pics []picInfo, rels map[string]relEntry, slidePath, mediaOutDir, urlPrefix string) DeckTheme {
+	var theme DeckTheme
+	// Extract first non-white/non-dark srgbClr accent hex
+	srgbRe := regexp.MustCompile(`<a:srgbClr\s+val="([0-9A-Fa-f]{6})"`)
+	for _, m := range srgbRe.FindAllSubmatch(rawXML, -1) {
+		hex := strings.ToUpper(string(m[1]))
+		if hex != "FFFFFF" && hex != "000000" && hex != "04051A" && hex != "040618" {
+			theme.ThemeAccent = "#" + hex
+			break
+		}
+	}
+	if mediaOutDir == "" || urlPrefix == "" {
+		return theme
+	}
+	for _, pic := range pics {
+		nameLower := strings.ToLower(pic.Name)
+		if nameLower == "!!stage_bg" || (pic.CX >= 11000000 && pic.CY >= 6000000) {
+			rel, ok := rels[pic.RelID]
+			if !ok {
+				continue
+			}
+			zf := entryMap[resolveZipRelPath(slidePath, rel.Target)]
+			if zf == nil {
+				continue
+			}
+			data, err := readZipEntry(zf)
+			if err != nil || len(data) == 0 {
+				continue
+			}
+			mimeType := http.DetectContentType(data)
+			var ext string
+			switch mimeType {
+			case "image/png":
+				ext = ".png"
+			case "image/jpeg":
+				ext = ".jpg"
+			case "image/webp":
+				ext = ".webp"
+			default:
+				continue
+			}
+			if err := os.MkdirAll(mediaOutDir, 0755); err == nil {
+				fn := "theme_bg" + ext
+				if os.WriteFile(filepath.Join(mediaOutDir, fn), data, 0644) == nil {
+					theme.ThemeBgURL = strings.TrimRight(urlPrefix, "/") + "/" + fn
+					break
+				}
+			}
+		}
+	}
+	return theme
+}
+
 func isChromePicName(nameLower string) bool {
 	for _, prefix := range []string{"!!stage_bg", "!!frame_", "!!corner_", "!!official_logo", "!!footer_", "!!header_"} {
 		if strings.HasPrefix(nameLower, prefix) {
@@ -523,9 +591,16 @@ func classifySlide(slideNum int, blocks []textBlock, notes, imgURL string) Parse
 	titleIdx := -1
 	bestScore := -1
 	for i, b := range cleaned {
+		nameLow := strings.ToLower(b.Name)
 		score := b.MaxFontPt
 		if b.PHType == "title" || b.PHType == "ctrtitle" {
 			score += 40
+		}
+		if strings.Contains(nameLow, "!!rd_title") || strings.Contains(nameLow, "!!w_title") || strings.Contains(nameLow, "!!tb_heading") {
+			score += 55
+		}
+		if strings.Contains(nameLow, "header_badge") || strings.Contains(nameLow, "kicker") {
+			score -= 25
 		}
 		if b.Y < 2400000 {
 			score += 12
@@ -551,15 +626,39 @@ func classifySlide(slideNum int, blocks []textBlock, notes, imgURL string) Parse
 		seenLines[ps.Title] = true
 	}
 
+	// Merge adjacent same-row siblings from distinct shapes in the SAME column (e.g. "07.30" + "Kedatangan & Presensi")
+	type rowItem struct {
+		blockIdx int
+		y        int64
+		x        int64
+		merged   bool
+		text     string
+	}
+	var rowItems []rowItem
+
 	for i, b := range cleaned {
 		if i == titleIdx {
 			continue
 		}
+		nameLow := strings.ToLower(b.Name)
 		for _, line := range b.Lines {
 			if line == "" || seenLines[line] {
 				continue
 			}
-			// Top small kicker text above title becomes Badge
+			if strings.Contains(nameLow, "header_badge") {
+				ps.Badge = line
+				seenLines[line] = true
+				continue
+			}
+			if strings.Contains(nameLow, "kicker") {
+				if ps.Subtitle == "" {
+					ps.Subtitle = line
+				} else if ps.Badge == "" {
+					ps.Badge = line
+				}
+				seenLines[line] = true
+				continue
+			}
 			if ps.Badge == "" && b.Y < 1100000 && len([]rune(line)) <= 48 && titleIdx >= 0 && b.Y <= cleaned[titleIdx].Y {
 				ps.Badge = line
 				seenLines[line] = true
@@ -571,9 +670,24 @@ func classifySlide(slideNum int, blocks []textBlock, notes, imgURL string) Parse
 				continue
 			}
 			seenLines[line] = true
-			if len(ps.Bullets) < 36 {
-				ps.Bullets = append(ps.Bullets, line)
+			if len(rowItems) > 0 &&
+				!rowItems[len(rowItems)-1].merged &&
+				rowItems[len(rowItems)-1].blockIdx != i &&
+				abs64(rowItems[len(rowItems)-1].y-b.Y) < 110000 &&
+				b.X > rowItems[len(rowItems)-1].x &&
+				(b.X-rowItems[len(rowItems)-1].x) < 2800000 &&
+				len([]rune(rowItems[len(rowItems)-1].text)) < 24 {
+				rowItems[len(rowItems)-1].blockIdx = i
+				rowItems[len(rowItems)-1].merged = true
+				rowItems[len(rowItems)-1].text += " · " + line
+			} else {
+				rowItems = append(rowItems, rowItem{blockIdx: i, y: b.Y, x: b.X, text: line})
 			}
+		}
+	}
+	for _, ri := range rowItems {
+		if len(ps.Bullets) < 36 {
+			ps.Bullets = append(ps.Bullets, ri.text)
 		}
 	}
 

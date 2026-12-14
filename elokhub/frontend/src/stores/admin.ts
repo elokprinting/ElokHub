@@ -210,11 +210,12 @@ export const useAdminStore = defineStore('admin', () => {
     return res.data
   }
 
-  async function importPPT(file: File, customTitle = '') {
+  async function importPPT(file: File, customTitle = '', applyTheme = false) {
     const fd = new FormData()
     fd.append('file', file)
     if (customTitle.trim()) fd.append('title', customTitle.trim())
-    const res = await apiRequest<{ deck: any; slides: any[] }>(
+    if (applyTheme) fd.append('apply_theme', 'true')
+    const res = await apiRequest<{ deck: any; slides: any[]; rendered_full?: boolean }>(
       '/api/admin/ppt/import',
       { method: 'POST', body: fd },
       token.value
@@ -223,7 +224,71 @@ export const useAdminStore = defineStore('admin', () => {
     activePPTSlides.value = res.data.slides || []
     await fetchPPTDecks()
     const eventStore = useEventStore()
+    if (applyTheme) await eventStore.fetchEventInfo()
     eventStore.broadcastLocalSync('ppt_updated', res.data.deck)
+    return res.data
+  }
+
+  async function applyPPTDeckTheme(deckId: number) {
+    const res = await apiRequest<any>(`/api/admin/ppt/decks/${deckId}/apply-theme`, { method: 'POST' }, token.value)
+    const eventStore = useEventStore()
+    if (res.data) eventStore.stage = res.data
+    eventStore.broadcastLocalSync('stage_updated', res.data)
+    return res.data
+  }
+
+  async function uploadLaunchingLogo(file: File) {
+    const fd = new FormData()
+    fd.append('file', file)
+    const res = await apiRequest<any>('/api/admin/stage/launching-logo', { method: 'POST', body: fd }, token.value)
+    const eventStore = useEventStore()
+    if (res.data) eventStore.stage = res.data
+    eventStore.broadcastLocalSync('stage_updated', res.data)
+    return res.data
+  }
+
+  async function importRundownFile(file: File, mode: 'replace' | 'append' = 'replace') {
+    const fd = new FormData()
+    fd.append('file', file)
+    fd.append('mode', mode)
+    const res = await apiRequest<{ inserted: number }>('/api/admin/rundown/import', { method: 'POST', body: fd }, token.value)
+    await fetchRundown()
+    const eventStore = useEventStore()
+    await eventStore.fetchEventInfo()
+    eventStore.broadcastLocalSync('settings_updated')
+    return res.data
+  }
+
+  async function createRundownItem(payload: Record<string, any>) {
+    await apiRequest('/api/admin/rundown', { method: 'POST', body: JSON.stringify(payload) }, token.value)
+    await fetchRundown()
+    const eventStore = useEventStore()
+    eventStore.broadcastLocalSync('settings_updated')
+  }
+
+  async function deleteRundownItem(id: number) {
+    await apiRequest(`/api/admin/rundown/${id}`, { method: 'DELETE' }, token.value)
+    await fetchRundown()
+    const eventStore = useEventStore()
+    eventStore.broadcastLocalSync('settings_updated')
+  }
+
+  async function saveQuizQuestion(payload: Record<string, any>) {
+    const res = await apiRequest('/api/admin/quiz/questions', { method: 'POST', body: JSON.stringify(payload) }, token.value)
+    await fetchQuizQuestions()
+    const eventStore = useEventStore()
+    eventStore.broadcastLocalSync('quiz_updated')
+    return res.data
+  }
+
+  async function importQuizFile(file: File, mode: 'replace' | 'append' = 'replace') {
+    const fd = new FormData()
+    fd.append('file', file)
+    fd.append('mode', mode)
+    const res = await apiRequest<{ inserted: number }>('/api/admin/quiz/import', { method: 'POST', body: fd }, token.value)
+    await fetchQuizQuestions()
+    const eventStore = useEventStore()
+    eventStore.broadcastLocalSync('quiz_updated')
     return res.data
   }
 
@@ -310,6 +375,13 @@ export const useAdminStore = defineStore('admin', () => {
     fetchPPTDecks,
     fetchPPTDeck,
     importPPT,
+    applyPPTDeckTheme,
+    uploadLaunchingLogo,
+    importRundownFile,
+    createRundownItem,
+    deleteRundownItem,
+    saveQuizQuestion,
+    importQuizFile,
     importPPTImages,
     uploadStageBackground,
     updatePPTSlide,

@@ -8,12 +8,14 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
 	"elokhub/backend/internal/database"
 	"elokhub/backend/internal/middleware"
 	"elokhub/backend/internal/models"
+	"elokhub/backend/internal/spreadsheet"
 
 	"github.com/gofiber/fiber/v2"
 	"github.com/google/uuid"
@@ -536,6 +538,240 @@ func (h *Handler) AdminActivateRundownItem(c *fiber.Ctx) error {
 	return okJSON(c, "Sesi aktif rundown diperbarui", nil)
 }
 
+func (h *Handler) AdminCreateRundownItem(c *fiber.Ctx) error {
+	var body models.RundownItem
+	if err := c.BodyParser(&body); err != nil {
+		return errJSON(c, fiber.StatusBadRequest, "format sesi rundown tidak valid")
+	}
+	if strings.TrimSpace(body.Title) == "" {
+		return errJSON(c, fiber.StatusBadRequest, "judul kegiatan wajib diisi")
+	}
+	if body.DayLabel == "" {
+		body.DayLabel = "Hari 1"
+	}
+	if body.BlockName == "" {
+		body.BlockName = "Agenda"
+	}
+	if body.StartTime == "" {
+		body.StartTime = "08.00"
+	}
+	if body.EndTime == "" {
+		body.EndTime = "08.30"
+	}
+	if body.DurationMins <= 0 {
+		body.DurationMins = 15
+	}
+	var maxSort int
+	_ = h.DB.QueryRow(`SELECT COALESCE(MAX(sort_order), 0) FROM rundown_items`).Scan(&maxSort)
+	pubInt := 1
+	if !body.IsPublic && body.PublicTitle == "" {
+		// Default public unless explicitly hidden
+		pubInt = 1
+	} else if !body.IsPublic {
+		pubInt = 0
+	}
+	res, err := h.DB.Exec(`
+		INSERT INTO rundown_items (day_label, block_name, start_time, end_time, duration_mins, title, public_title, pic_label, dress_code, is_public, sort_order, is_active)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
+		sanitizeText(body.DayLabel, 60), sanitizeText(body.BlockName, 60),
+		sanitizeText(body.StartTime, 20), sanitizeText(body.EndTime, 20),
+		body.DurationMins, sanitizeText(body.Title, 140), sanitizeText(body.PublicTitle, 140),
+		sanitizeText(body.PICLabel, 100), sanitizeText(body.DressCode, 100), pubInt, maxSort+1,
+	)
+	if err != nil {
+		return errJSON(c, fiber.StatusInternalServerError, "gagal menambah sesi rundown")
+	}
+	body.ID, _ = res.LastInsertId()
+	h.Hub.Broadcast("settings_updated", fiber.Map{"rundown_created": body.ID})
+	return okJSON(c, "Sesi rundown ditambahkan", body)
+}
+
+func (h *Handler) AdminDeleteRundownItem(c *fiber.Ctx) error {
+	id := c.Params("id")
+	if _, err := h.DB.Exec(`DELETE FROM rundown_items WHERE id = ?`, id); err != nil {
+		return errJSON(c, fiber.StatusInternalServerError, "gagal menghapus sesi rundown")
+	}
+	h.Hub.Broadcast("settings_updated", fiber.Map{"rundown_deleted": id})
+	return okJSON(c, "Sesi rundown dihapus", nil)
+}
+
+func normalizeExcelTimeCell(raw string) string {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return ""
+	}
+	if f, err := strconv.ParseFloat(s, 64); err == nil && f >= 0 && f < 1 {
+		totalMins := int(f*24*60 + 0.5)
+		return fmt.Sprintf("%02d.%02d", (totalMins/60)%24, totalMins%60)
+	}
+	return strings.ReplaceAll(s, ":", ".")
+}
+
+func (h *Handler) AdminImportRundown(c *fiber.Ctx) error {
+	fh, err := c.FormFile("file")
+	if err != nil || fh == nil {
+		return errJSON(c, fiber.StatusBadRequest, "pilih file Excel (.xlsx) atau .csv terlebih dahulu")
+	}
+	if fh.Size > 15*1024*1024 {
+		return errJSON(c, fiber.StatusRequestEntityTooLarge, "ukuran file maksimal 15 MB")
+	}
+	src, err := fh.Open()
+	if err != nil {
+		return errJSON(c, fiber.StatusInternalServerError, "gagal membaca file rundown")
+	}
+	defer src.Close()
+	rawBytes, err := io.ReadAll(io.LimitReader(src, 15*1024*1024+1))
+	if err != nil || len(rawBytes) > 15*1024*1024 {
+		return errJSON(c, fiber.StatusBadRequest, "gagal memuat data file rundown")
+	}
+
+	rows, err := spreadsheet.ParseTableFile(fh.Filename, rawBytes)
+	if err != nil {
+		return errJSON(c, fiber.StatusBadRequest, err.Error())
+	}
+	if len(rows) == 0 {
+		return errJSON(c, fiber.StatusBadRequest, "file kosong atau tidak terbaca")
+	}
+
+	colIdx := map[string]int{
+		"day": -1, "block": -1, "start": -1, "end": -1, "dur": -1,
+		"title": -1, "public": -1, "pic": -1, "dress": -1,
+	}
+	startRow := 0
+	for cIdx, cell := range rows[0] {
+		low := strings.ToLower(strings.TrimSpace(cell))
+		switch {
+		case strings.Contains(low, "hari") || strings.Contains(low, "day"):
+			colIdx["day"] = cIdx
+		case strings.Contains(low, "blok") || strings.Contains(low, "sesi") && strings.Contains(low, "grup"):
+			colIdx["block"] = cIdx
+		case strings.Contains(low, "mulai") || strings.Contains(low, "start") || low == "jam":
+			colIdx["start"] = cIdx
+		case strings.Contains(low, "selesai") || strings.Contains(low, "end"):
+			colIdx["end"] = cIdx
+		case strings.Contains(low, "durasi") || strings.Contains(low, "menit") || strings.Contains(low, "duration"):
+			colIdx["dur"] = cIdx
+		case strings.Contains(low, "publik") || strings.Contains(low, "public"):
+			colIdx["public"] = cIdx
+		case strings.Contains(low, "judul") || strings.Contains(low, "kegiatan") || strings.Contains(low, "agenda") || strings.Contains(low, "title"):
+			colIdx["title"] = cIdx
+		case strings.Contains(low, "pic") || strings.Contains(low, "pemateri"):
+			colIdx["pic"] = cIdx
+		case strings.Contains(low, "dress"):
+			colIdx["dress"] = cIdx
+		}
+	}
+	if colIdx["title"] >= 0 || colIdx["start"] >= 0 {
+		startRow = 1
+	} else {
+		// Positional fallback
+		if len(rows[0]) <= 4 {
+			colIdx["start"], colIdx["end"], colIdx["dur"], colIdx["title"] = 0, 1, 2, 3
+		} else {
+			colIdx["day"], colIdx["start"], colIdx["end"], colIdx["dur"], colIdx["title"], colIdx["public"] = 0, 1, 2, 3, 4, 5
+		}
+	}
+
+	readCell := func(r []string, key string) string {
+		idx := colIdx[key]
+		if idx < 0 || idx >= len(r) {
+			return ""
+		}
+		return strings.TrimSpace(r[idx])
+	}
+
+	items := make([]models.RundownItem, 0, len(rows))
+	for _, r := range rows[startRow:] {
+		title := sanitizeText(readCell(r, "title"), 140)
+		if title == "" {
+			continue
+		}
+		day := sanitizeText(readCell(r, "day"), 60)
+		if day == "" {
+			day = "Sabtu, 2 Januari 2027"
+		}
+		block := sanitizeText(readCell(r, "block"), 60)
+		if block == "" {
+			block = "Agenda Acara"
+		}
+		startTime := normalizeExcelTimeCell(readCell(r, "start"))
+		if startTime == "" {
+			startTime = "08.00"
+		}
+		endTime := normalizeExcelTimeCell(readCell(r, "end"))
+		durMins := 15
+		if dRaw := readCell(r, "dur"); dRaw != "" {
+			if f, err := strconv.ParseFloat(dRaw, 64); err == nil && f > 0 {
+				durMins = int(f + 0.5)
+			}
+		}
+		pubTitle := sanitizeText(readCell(r, "public"), 140)
+		if pubTitle == "" {
+			pubTitle = title
+		}
+		items = append(items, models.RundownItem{
+			DayLabel:     day,
+			BlockName:    block,
+			StartTime:    startTime,
+			EndTime:      endTime,
+			DurationMins: durMins,
+			Title:        title,
+			PublicTitle:  pubTitle,
+			PICLabel:     sanitizeText(readCell(r, "pic"), 100),
+			DressCode:    sanitizeText(readCell(r, "dress"), 100),
+			IsPublic:     true,
+		})
+	}
+	if len(items) == 0 {
+		return errJSON(c, fiber.StatusBadRequest, "tidak ada baris kegiatan yang valid di dalam file")
+	}
+
+	replaceMode := strings.ToLower(strings.TrimSpace(c.FormValue("mode"))) != "append"
+	tx, err := h.DB.Begin()
+	if err != nil {
+		return errJSON(c, fiber.StatusInternalServerError, "gagal memulai transaksi import rundown")
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	baseOrder := 0
+	if replaceMode {
+		_, _ = tx.Exec(`DELETE FROM rundown_items`)
+	} else {
+		_ = tx.QueryRow(`SELECT COALESCE(MAX(sort_order), 0) FROM rundown_items`).Scan(&baseOrder)
+	}
+
+	for i, it := range items {
+		isAct := 0
+		if replaceMode && i == 0 {
+			isAct = 1
+		}
+		if _, err := tx.Exec(`
+			INSERT INTO rundown_items (day_label, block_name, start_time, end_time, duration_mins, title, public_title, pic_label, dress_code, is_public, sort_order, is_active)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
+			it.DayLabel, it.BlockName, it.StartTime, it.EndTime, it.DurationMins, it.Title, it.PublicTitle, it.PICLabel, it.DressCode, baseOrder+i+1, isAct,
+		); err != nil {
+			return errJSON(c, fiber.StatusInternalServerError, "gagal menyimpan baris rundown")
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return errJSON(c, fiber.StatusInternalServerError, "gagal menyelesaikan import rundown")
+	}
+
+	if replaceMode && len(items) > 0 {
+		tSt := h.getTimerState()
+		tSt.SessionTitle = items[0].PublicTitle
+		tSt.PICLabel = items[0].PICLabel
+		tSt.DurationSec = items[0].DurationMins * 60
+		tSt.RemainingSec = tSt.DurationSec
+		tSt.Status = "STOPPED"
+		tSt.EndsAtUnixMs = 0
+		_ = h.saveTimerState(tSt)
+		h.Hub.Broadcast("timer_updated", tSt)
+	}
+	h.Hub.Broadcast("settings_updated", fiber.Map{"rundown_imported": len(items)})
+	return okJSON(c, fmt.Sprintf("%d sesi rundown berhasil diimpor", len(items)), fiber.Map{"inserted": len(items)})
+}
+
 func (h *Handler) AdminUpdateSettings(c *fiber.Ctx) error {
 	var body map[string]string
 	if err := c.BodyParser(&body); err != nil {
@@ -669,17 +905,23 @@ func (h *Handler) AdminTimekeeperControl(c *fiber.Ctx) error {
 
 func (h *Handler) AdminStageControl(c *fiber.Ctx) error {
 	var body struct {
-		Mode           string `json:"mode"`
-		LaunchStep     *int   `json:"launch_step"`
-		CustomBadge    string `json:"custom_badge"`
-		CustomTitle    string `json:"custom_title"`
-		CustomSubtitle string `json:"custom_subtitle"`
-		PPTDeckID      *int64 `json:"ppt_deck_id"`
-		PPTSlideNumber *int   `json:"ppt_slide_number"`
-		BgPreset       string `json:"bg_preset"`
-		BgImageURL     string `json:"bg_image_url"`
-		BgOverlayAlpha *int   `json:"bg_overlay_alpha"`
-		HideStageTimer *bool  `json:"hide_stage_timer"`
+		Mode                string  `json:"mode"`
+		LaunchStep          *int    `json:"launch_step"`
+		LaunchKicker        *string `json:"launch_kicker"`
+		LaunchPreTitle      *string `json:"launch_pre_title"`
+		LaunchTitle         *string `json:"launch_title"`
+		LaunchSubtitle      *string `json:"launch_subtitle"`
+		LaunchLogoURL       *string `json:"launch_logo_url"`
+		LaunchCountdownFrom *int    `json:"launch_countdown_from"`
+		CustomBadge         string  `json:"custom_badge"`
+		CustomTitle         string  `json:"custom_title"`
+		CustomSubtitle      string  `json:"custom_subtitle"`
+		PPTDeckID           *int64  `json:"ppt_deck_id"`
+		PPTSlideNumber      *int    `json:"ppt_slide_number"`
+		BgPreset            string  `json:"bg_preset"`
+		BgImageURL          *string `json:"bg_image_url"`
+		BgOverlayAlpha      *int    `json:"bg_overlay_alpha"`
+		HideStageTimer      *bool   `json:"hide_stage_timer"`
 	}
 	if err := c.BodyParser(&body); err != nil {
 		return errJSON(c, fiber.StatusBadRequest, "format kontrol panggung tidak valid")
@@ -706,6 +948,30 @@ func (h *Handler) AdminStageControl(c *fiber.Ctx) error {
 	}
 	if body.LaunchStep != nil {
 		st.LaunchStep = *body.LaunchStep
+	}
+	if body.LaunchKicker != nil {
+		st.LaunchKicker = sanitizeText(*body.LaunchKicker, 100)
+	}
+	if body.LaunchPreTitle != nil {
+		st.LaunchPreTitle = sanitizeText(*body.LaunchPreTitle, 140)
+	}
+	if body.LaunchTitle != nil {
+		st.LaunchTitle = sanitizeText(*body.LaunchTitle, 140)
+	}
+	if body.LaunchSubtitle != nil {
+		st.LaunchSubtitle = sanitizeText(*body.LaunchSubtitle, 200)
+	}
+	if body.LaunchLogoURL != nil {
+		st.LaunchLogoURL = sanitizeText(*body.LaunchLogoURL, 300)
+	}
+	if body.LaunchCountdownFrom != nil {
+		n := *body.LaunchCountdownFrom
+		if n < 3 {
+			n = 3
+		} else if n > 10 {
+			n = 10
+		}
+		st.LaunchCountdownFrom = n
 	}
 	if body.CustomBadge != "" {
 		st.CustomBadge = sanitizeText(body.CustomBadge, 80)
@@ -735,8 +1001,8 @@ func (h *Handler) AdminStageControl(c *fiber.Ctx) error {
 		}
 		st.BgPreset = bg
 	}
-	if strings.TrimSpace(body.BgImageURL) != "" {
-		st.BgImageURL = sanitizeText(body.BgImageURL, 300)
+	if body.BgImageURL != nil {
+		st.BgImageURL = sanitizeText(*body.BgImageURL, 300)
 	}
 	if body.BgOverlayAlpha != nil {
 		alpha := *body.BgOverlayAlpha
@@ -756,6 +1022,44 @@ func (h *Handler) AdminStageControl(c *fiber.Ctx) error {
 	}
 	h.Hub.Broadcast("stage_updated", st)
 	return okJSON(c, "Layar panggung diperbarui", st)
+}
+
+func (h *Handler) AdminUploadLaunchingLogo(c *fiber.Ctx) error {
+	fh, err := c.FormFile("file")
+	if err != nil || fh == nil {
+		return errJSON(c, fiber.StatusBadRequest, "pilih gambar logo/ikon launching terlebih dahulu")
+	}
+	if fh.Size > 15*1024*1024 {
+		return errJSON(c, fiber.StatusRequestEntityTooLarge, "ukuran logo maksimal 15 MB")
+	}
+	src, err := fh.Open()
+	if err != nil {
+		return errJSON(c, fiber.StatusInternalServerError, "gagal membaca file logo")
+	}
+	defer src.Close()
+	data, err := io.ReadAll(io.LimitReader(src, 15*1024*1024+1))
+	if err != nil || len(data) > 15*1024*1024 {
+		return errJSON(c, fiber.StatusBadRequest, "file logo terlalu besar atau rusak")
+	}
+	ext, ok := detectStageImageExt(data)
+	if !ok {
+		return errJSON(c, fiber.StatusBadRequest, "format wajib berupa PNG, JPG, WebP, atau GIF")
+	}
+	bgDir := filepath.Join(h.resolvedPPTDir(), "backgrounds")
+	if err := os.MkdirAll(bgDir, 0755); err != nil {
+		return errJSON(c, fiber.StatusInternalServerError, "gagal menyiapkan folder logo")
+	}
+	fn := "launch_" + uuid.NewString() + ext
+	if err := os.WriteFile(filepath.Join(bgDir, fn), data, 0644); err != nil {
+		return errJSON(c, fiber.StatusInternalServerError, "gagal menyimpan logo launching")
+	}
+	st := h.getStageState()
+	st.LaunchLogoURL = "/uploads/ppt/backgrounds/" + fn
+	if err := h.saveStageState(st); err != nil {
+		return errJSON(c, fiber.StatusInternalServerError, "gagal memperbarui status launching")
+	}
+	h.Hub.Broadcast("stage_updated", st)
+	return okJSON(c, "Logo reveal Grand Launching diperbarui", st)
 }
 
 func (h *Handler) AdminUploadStageBackground(c *fiber.Ctx) error {
@@ -847,9 +1151,15 @@ func (h *Handler) AdminSaveQuizQuestion(c *fiber.Ctx) error {
 		if err != nil {
 			return errJSON(c, fiber.StatusInternalServerError, "gagal memperbarui soal")
 		}
+		h.Hub.Broadcast("quiz_updated", fiber.Map{"question_id": body.ID})
 		return okJSON(c, "Soal diperbarui", body)
 	}
 
+	if body.SortOrder <= 0 {
+		var maxSort int
+		_ = h.DB.QueryRow(`SELECT COALESCE(MAX(sort_order), 0) FROM quiz_questions`).Scan(&maxSort)
+		body.SortOrder = maxSort + 1
+	}
 	res, err := h.DB.Exec(`
 		INSERT INTO quiz_questions (sort_order, question_text, option_a, option_b, option_c, option_d, correct_option, time_limit_sec, points_base)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -859,6 +1169,7 @@ func (h *Handler) AdminSaveQuizQuestion(c *fiber.Ctx) error {
 		return errJSON(c, fiber.StatusInternalServerError, "gagal menambah soal")
 	}
 	body.ID, _ = res.LastInsertId()
+	h.Hub.Broadcast("quiz_updated", fiber.Map{"question_id": body.ID})
 	return okJSON(c, "Soal ditambahkan", body)
 }
 
@@ -867,7 +1178,173 @@ func (h *Handler) AdminDeleteQuizQuestion(c *fiber.Ctx) error {
 	if _, err := h.DB.Exec(`DELETE FROM quiz_questions WHERE id = ?`, id); err != nil {
 		return errJSON(c, fiber.StatusInternalServerError, "gagal menghapus soal")
 	}
+	h.Hub.Broadcast("quiz_updated", fiber.Map{"deleted_id": id})
 	return okJSON(c, "Soal dihapus", nil)
+}
+
+func (h *Handler) AdminImportQuizQuestions(c *fiber.Ctx) error {
+	fh, err := c.FormFile("file")
+	if err != nil || fh == nil {
+		return errJSON(c, fiber.StatusBadRequest, "pilih file Excel (.xlsx) atau .csv soal quiz")
+	}
+	if fh.Size > 15*1024*1024 {
+		return errJSON(c, fiber.StatusRequestEntityTooLarge, "ukuran file maksimal 15 MB")
+	}
+	src, err := fh.Open()
+	if err != nil {
+		return errJSON(c, fiber.StatusInternalServerError, "gagal membaca file soal")
+	}
+	defer src.Close()
+	rawBytes, err := io.ReadAll(io.LimitReader(src, 15*1024*1024+1))
+	if err != nil || len(rawBytes) > 15*1024*1024 {
+		return errJSON(c, fiber.StatusBadRequest, "gagal memuat data file soal")
+	}
+
+	rows, err := spreadsheet.ParseTableFile(fh.Filename, rawBytes)
+	if err != nil {
+		return errJSON(c, fiber.StatusBadRequest, err.Error())
+	}
+	if len(rows) == 0 {
+		return errJSON(c, fiber.StatusBadRequest, "file soal kosong")
+	}
+
+	colIdx := map[string]int{"q": -1, "a": -1, "b": -1, "c": -1, "d": -1, "key": -1, "sec": -1, "pts": -1}
+	startRow := 0
+	for cIdx, cell := range rows[0] {
+		low := strings.ToLower(strings.TrimSpace(cell))
+		switch {
+		case strings.Contains(low, "tanya") || strings.Contains(low, "soal") || strings.Contains(low, "question"):
+			colIdx["q"] = cIdx
+		case low == "a" || strings.Contains(low, "opsi a") || strings.Contains(low, "pilihan a"):
+			colIdx["a"] = cIdx
+		case low == "b" || strings.Contains(low, "opsi b") || strings.Contains(low, "pilihan b"):
+			colIdx["b"] = cIdx
+		case low == "c" || strings.Contains(low, "opsi c") || strings.Contains(low, "pilihan c"):
+			colIdx["c"] = cIdx
+		case low == "d" || strings.Contains(low, "opsi d") || strings.Contains(low, "pilihan d"):
+			colIdx["d"] = cIdx
+		case strings.Contains(low, "kunci") || strings.Contains(low, "benar") || strings.Contains(low, "key") || strings.Contains(low, "jawab"):
+			colIdx["key"] = cIdx
+		case strings.Contains(low, "durasi") || strings.Contains(low, "detik") || strings.Contains(low, "time"):
+			colIdx["sec"] = cIdx
+		case strings.Contains(low, "poin") || strings.Contains(low, "skor") || strings.Contains(low, "point"):
+			colIdx["pts"] = cIdx
+		}
+	}
+	if colIdx["q"] >= 0 {
+		startRow = 1
+	} else {
+		colIdx["q"], colIdx["a"], colIdx["b"], colIdx["c"], colIdx["d"], colIdx["key"], colIdx["sec"], colIdx["pts"] = 0, 1, 2, 3, 4, 5, 6, 7
+	}
+
+	readCell := func(r []string, key string) string {
+		idx := colIdx[key]
+		if idx < 0 || idx >= len(r) {
+			return ""
+		}
+		return strings.TrimSpace(r[idx])
+	}
+
+	parsed := make([]models.QuizQuestion, 0, len(rows))
+	for _, r := range rows[startRow:] {
+		qText := sanitizeText(readCell(r, "q"), 300)
+		if qText == "" {
+			continue
+		}
+		key := strings.ToUpper(readCell(r, "key"))
+		if key != "A" && key != "B" && key != "C" && key != "D" {
+			key = "A"
+		}
+		sec := 20
+		if sVal, err := strconv.Atoi(readCell(r, "sec")); err == nil && sVal > 0 {
+			sec = sVal
+		}
+		pts := 500
+		if pVal, err := strconv.Atoi(readCell(r, "pts")); err == nil && pVal > 0 {
+			pts = pVal
+		}
+		parsed = append(parsed, models.QuizQuestion{
+			QuestionText:  qText,
+			OptionA:       sanitizeText(readCell(r, "a"), 200),
+			OptionB:       sanitizeText(readCell(r, "b"), 200),
+			OptionC:       sanitizeText(readCell(r, "c"), 200),
+			OptionD:       sanitizeText(readCell(r, "d"), 200),
+			CorrectOption: key,
+			TimeLimitSec:  sec,
+			PointsBase:    pts,
+		})
+	}
+	if len(parsed) == 0 {
+		return errJSON(c, fiber.StatusBadRequest, "tidak ada soal quiz yang valid di dalam file")
+	}
+
+	replaceMode := strings.ToLower(strings.TrimSpace(c.FormValue("mode"))) != "append"
+	tx, err := h.DB.Begin()
+	if err != nil {
+		return errJSON(c, fiber.StatusInternalServerError, "gagal memulai transaksi import quiz")
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	baseOrder := 0
+	if replaceMode {
+		_, _ = tx.Exec(`DELETE FROM quiz_answers`)
+		_, _ = tx.Exec(`DELETE FROM quiz_questions`)
+	} else {
+		_ = tx.QueryRow(`SELECT COALESCE(MAX(sort_order), 0) FROM quiz_questions`).Scan(&baseOrder)
+	}
+
+	for i, q := range parsed {
+		if _, err := tx.Exec(`
+			INSERT INTO quiz_questions (sort_order, question_text, option_a, option_b, option_c, option_d, correct_option, time_limit_sec, points_base)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			baseOrder+i+1, q.QuestionText, q.OptionA, q.OptionB, q.OptionC, q.OptionD, q.CorrectOption, q.TimeLimitSec, q.PointsBase,
+		); err != nil {
+			return errJSON(c, fiber.StatusInternalServerError, "gagal menyimpan soal quiz")
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return errJSON(c, fiber.StatusInternalServerError, "gagal menyelesaikan import quiz")
+	}
+	if replaceMode {
+		_ = h.saveQuizState(models.QuizLiveState{Status: "IDLE", ActiveQuestionID: 0})
+	}
+	h.Hub.Broadcast("quiz_updated", fiber.Map{"imported": len(parsed)})
+	return okJSON(c, fmt.Sprintf("%d soal quiz berhasil diimpor", len(parsed)), fiber.Map{"inserted": len(parsed)})
+}
+
+func (h *Handler) AdminDownloadTemplateXLSX(c *fiber.Ctx) error {
+	kind := strings.ToLower(strings.TrimSpace(c.Params("kind")))
+	var rows [][]string
+	var sheetName, fn string
+	switch kind {
+	case "rundown", "rundown.xlsx":
+		sheetName = "Rundown"
+		fn = "template_rundown_elokhub.xlsx"
+		rows = [][]string{
+			{"Hari", "Jam Mulai", "Jam Selesai", "Durasi (Menit)", "Judul Kegiatan", "Judul Publik", "PIC", "Dress Code"},
+			{"Sabtu, 2 Januari 2027", "07.30", "08.00", "30", "Kedatangan & Presensi Peserta", "Kedatangan & Presensi", "Panitia", "Kemeja Elok Corp"},
+			{"Sabtu, 2 Januari 2027", "08.00", "08.20", "20", "Pembukaan & Sambutan", "Pembukaan Acara", "MC", "Kemeja Elok Corp"},
+			{"Sabtu, 2 Januari 2027", "13.00", "13.15", "15", "Grand Launching", "Grand Launching", "Operator", "Kemeja Elok Corp"},
+		}
+	case "quiz", "quiz.xlsx":
+		sheetName = "BankSoalQuiz"
+		fn = "template_quiz_elokhub.xlsx"
+		rows = [][]string{
+			{"Pertanyaan", "Opsi A", "Opsi B", "Opsi C", "Opsi D", "Kunci", "Durasi (Detik)", "Poin"},
+			{"Apa tema besar Annual Meeting Elok 2027?", "Scale Up", "XPANSION", "Transformation", "Velocity", "B", "20", "500"},
+			{"Sebutkan nilai budaya kerja Elok!", "BRIGHT", "SMART", "FAST", "PRIME", "A", "20", "500"},
+		}
+	default:
+		return errJSON(c, fiber.StatusNotFound, "template tidak ditemukan")
+	}
+
+	b, err := spreadsheet.BuildSimpleXLSX(sheetName, rows)
+	if err != nil {
+		return errJSON(c, fiber.StatusInternalServerError, "gagal membuat file template Excel")
+	}
+	c.Set("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+	c.Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", fn))
+	return c.Send(b)
 }
 
 func (h *Handler) AdminQuizControl(c *fiber.Ctx) error {
@@ -899,6 +1376,8 @@ func (h *Handler) AdminQuizControl(c *fiber.Ctx) error {
 		st.Status = "ANSWER_REVEALED"
 	case "show_leaderboard":
 		st.Status = "LEADERBOARD"
+	case "set_idle":
+		st.Status = "IDLE"
 	case "reset_quiz":
 		_, _ = h.DB.Exec(`DELETE FROM quiz_answers`)
 		st = models.QuizLiveState{Status: "IDLE", ActiveQuestionID: 0}

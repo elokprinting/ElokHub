@@ -233,6 +233,8 @@ func runMigrations(db *sql.DB) error {
 		{"room_handovers", "children_count", "INTEGER NOT NULL DEFAULT 0"},
 		{"rundown_items", "public_title", "TEXT NOT NULL DEFAULT ''"},
 		{"rundown_items", "is_public", "INTEGER NOT NULL DEFAULT 1"},
+		{"ppt_decks", "theme_bg_url", "TEXT NOT NULL DEFAULT ''"},
+		{"ppt_decks", "theme_accent", "TEXT NOT NULL DEFAULT ''"},
 	}
 	for _, a := range alters {
 		if err := ensureColumn(db, a[0], a[1], a[2]); err != nil {

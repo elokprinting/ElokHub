@@ -3,18 +3,18 @@ import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useEventStore } from '../../stores/event'
 import { apiRequest } from '../../api/client'
 import StageBackdrop from '../../components/StageBackdrop.vue'
+import StageQuizBoard from '../../components/StageQuizBoard.vue'
 import elokOfficialLogo from '../../assets/brand/elok_official_logo.png'
 import xpansionHeroImg from '../../assets/brand/xpansion_hero.png'
 import type { PPTDeck, PPTSlide, QuizPayload } from '../../types/elok'
 import {
-  PhSparkle,
-  PhTimer,
-  PhWarningCircle,
-  PhTrophy,
-  PhAperture,
-  PhUsersThree,
-  PhCalendarStar,
-} from '@phosphor-icons/vue'
+  Sparkles,
+  Timer,
+  AlertTriangle,
+  Aperture,
+  Users,
+  CalendarClock,
+} from 'lucide-vue-next'
 
 const eventStore = useEventStore()
 const nowMs = ref(Date.now())
@@ -240,7 +240,7 @@ onUnmounted(() => {
               <div class="font-ppt-num gold-metallic-shimmer text-2xl md:text-3xl font-extrabold">08.10 WIB</div>
             </div>
             <div class="text-left flex items-center gap-2.5">
-              <PhUsersThree :size="24" weight="duotone" class="text-[#F5CB5C]" />
+              <Users class="w-6 h-6 text-[#F5CB5C]" />
               <div>
                 <div class="text-[11px] uppercase tracking-widest text-[#B6C0EA] flex items-center gap-1.5">
                   <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
@@ -348,7 +348,7 @@ onUnmounted(() => {
             <div class="lux-rise p-5 rounded-2xl bg-[#070A24]/90 border border-[#6D79B8]/40 space-y-3" style="--d: 640ms">
               <div class="flex items-center justify-between">
                 <span class="text-xs font-bold tracking-widest uppercase text-[#B6C0EA] flex items-center gap-1.5">
-                  <PhTimer :size="16" weight="duotone" class="text-[#F5CB5C]" />
+                  <Timer class="w-4 h-4 text-[#F5CB5C]" />
                   Sisa Waktu Sesi · <span class="text-[#FDE68A]">{{ timer.status }}</span>
                 </span>
                 <span
@@ -371,7 +371,7 @@ onUnmounted(() => {
                   :key="timer.flash_cue_text"
                   class="p-3 rounded-xl bg-[#FB4E6B] text-white text-sm font-extrabold flex items-center gap-2 shadow-lg"
                 >
-                  <PhWarningCircle :size="18" weight="duotone" />
+                  <AlertTriangle class="w-4 h-4 shrink-0" />
                   {{ timer.flash_cue_text }}
                 </div>
               </Transition>
@@ -383,7 +383,7 @@ onUnmounted(() => {
             <Transition name="attr-luxury" mode="out-in">
               <div :key="nextRundown?.id || 'next'" class="space-y-4">
                 <div class="text-xs font-extrabold tracking-widest uppercase text-[#67E8F9] flex items-center gap-1.5">
-                  <PhCalendarStar :size="16" weight="duotone" /> BERIKUTNYA
+                  <CalendarClock class="w-4 h-4" /> BERIKUTNYA
                 </div>
                 <h2 class="text-2xl font-extrabold text-white leading-snug">
                   {{ nextRundown?.public_title || nextRundown?.title || 'Sesi Selanjutnya' }}
@@ -397,21 +397,21 @@ onUnmounted(() => {
           </div>
         </section>
 
-        <!-- 5. GRAND LAUNCHING 3 - 2 - 1 - REVEAL -->
-        <section v-else-if="stage.mode === 'LAUNCHING'" :key="`launch-${stage.launch_step}`" class="text-center space-y-6 max-w-4xl relative">
+        <!-- 5. REUSABLE CUSTOM GRAND LAUNCHING N .. 1 .. REVEAL -->
+        <section v-else-if="stage.mode === 'LAUNCHING'" :key="`launch-${stage.launch_step}-${stage.launch_title || ''}`" class="text-center space-y-6 max-w-4xl relative">
           <div class="lux-down text-sm font-bold tracking-[0.28em] uppercase text-[#FFF1B8]" style="--d: 180ms">
-            GRAND LAUNCHING · ELOK 2027 XPANSION
+            {{ stage.launch_kicker || 'GRAND LAUNCHING' }}
           </div>
           <div v-if="stage.launch_step > 0" class="flex flex-col items-center space-y-6">
             <div class="relative flex items-center justify-center">
               <div class="ring-orbit-slow absolute w-76 h-76 rounded-full border border-dashed border-[#F5CB5C]/45"></div>
               <div class="ring-orbit-reverse absolute w-64 h-64 rounded-full border border-[#67E8F9]/35"></div>
               <div class="shockwave-pulse w-56 h-56 rounded-full border-4 border-[#F5CB5C] bg-[#0E1442]/90 flex items-center justify-center shadow-[0_0_95px_rgba(245,203,92,0.48)]">
-                <span class="lux-hero-zoom text-8xl font-black text-[#F5CB5C]" style="--d: 180ms">{{ stage.launch_step }}</span>
+                <span class="lux-hero-zoom font-ppt-num text-8xl font-black text-[#F5CB5C]" style="--d: 180ms">{{ stage.launch_step }}</span>
               </div>
             </div>
             <div class="lux-rise text-xl font-bold tracking-widest text-[#E8EEFF]" style="--d: 420ms">
-              SEBENTAR LAGI · DENGAN BANGGA MELUNCURKAN
+              SEBENTAR LAGI · {{ stage.launch_pre_title || 'DENGAN BANGGA MELUNCURKAN' }}
             </div>
           </div>
           <div v-else class="space-y-4 relative py-2">
@@ -420,20 +420,35 @@ onUnmounted(() => {
               style="background: radial-gradient(circle, rgba(245, 203, 92, 0.28) 0%, rgba(145, 28, 203, 0.14) 50%, transparent 74%)"
             ></div>
             <div class="lux-rise text-xl md:text-2xl font-bold tracking-[0.28em] text-[#FFF1B8]" style="--d: 220ms">
-              DENGAN BANGGA MELUNCURKAN
+              {{ stage.launch_pre_title || 'DENGAN BANGGA MELUNCURKAN' }}
             </div>
             <div class="relative inline-flex items-center justify-center py-1">
               <div class="xpansion-flare pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 h-[2px] bg-gradient-to-r from-transparent via-[#FFF6C6] to-transparent"></div>
               <img
+                v-if="stage.launch_logo_url"
+                :src="stage.launch_logo_url"
+                :alt="stage.launch_title || 'Launch Reveal'"
+                class="xpansion-hero-float relative w-[320px] sm:w-[440px] md:w-[540px] max-h-[260px] object-contain mx-auto drop-shadow-[0_16px_38px_rgba(4,6,24,0.72)]"
+                style="--d: 420ms"
+              />
+              <img
+                v-else-if="!stage.launch_title || stage.launch_title.toUpperCase().includes('XPANSION')"
                 :src="xpansionHeroImg"
                 alt="ELOK 2027 XPANSION"
                 class="xpansion-hero-float relative w-[340px] sm:w-[460px] md:w-[580px] h-auto object-contain mx-auto drop-shadow-[0_16px_38px_rgba(4,6,24,0.72)]"
                 style="--d: 420ms"
               />
+              <h1
+                v-else
+                class="lux-hero-zoom font-ppt-serif gold-metallic-shimmer relative text-5xl md:text-7xl font-black tracking-wide leading-tight drop-shadow-[0_14px_30px_rgba(4,6,24,0.65)]"
+                style="--d: 420ms"
+              >
+                {{ stage.launch_title }}
+              </h1>
             </div>
             <div class="lux-line h-0.5 w-80 mx-auto bg-gradient-to-r from-transparent via-[#F5CB5C] to-transparent" style="--d: 960ms"></div>
             <p class="lux-rise font-ppt-serif text-2xl text-white font-medium tracking-wide" style="--d: 1120ms">
-              Grand Launching · Company Vision · Strategic Direction
+              {{ stage.launch_subtitle || 'Company Vision · Strategic Direction' }}
             </p>
           </div>
         </section>
@@ -483,7 +498,7 @@ onUnmounted(() => {
               :key="timer.flash_cue_text"
               class="max-w-2xl mx-auto p-4 rounded-2xl bg-[#FB4E6B] text-white text-2xl font-extrabold flex items-center justify-center gap-3 shadow-2xl"
             >
-              <PhWarningCircle :size="30" weight="duotone" />
+              <AlertTriangle class="w-7 h-7 shrink-0" />
               {{ timer.flash_cue_text }}
             </div>
           </Transition>
@@ -493,14 +508,14 @@ onUnmounted(() => {
         <section v-else-if="stage.mode === 'PHOTO_WALL'" key="wall" class="w-full max-w-6xl space-y-5">
           <div class="lux-down flex items-center justify-between" style="--d: 260ms">
             <h1 class="gold-metallic-shimmer text-3xl font-extrabold flex items-center gap-2.5">
-              <PhAperture :size="30" weight="duotone" class="text-[#F5CB5C]" /> Dinding Momen Instan &amp; Resolusi 2027
+              <Aperture class="w-7 h-7 text-[#F5CB5C]" /> Dinding Momen Instan &amp; Resolusi 2027
             </h1>
             <span class="px-3.5 py-1 rounded-xl bg-white/10 border border-[#F5CB5C]/50 text-sm font-bold text-[#FDE68A]">
               {{ wallData.photos.length }} Foto · {{ wallData.resolutions.length }} Resolusi
             </span>
           </div>
           <div v-if="wallData.photos.length === 0" class="lux-zoom p-10 rounded-3xl bg-[#090D30]/75 border border-[#F5CB5C]/45 text-center space-y-2 card-sheen" style="--d: 520ms">
-            <PhAperture :size="52" weight="duotone" class="mx-auto text-[#F5CB5C]" />
+            <Aperture class="w-12 h-12 mx-auto text-[#F5CB5C]" />
             <div class="text-xl font-extrabold text-[#FDE68A]">Belum Ada Foto di Dinding Momen</div>
             <p class="text-sm text-[#E8EEFF]">Peserta dapat mengirim foto langsung lewat tab Instan, atau Tim Dokumentasi dapat mengunggah lewat Panel Panitia.</p>
           </div>
@@ -522,7 +537,7 @@ onUnmounted(() => {
               :key="resIdx"
               class="card-sheen p-4 rounded-2xl bg-[#090D30]/85 border border-[#F5CB5C]/65 flex items-center gap-3"
             >
-              <PhSparkle :size="24" weight="duotone" class="text-[#FDE68A] shrink-0" />
+              <Sparkles class="w-6 h-6 text-[#FDE68A] shrink-0" />
               <div class="min-w-0">
                 <div class="text-xs font-bold text-[#FDE68A]">
                   Resolusi 2027 — {{ wallData.resolutions[resIdx]?.full_name }} ({{ wallData.resolutions[resIdx]?.division }})
@@ -533,68 +548,9 @@ onUnmounted(() => {
           </Transition>
         </section>
 
-        <!-- 8. QUIZ LIVE -->
-        <section v-else-if="stage.mode === 'QUIZ_LIVE'" key="quiz" class="w-full max-w-4xl space-y-6">
-          <Transition name="attr-luxury" mode="out-in">
-            <div v-if="quizData?.state.status === 'IDLE'" key="q-idle" class="text-center space-y-3">
-              <PhTrophy :size="60" weight="duotone" class="lux-hero-zoom mx-auto text-[#F5CB5C]" style="--d: 260ms" />
-              <h1 class="lux-rise gold-metallic-shimmer text-4xl font-extrabold" style="--d: 480ms">Games &amp; Quiz Recall Elok 2027</h1>
-              <p class="lux-rise text-xl text-[#E8EEFF]" style="--d: 700ms">Silakan buka tab Quiz di HP Anda untuk bersiap menjawab!</p>
-            </div>
-
-            <div
-              v-else-if="(quizData?.state.status === 'QUESTION_OPEN' || quizData?.state.status === 'ANSWER_REVEALED') && quizData?.active_question"
-              :key="`q-active-${quizData.active_question.id}-${quizData.state.status}`"
-              class="space-y-6"
-            >
-              <div class="lux-down text-center text-sm font-bold text-[#FDE68A]" style="--d: 120ms">
-                {{ quizData.total_answers }} Jawaban Masuk
-              </div>
-              <h1 class="lux-rise text-3xl md:text-4xl font-extrabold text-center leading-snug" style="--d: 260ms">
-                {{ quizData.active_question.question_text }}
-              </h1>
-              <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div
-                  v-for="(opt, idx) in (['A', 'B', 'C', 'D'] as const)"
-                  :key="opt"
-                  class="lux-rise p-5 rounded-2xl border-2 text-lg font-bold flex items-center justify-between transition-all"
-                  :style="{ '--d': `${420 + idx * 130}ms` }"
-                  :class="
-                    quizData.state.status === 'ANSWER_REVEALED' && quizData.active_question.correct_option === opt
-                      ? 'bg-emerald-500/35 border-emerald-300 text-white shadow-[0_0_32px_rgba(16,185,129,0.4)] scale-[1.02]'
-                      : 'bg-white/10 border-white/25'
-                  "
-                >
-                  <span>
-                    <strong class="text-[#FDE68A] mr-2">{{ opt }}.</strong>
-                    {{ quizData.active_question[`option_${opt.toLowerCase()}` as 'option_a' | 'option_b' | 'option_c' | 'option_d'] }}
-                  </span>
-                  <span v-if="quizData.state.status === 'ANSWER_REVEALED'" class="text-sm text-[#FDE68A] tabular-nums">
-                    {{ quizData.option_counts[opt] || 0 }}
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            <div v-else-if="quizData?.state.status === 'LEADERBOARD'" key="q-board" class="space-y-4">
-              <h1 class="lux-down gold-metallic-shimmer text-3xl font-extrabold text-center" style="--d: 180ms">KLASEMEN QUIZ RECALL</h1>
-              <div
-                v-for="(row, idx) in quizData.leaderboard"
-                :key="row.participant_id"
-                class="lux-rise p-4 rounded-2xl bg-white/10 border flex items-center justify-between text-lg font-bold"
-                :class="idx === 0 ? 'border-[#F5CB5C] shadow-[0_0_28px_rgba(245,203,92,0.3)] card-sheen' : 'border-white/20'"
-                :style="{ '--d': `${380 + idx * 140}ms` }"
-              >
-                <div class="flex items-center gap-4">
-                  <span class="w-9 h-9 rounded-xl bg-[#F5CB5C] text-[#2B0942] flex items-center justify-center font-extrabold">
-                    {{ row.rank }}
-                  </span>
-                  <span>{{ row.full_name }} <span class="text-sm font-normal text-[#B6C0EA]">({{ row.division }})</span></span>
-                </div>
-                <span class="text-[#FDE68A] tabular-nums">{{ row.total_score }} pts</span>
-              </div>
-            </div>
-          </Transition>
+        <!-- 8. QUIZ LIVE (Shared Modern Quiz Board Component) -->
+        <section v-else-if="stage.mode === 'QUIZ_LIVE'" key="quiz" class="w-full max-w-5xl">
+          <StageQuizBoard :quiz-data="quizData" />
         </section>
 
         <!-- 9. CUSTOM SLIDE (WISUDA / AWARDING / QUOTE / BREAK) -->

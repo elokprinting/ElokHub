@@ -41,7 +41,7 @@ func (h *Handler) resolvedPPTDir() string {
 
 func (h *Handler) AdminListPPTDecks(c *fiber.Ctx) error {
 	rows, err := h.DB.Query(`
-		SELECT id, title, original_name, slide_count, folder_name, uploaded_by, created_at
+		SELECT id, title, original_name, slide_count, folder_name, theme_bg_url, theme_accent, uploaded_by, created_at
 		FROM ppt_decks
 		ORDER BY id DESC`)
 	if err != nil {
@@ -52,7 +52,7 @@ func (h *Handler) AdminListPPTDecks(c *fiber.Ctx) error {
 	decks := make([]models.PPTDeck, 0)
 	for rows.Next() {
 		var d models.PPTDeck
-		if err := rows.Scan(&d.ID, &d.Title, &d.OriginalName, &d.SlideCount, &d.FolderName, &d.UploadedBy, &d.CreatedAt); err == nil {
+		if err := rows.Scan(&d.ID, &d.Title, &d.OriginalName, &d.SlideCount, &d.FolderName, &d.ThemeBgURL, &d.ThemeAccent, &d.UploadedBy, &d.CreatedAt); err == nil {
 			decks = append(decks, d)
 		}
 	}
@@ -63,8 +63,8 @@ func (h *Handler) AdminGetPPTDeck(c *fiber.Ctx) error {
 	id := c.Params("id")
 	var d models.PPTDeck
 	if err := h.DB.QueryRow(`
-		SELECT id, title, original_name, slide_count, folder_name, uploaded_by, created_at
-		FROM ppt_decks WHERE id = ?`, id).Scan(&d.ID, &d.Title, &d.OriginalName, &d.SlideCount, &d.FolderName, &d.UploadedBy, &d.CreatedAt); err != nil {
+		SELECT id, title, original_name, slide_count, folder_name, theme_bg_url, theme_accent, uploaded_by, created_at
+		FROM ppt_decks WHERE id = ?`, id).Scan(&d.ID, &d.Title, &d.OriginalName, &d.SlideCount, &d.FolderName, &d.ThemeBgURL, &d.ThemeAccent, &d.UploadedBy, &d.CreatedAt); err != nil {
 		return errJSON(c, fiber.StatusNotFound, "deck PPT tidak ditemukan")
 	}
 
@@ -108,10 +108,21 @@ func (h *Handler) AdminImportPPT(c *fiber.Ctx) error {
 
 	folderName := uuid.NewString()
 	mediaOutDir := filepath.Join(h.resolvedPPTDir(), folderName)
-	parsedSlides, err := pptx.ParsePPTX(bytes.NewReader(rawBytes), int64(len(rawBytes)), mediaOutDir, "/uploads/ppt/"+folderName)
+	parsedSlides, deckTheme, err := pptx.ParsePPTXWithTheme(bytes.NewReader(rawBytes), int64(len(rawBytes)), mediaOutDir, "/uploads/ppt/"+folderName)
 	if err != nil {
 		_ = os.RemoveAll(mediaOutDir)
 		return errJSON(c, fiber.StatusBadRequest, err.Error())
+	}
+
+	renderedFullHD := false
+	if strings.ToLower(strings.TrimSpace(c.FormValue("render_mode"))) != "text_only" {
+		if renderedCount, rErr := pptx.RenderPPTXSlidesToPNG(rawBytes, mediaOutDir); rErr == nil && renderedCount == len(parsedSlides) && renderedCount > 0 {
+			renderedFullHD = true
+			for idx := range parsedSlides {
+				parsedSlides[idx].ImageURL = fmt.Sprintf("/uploads/ppt/%s/render_%03d.png", folderName, parsedSlides[idx].SlideNumber)
+				parsedSlides[idx].LayoutHint = "FULL_IMAGE"
+			}
+		}
 	}
 
 	title := sanitizeText(c.FormValue("title"), 120)
@@ -132,9 +143,9 @@ func (h *Handler) AdminImportPPT(c *fiber.Ctx) error {
 	defer func() { _ = tx.Rollback() }()
 
 	res, err := tx.Exec(`
-		INSERT INTO ppt_decks (title, original_name, slide_count, folder_name, uploaded_by, created_at)
-		VALUES (?, ?, ?, ?, ?, ?)`,
-		title, origName, len(parsedSlides), folderName, uploadedBy, nowWIBString(),
+		INSERT INTO ppt_decks (title, original_name, slide_count, folder_name, theme_bg_url, theme_accent, uploaded_by, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		title, origName, len(parsedSlides), folderName, deckTheme.ThemeBgURL, deckTheme.ThemeAccent, uploadedBy, nowWIBString(),
 	)
 	if err != nil {
 		_ = os.RemoveAll(mediaOutDir)
@@ -174,19 +185,36 @@ func (h *Handler) AdminImportPPT(c *fiber.Ctx) error {
 		return errJSON(c, fiber.StatusInternalServerError, "gagal menyelesaikan penyimpanan PPT")
 	}
 
+	if strings.EqualFold(strings.TrimSpace(c.FormValue("apply_theme")), "true") && deckTheme.ThemeBgURL != "" {
+		st := h.getStageState()
+		st.BgPreset = "CUSTOM_IMAGE"
+		st.BgImageURL = deckTheme.ThemeBgURL
+		st.BgOverlayAlpha = 25
+		if err := h.saveStageState(st); err == nil {
+			h.Hub.Broadcast("stage_updated", st)
+		}
+	}
+
 	deck := models.PPTDeck{
 		ID:           deckID,
 		Title:        title,
 		OriginalName: origName,
 		SlideCount:   len(slides),
 		FolderName:   folderName,
+		ThemeBgURL:   deckTheme.ThemeBgURL,
+		ThemeAccent:  deckTheme.ThemeAccent,
 		UploadedBy:   uploadedBy,
 		CreatedAt:    nowWIBString(),
 	}
 	h.Hub.Broadcast("ppt_updated", fiber.Map{"deck_id": deckID})
-	return okJSON(c, "PPT berhasil diimpor sesuai jumlah slide", fiber.Map{
-		"deck":   deck,
-		"slides": slides,
+	msg := "PPT berhasil diimpor sesuai jumlah slide"
+	if renderedFullHD {
+		msg = "PPT berhasil dirender Full HD (100% persis desain asli)"
+	}
+	return okJSON(c, msg, fiber.Map{
+		"deck":          deck,
+		"slides":        slides,
+		"rendered_full": renderedFullHD,
 	})
 }
 
@@ -385,6 +413,28 @@ func (h *Handler) AdminDeletePPTDeck(c *fiber.Ctx) error {
 	return okJSON(c, "Deck PPT dihapus", nil)
 }
 
+func (h *Handler) AdminApplyPPTDeckTheme(c *fiber.Ctx) error {
+	id := c.Params("id")
+	var themeBgURL, title string
+	if err := h.DB.QueryRow(`SELECT title, theme_bg_url FROM ppt_decks WHERE id = ?`, id).Scan(&title, &themeBgURL); err != nil {
+		return errJSON(c, fiber.StatusNotFound, "deck PPT tidak ditemukan")
+	}
+	if strings.TrimSpace(themeBgURL) == "" {
+		return errJSON(c, fiber.StatusBadRequest, "file PPT ini tidak memiliki gambar background tema khusus")
+	}
+	st := h.getStageState()
+	st.BgPreset = "CUSTOM_IMAGE"
+	st.BgImageURL = themeBgURL
+	if st.BgOverlayAlpha > 60 {
+		st.BgOverlayAlpha = 25
+	}
+	if err := h.saveStageState(st); err != nil {
+		return errJSON(c, fiber.StatusInternalServerError, "gagal menerapkan tema dari deck PPT")
+	}
+	h.Hub.Broadcast("stage_updated", st)
+	return okJSON(c, "Tema background diterapkan dari "+title, st)
+}
+
 func (h *Handler) queryDeckSlides(deckID int64, includeNotes bool) ([]models.PPTSlide, error) {
 	rows, err := h.DB.Query(`
 		SELECT id, deck_id, slide_number, badge, title, subtitle, bullets_json, notes, image_url, layout_hint
@@ -418,8 +468,8 @@ func (h *Handler) getActivePPTSlidePayload(deckID int64, slideNum int) (*models.
 	}
 	var d models.PPTDeck
 	if err := h.DB.QueryRow(`
-		SELECT id, title, original_name, slide_count, uploaded_by, created_at
-		FROM ppt_decks WHERE id = ?`, deckID).Scan(&d.ID, &d.Title, &d.OriginalName, &d.SlideCount, &d.UploadedBy, &d.CreatedAt); err != nil {
+		SELECT id, title, original_name, slide_count, theme_bg_url, theme_accent, uploaded_by, created_at
+		FROM ppt_decks WHERE id = ?`, deckID).Scan(&d.ID, &d.Title, &d.OriginalName, &d.SlideCount, &d.ThemeBgURL, &d.ThemeAccent, &d.UploadedBy, &d.CreatedAt); err != nil {
 		return nil, nil
 	}
 	if slideNum <= 0 {

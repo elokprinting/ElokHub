@@ -6,13 +6,13 @@ import { apiRequest } from '../../api/client'
 import MobileBottomDock from '../../components/MobileBottomDock.vue'
 import type { QuizPayload } from '../../types/elok'
 import {
-  PhTrophy,
-  PhNotePencil,
-  PhSparkle,
-  PhCheckCircle,
-  PhTimer,
-  PhPaperPlaneTilt,
-} from '@phosphor-icons/vue'
+  Trophy,
+  NotebookPen,
+  Sparkles,
+  CheckCircle2,
+  Timer,
+  Send,
+} from 'lucide-vue-next'
 
 const participantStore = useParticipantStore()
 const eventStore = useEventStore()
@@ -135,14 +135,14 @@ onUnmounted(() => {
           class="py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all"
           :class="activeTab === 'quiz' ? 'elok-purple-grad text-white shadow-xs' : 'text-[#6B5B7B]'"
         >
-          <PhTrophy :size="16" weight="duotone" /> Quiz Recall
+          <Trophy class="w-4 h-4" /> Quiz Recall
         </button>
         <button
           @click="activeTab = 'notes'"
           class="py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all"
           :class="activeTab === 'notes' ? 'elok-purple-grad text-white shadow-xs' : 'text-[#6B5B7B]'"
         >
-          <PhNotePencil :size="16" weight="duotone" /> Catatan &amp; Resolusi
+          <NotebookPen class="w-4 h-4" /> Catatan &amp; Resolusi
         </button>
       </div>
 
@@ -150,12 +150,14 @@ onUnmounted(() => {
       <div v-if="activeTab === 'quiz' && quizData" class="space-y-3">
         <div
           v-if="quizData.state.status === 'IDLE'"
-          class="p-6 rounded-2xl bg-white border border-[#DCDFF2] text-center space-y-2"
+          class="p-6 rounded-2xl bg-white border border-[#DCDFF2] text-center space-y-2.5 shadow-xs"
         >
-          <PhTrophy :size="36" weight="duotone" class="mx-auto text-[#911CCB]" />
-          <h2 class="text-sm font-bold">Menunggu Quiz Recall Dimulai</h2>
+          <div class="w-12 h-12 rounded-2xl bg-[#F3E8FF] text-[#661190] flex items-center justify-center mx-auto">
+            <Trophy class="w-6 h-6" />
+          </div>
+          <h2 class="text-sm font-extrabold">Menunggu Quiz Recall Dimulai</h2>
           <p class="text-xs text-[#6B5B7B]">
-            MC Malam &amp; Operator akan membuka pertanyaan di layar panggung. Layar HP Anda otomatis menampilkan pilihan jawaban!
+            Operator &amp; MC akan membuka soal di layar utama. Pilihan jawaban otomatis muncul di sini saat ronde dimulai!
           </p>
         </div>
 
@@ -164,15 +166,18 @@ onUnmounted(() => {
           class="p-4 rounded-2xl bg-white border border-[#DCDFF2] space-y-3.5 shadow-xs"
         >
           <div class="flex items-center justify-between text-xs">
-            <span class="font-bold text-[#911CCB]">
+            <span
+              class="px-2.5 py-1 rounded-full font-extrabold"
+              :class="quizData.state.status === 'QUESTION_OPEN' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-800'"
+            >
               {{ quizData.state.status === 'QUESTION_OPEN' ? 'SOAL DIBUKA' : 'KUNCI JAWABAN' }}
             </span>
-            <span class="px-2.5 py-1 rounded-full bg-[#F3E8FF] text-[#661190] font-bold flex items-center gap-1">
-              <PhTimer :size="14" weight="duotone" /> {{ remainingSec }}d
+            <span class="px-2.5 py-1 rounded-full bg-[#F3E8FF] text-[#661190] font-bold flex items-center gap-1 tabular-nums">
+              <Timer class="w-3.5 h-3.5" /> {{ remainingSec }}d
             </span>
           </div>
 
-          <h2 class="text-base font-bold text-[#2B0942] leading-snug">
+          <h2 class="text-base font-extrabold text-[#2B0942] leading-snug">
             {{ quizData.active_question.question_text }}
           </h2>
 
@@ -182,18 +187,29 @@ onUnmounted(() => {
               :key="opt"
               @click="sendQuizAnswer(opt)"
               :disabled="quizData.state.status !== 'QUESTION_OPEN' || Boolean(quizData.my_answer) || submittingAns"
-              class="w-full text-left p-3.5 rounded-2xl border text-xs font-semibold flex items-center justify-between gap-2 transition-all"
+              class="w-full text-left p-3 rounded-2xl border text-xs font-bold flex items-center justify-between gap-2.5 transition-all"
               :class="{
-                'elok-purple-grad text-white border-transparent': quizData.my_answer === opt && quizData.state.status === 'QUESTION_OPEN',
+                'elok-purple-grad text-white border-transparent shadow-sm': quizData.my_answer === opt && quizData.state.status === 'QUESTION_OPEN',
                 'bg-emerald-50 border-emerald-400 text-emerald-900': quizData.state.status === 'ANSWER_REVEALED' && quizData.active_question.correct_option === opt,
-                'bg-[#F4F2FA] border-[#DCDFF2] text-[#2B0942]': quizData.my_answer !== opt && !(quizData.state.status === 'ANSWER_REVEALED' && quizData.active_question.correct_option === opt),
+                'bg-[#F4F2FA] border-[#DCDFF2] text-[#2B0942] hover:border-[#911CCB]': quizData.my_answer !== opt && !(quizData.state.status === 'ANSWER_REVEALED' && quizData.active_question.correct_option === opt),
               }"
             >
-              <span>
-                <strong class="mr-2">{{ opt }}.</strong>
-                {{ quizData.active_question[`option_${opt.toLowerCase()}` as 'option_a' | 'option_b' | 'option_c' | 'option_d'] }}
+              <span class="flex items-center gap-2.5 min-w-0">
+                <span
+                  class="w-7 h-7 rounded-xl flex items-center justify-center font-black shrink-0"
+                  :class="
+                    quizData.my_answer === opt && quizData.state.status === 'QUESTION_OPEN'
+                      ? 'bg-white/20 text-white'
+                      : 'bg-white text-[#661190] border border-[#DCDFF2]'
+                  "
+                >
+                  {{ opt }}
+                </span>
+                <span class="leading-snug">
+                  {{ quizData.active_question[`option_${opt.toLowerCase()}` as 'option_a' | 'option_b' | 'option_c' | 'option_d'] }}
+                </span>
               </span>
-              <PhCheckCircle v-if="quizData.my_answer === opt" :size="18" weight="duotone" />
+              <CheckCircle2 v-if="quizData.my_answer === opt" class="w-4 h-4 shrink-0" />
             </button>
           </div>
 
@@ -206,10 +222,10 @@ onUnmounted(() => {
         <!-- Leaderboard -->
         <div
           v-if="quizData.leaderboard.length > 0"
-          class="p-4 rounded-2xl bg-white border border-[#DCDFF2] space-y-2.5"
+          class="p-4 rounded-2xl bg-white border border-[#DCDFF2] space-y-2.5 shadow-xs"
         >
           <h3 class="text-sm font-bold text-[#2B0942] flex items-center gap-2">
-            <PhTrophy :size="18" weight="duotone" class="text-[#911CCB]" /> Klasemen Sementara
+            <Trophy class="w-4 h-4 text-[#911CCB]" /> Klasemen Sementara
           </h3>
           <div
             v-for="row in quizData.leaderboard"
@@ -239,7 +255,7 @@ onUnmounted(() => {
         <!-- Resolution 2027 Card -->
         <div class="p-4 rounded-2xl elok-deep-grad text-white space-y-3 shadow-md">
           <div class="flex items-center gap-2 text-xs font-bold text-[#FDE68A]">
-            <PhSparkle :size="16" weight="duotone" />
+            <Sparkles class="w-4 h-4" />
             KARTU RESOLUSI &amp; KOMITMEN 2027
           </div>
           <textarea
@@ -254,7 +270,7 @@ onUnmounted(() => {
             :disabled="savingNote"
             class="w-full py-2.5 rounded-xl bg-[#F5CB5C] text-[#2B0942] text-xs font-extrabold flex items-center justify-center gap-1.5"
           >
-            <PhPaperPlaneTilt :size="15" weight="bold" /> Kirim ke Dinding Resolusi
+            <Send class="w-4 h-4" /> Kirim ke Dinding Resolusi
           </button>
         </div>
 

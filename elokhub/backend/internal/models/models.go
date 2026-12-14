@@ -135,18 +135,24 @@ type QuizLiveState struct {
 }
 
 type StageState struct {
-	Mode           string `json:"mode"`        // "WELCOME" | "RUNDOWN_DAY1" | "RUNDOWN_DAY2" | "LIVE_AGENDA" | "LAUNCHING" | "TIMER_FOCUS" | "PHOTO_WALL" | "QUIZ_LIVE" | "CUSTOM_SLIDE" | "PPT_SLIDE"
-	LaunchStep     int    `json:"launch_step"` // 3, 2, 1, 0 (0 = Reveal!)
-	CustomBadge    string `json:"custom_badge"`
-	CustomTitle    string `json:"custom_title"`
-	CustomSubtitle string `json:"custom_subtitle"`
-	PPTDeckID      int64  `json:"ppt_deck_id"`
-	PPTSlideNumber int    `json:"ppt_slide_number"`
-	BgPreset       string `json:"bg_preset"`
-	BgImageURL     string `json:"bg_image_url"`
-	BgOverlayAlpha int    `json:"bg_overlay_alpha"`
-	HideStageTimer bool   `json:"hide_stage_timer"`
-	UpdatedAtMs    int64  `json:"updated_at_ms"`
+	Mode                string `json:"mode"`        // "WELCOME" | "RUNDOWN_DAY1" | "RUNDOWN_DAY2" | "LIVE_AGENDA" | "LAUNCHING" | "TIMER_FOCUS" | "PHOTO_WALL" | "QUIZ_LIVE" | "CUSTOM_SLIDE" | "PPT_SLIDE"
+	LaunchStep          int    `json:"launch_step"` // N .. 1, 0 (0 = Reveal!)
+	LaunchKicker        string `json:"launch_kicker"`
+	LaunchPreTitle      string `json:"launch_pre_title"`
+	LaunchTitle         string `json:"launch_title"`
+	LaunchSubtitle      string `json:"launch_subtitle"`
+	LaunchLogoURL       string `json:"launch_logo_url"`
+	LaunchCountdownFrom int    `json:"launch_countdown_from"`
+	CustomBadge         string `json:"custom_badge"`
+	CustomTitle         string `json:"custom_title"`
+	CustomSubtitle      string `json:"custom_subtitle"`
+	PPTDeckID           int64  `json:"ppt_deck_id"`
+	PPTSlideNumber      int    `json:"ppt_slide_number"`
+	BgPreset            string `json:"bg_preset"`
+	BgImageURL          string `json:"bg_image_url"`
+	BgOverlayAlpha      int    `json:"bg_overlay_alpha"`
+	HideStageTimer      bool   `json:"hide_stage_timer"`
+	UpdatedAtMs         int64  `json:"updated_at_ms"`
 }
 
 type PPTDeck struct {
@@ -155,6 +161,8 @@ type PPTDeck struct {
 	OriginalName string `json:"original_name"`
 	SlideCount   int    `json:"slide_count"`
 	FolderName   string `json:"folder_name,omitempty"`
+	ThemeBgURL   string `json:"theme_bg_url,omitempty"`
+	ThemeAccent  string `json:"theme_accent,omitempty"`
 	UploadedBy   string `json:"uploaded_by"`
 	CreatedAt    string `json:"created_at"`
 }
