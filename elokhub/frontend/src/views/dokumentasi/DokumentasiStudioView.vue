@@ -594,34 +594,34 @@ onUnmounted(() => {
       </section>
 
       <!-- Workspace Tabs -->
-      <nav class="bg-white rounded-2xl border border-[#DCDFF2] p-2 shadow-xs flex gap-2 overflow-x-auto whitespace-nowrap">
+      <nav class="bg-white rounded-2xl border border-[#DCDFF2] p-2 shadow-xs grid grid-cols-1 sm:grid-cols-2 lg:flex lg:flex-wrap gap-2">
         <button
           @click="activeTab = 'gallery'"
-          class="px-4 py-2.5 rounded-xl text-xs font-extrabold flex items-center gap-2 transition-all"
+          class="px-4 py-2.5 rounded-xl text-xs font-extrabold flex items-center justify-center sm:justify-start gap-2 transition-all shrink-0"
           :class="activeTab === 'gallery' ? 'elok-purple-grad text-white shadow-sm' : 'text-[#6B5B7B] hover:bg-[#F4F2FA]'"
         >
-          <UploadCloud class="w-4 h-4" /> Batch Upload &amp; Moderasi Galeri
+          <UploadCloud class="w-4 h-4 shrink-0" /> Batch Upload &amp; Moderasi Galeri
         </button>
         <button
           @click="activeTab = 'top'"
-          class="px-4 py-2.5 rounded-xl text-xs font-extrabold flex items-center gap-2 transition-all"
+          class="px-4 py-2.5 rounded-xl text-xs font-extrabold flex items-center justify-center sm:justify-start gap-2 transition-all shrink-0"
           :class="activeTab === 'top' ? 'elok-purple-grad text-white shadow-sm' : 'text-[#6B5B7B] hover:bg-[#F4F2FA]'"
         >
-          <Trophy class="w-4 h-4" /> Rekap Foto Terfavorit
+          <Trophy class="w-4 h-4 shrink-0" /> Rekap Foto Terfavorit
         </button>
         <button
           @click="activeTab = 'resolutions'"
-          class="px-4 py-2.5 rounded-xl text-xs font-extrabold flex items-center gap-2 transition-all"
+          class="px-4 py-2.5 rounded-xl text-xs font-extrabold flex items-center justify-center sm:justify-start gap-2 transition-all shrink-0"
           :class="activeTab === 'resolutions' ? 'elok-purple-grad text-white shadow-sm' : 'text-[#6B5B7B] hover:bg-[#F4F2FA]'"
         >
-          <MessageSquareQuote class="w-4 h-4" /> Moderasi Resolusi 2027 ({{ adminStore.resolutions.length }})
+          <MessageSquareQuote class="w-4 h-4 shrink-0" /> Moderasi Resolusi 2027 ({{ adminStore.resolutions.length }})
         </button>
         <button
           @click="activeTab = 'checklist'"
-          class="px-4 py-2.5 rounded-xl text-xs font-extrabold flex items-center gap-2 transition-all"
+          class="px-4 py-2.5 rounded-xl text-xs font-extrabold flex items-center justify-center sm:justify-start gap-2 transition-all shrink-0"
           :class="activeTab === 'checklist' ? 'elok-purple-grad text-white shadow-sm' : 'text-[#6B5B7B] hover:bg-[#F4F2FA]'"
         >
-          <CheckCircle2 class="w-4 h-4" /> Target Momen &amp; Live Report ({{ docChecklistDone }}/{{ docChecklists.length }})
+          <CheckCircle2 class="w-4 h-4 shrink-0" /> Target Momen &amp; Live Report ({{ docChecklistDone }}/{{ docChecklists.length }})
         </button>
       </nav>
 

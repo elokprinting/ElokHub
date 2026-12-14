@@ -201,6 +201,12 @@ const activeBgTint = computed(() => getStageBackdropTint(activeBgPreset.value))
 const activeBgImageURL = computed(() => eventStore.stage?.bg_image_url || '')
 const activeBgOverlayAlpha = computed(() => eventStore.stage?.bg_overlay_alpha ?? 45)
 const hideStageTimer = computed(() => Boolean(eventStore.stage?.hide_stage_timer))
+const isFullBleedPreview = computed(
+  () =>
+    stageMode.value === 'PPT_SLIDE' &&
+    currentPPTSlide.value?.layout_hint === 'FULL_IMAGE' &&
+    Boolean(currentPPTSlide.value?.image_url)
+)
 
 const launchCountdownSteps = computed(() => {
   const n = Math.min(10, Math.max(3, launchForm.value.countdownFrom || 3))
@@ -1024,61 +1030,84 @@ onUnmounted(() => {
 
             <!-- 16:9 Live Mirror Screen -->
             <div
-              class="stage-ppt-theme aspect-video rounded-2xl p-3 sm:p-4 flex flex-col justify-between text-white border-2 border-[#F5CB5C]/85 relative overflow-hidden transition-all duration-700"
-              :style="{ background: activeBgGradient }"
+              class="stage-ppt-theme aspect-video rounded-2xl flex flex-col justify-between text-white relative overflow-hidden transition-all duration-700"
+              :class="isFullBleedPreview ? 'p-0 border border-[#DCDFF2] bg-[#060818]' : 'p-3 sm:p-4 border-2 border-[#F5CB5C]/85'"
+              :style="isFullBleedPreview ? undefined : { background: activeBgGradient }"
             >
-              <template v-if="activeBgPreset === 'CUSTOM_IMAGE' && activeBgImageURL">
-                <img :src="activeBgImageURL" class="absolute inset-0 w-full h-full object-cover pointer-events-none" alt="Preview Stage BG" />
-                <div
-                  class="absolute inset-0 pointer-events-none"
-                  :style="{ background: `rgba(7, 10, 36, ${Math.min(0.9, Math.max(0, activeBgOverlayAlpha / 100))})` }"
-                ></div>
-              </template>
-              <template v-else>
-                <img :src="stageBgPpt" class="absolute inset-0 w-full h-full object-cover pointer-events-none" alt="" />
-                <div
-                  v-if="activeBgTint !== 'transparent'"
-                  class="absolute inset-0 pointer-events-none"
-                  :style="{ backgroundColor: activeBgTint, mixBlendMode: 'color' }"
-                ></div>
-              </template>
+              <template v-if="!isFullBleedPreview">
+                <template v-if="activeBgPreset === 'CUSTOM_IMAGE' && activeBgImageURL">
+                  <img :src="activeBgImageURL" class="absolute inset-0 w-full h-full object-cover pointer-events-none" alt="Preview Stage BG" />
+                  <div
+                    class="absolute inset-0 pointer-events-none"
+                    :style="{ background: `rgba(7, 10, 36, ${Math.min(0.9, Math.max(0, activeBgOverlayAlpha / 100))})` }"
+                  ></div>
+                </template>
+                <template v-else>
+                  <img :src="stageBgPpt" class="absolute inset-0 w-full h-full object-cover pointer-events-none" alt="" />
+                  <div
+                    v-if="activeBgTint !== 'transparent'"
+                    class="absolute inset-0 pointer-events-none"
+                    :style="{ backgroundColor: activeBgTint, mixBlendMode: 'color' }"
+                  ></div>
+                </template>
 
-              <!-- Preview Inner Frame & 4-Point Stars -->
-              <div class="pointer-events-none absolute inset-1.5 border border-[#B6C0EA]/35 z-[2]"></div>
-              <div class="pointer-events-none absolute inset-0 z-[2] overflow-hidden">
-                <svg class="star-twinkle absolute top-[14%] left-[6%] w-3 h-3 text-[#FFF6C6]" viewBox="0 0 24 24" fill="currentColor" style="animation-delay: 0s">
-                  <path d="M12 1L14.3 9.7L23 12L14.3 14.3L12 23L9.7 14.3L1 12L9.7 9.7L12 1Z" />
-                </svg>
-                <svg class="star-twinkle absolute top-[18%] right-[7%] w-3.5 h-3.5 text-[#FFF6C6]" viewBox="0 0 24 24" fill="currentColor" style="animation-delay: 0.9s">
-                  <path d="M12 1L14.3 9.7L23 12L14.3 14.3L12 23L9.7 14.3L1 12L9.7 9.7L12 1Z" />
-                </svg>
-                <svg class="star-twinkle absolute bottom-[20%] left-[9%] w-2.5 h-2.5 text-[#F5CB5C]" viewBox="0 0 24 24" fill="currentColor" style="animation-delay: 1.7s">
-                  <path d="M12 1L14.3 9.7L23 12L14.3 14.3L12 23L9.7 14.3L1 12L9.7 9.7L12 1Z" />
-                </svg>
-                <svg class="star-twinkle absolute bottom-[22%] right-[10%] w-3 h-3 text-[#FFF6C6]" viewBox="0 0 24 24" fill="currentColor" style="animation-delay: 2.4s">
-                  <path d="M12 1L14.3 9.7L23 12L14.3 14.3L12 23L9.7 14.3L1 12L9.7 9.7L12 1Z" />
-                </svg>
-              </div>
-
-              <!-- Preview Header Bar -->
-              <div class="relative z-10 flex items-center justify-between gap-2 text-[10px] font-bold tracking-wider text-[#FDE68A] shrink-0">
-                <img :src="elokOfficialLogo" alt="ELOK" class="h-4 w-auto object-contain shrink-0" />
-                <div class="flex items-center gap-1.5 min-w-0">
-                  <span
-                    v-if="!hideStageTimer"
-                    class="px-2 py-0.5 rounded bg-[#090D30]/80 border border-[#6D79B8]/60 text-[#E8EEFF] font-semibold truncate max-w-[170px]"
-                  >
-                    {{ activeSessionLabel }}
-                  </span>
-                  <span class="px-2 py-0.5 rounded bg-white/10 shrink-0">{{ stageMode.replace('_', ' ') }}</span>
+                <!-- Preview Inner Frame & 4-Point Stars -->
+                <div class="pointer-events-none absolute inset-1.5 border border-[#B6C0EA]/35 z-[2]"></div>
+                <div class="pointer-events-none absolute inset-0 z-[2] overflow-hidden">
+                  <svg class="star-twinkle absolute top-[14%] left-[6%] w-3 h-3 text-[#FFF6C6]" viewBox="0 0 24 24" fill="currentColor" style="animation-delay: 0s">
+                    <path d="M12 1L14.3 9.7L23 12L14.3 14.3L12 23L9.7 14.3L1 12L9.7 9.7L12 1Z" />
+                  </svg>
+                  <svg class="star-twinkle absolute top-[18%] right-[7%] w-3.5 h-3.5 text-[#FFF6C6]" viewBox="0 0 24 24" fill="currentColor" style="animation-delay: 0.9s">
+                    <path d="M12 1L14.3 9.7L23 12L14.3 14.3L12 23L9.7 14.3L1 12L9.7 9.7L12 1Z" />
+                  </svg>
+                  <svg class="star-twinkle absolute bottom-[20%] left-[9%] w-2.5 h-2.5 text-[#F5CB5C]" viewBox="0 0 24 24" fill="currentColor" style="animation-delay: 1.7s">
+                    <path d="M12 1L14.3 9.7L23 12L14.3 14.3L12 23L9.7 14.3L1 12L9.7 9.7L12 1Z" />
+                  </svg>
+                  <svg class="star-twinkle absolute bottom-[22%] right-[10%] w-3 h-3 text-[#FFF6C6]" viewBox="0 0 24 24" fill="currentColor" style="animation-delay: 2.4s">
+                    <path d="M12 1L14.3 9.7L23 12L14.3 14.3L12 23L9.7 14.3L1 12L9.7 9.7L12 1Z" />
+                  </svg>
                 </div>
+
+                <!-- Preview Header Bar -->
+                <div class="relative z-10 flex items-center justify-between gap-2 text-[10px] font-bold tracking-wider text-[#FDE68A] shrink-0">
+                  <img :src="elokOfficialLogo" alt="ELOK" class="h-4 w-auto object-contain shrink-0" />
+                  <div class="flex items-center gap-1.5 min-w-0">
+                    <span
+                      v-if="!hideStageTimer"
+                      class="px-2 py-0.5 rounded bg-[#090D30]/80 border border-[#6D79B8]/60 text-[#E8EEFF] font-semibold truncate max-w-[170px]"
+                    >
+                      {{ activeSessionLabel }}
+                    </span>
+                    <span class="px-2 py-0.5 rounded bg-white/10 shrink-0">{{ stageMode.replace('_', ' ') }}</span>
+                  </div>
+                </div>
+              </template>
+
+              <!-- Floating Full-Bleed Preview Badge only when Timer Running or Flash Cue active -->
+              <div
+                v-if="isFullBleedPreview && (eventStore.timer.flash_cue_text || (!hideStageTimer && eventStore.timer.status === 'RUNNING'))"
+                class="absolute top-2 right-2 z-20 flex items-center gap-1 pointer-events-none"
+              >
+                <span
+                  v-if="eventStore.timer.flash_cue_text"
+                  class="px-2 py-0.5 rounded-full bg-[#FB4E6B] text-white font-extrabold text-[9px]"
+                >
+                  {{ eventStore.timer.flash_cue_text }}
+                </span>
+                <span
+                  v-if="!hideStageTimer && eventStore.timer.status === 'RUNNING'"
+                  class="px-2 py-0.5 rounded-full bg-[#090D30]/85 border border-[#F5CB5C]/60 text-[#FDE68A] font-bold text-[9px]"
+                >
+                  {{ formattedTime }}
+                </span>
               </div>
 
               <!-- Preview Active Canvas -->
               <Transition name="mini-morph" mode="out-in">
                 <div
                   :key="`${stageMode}-${activePPTDeckId}-${activePPTSlideNum}-${activeRundown?.id || 0}-${eventStore.stage?.launch_step || 0}-${eventStore.stage?.custom_title || ''}-${eventStore.stage?.launch_title || ''}`"
-                  class="relative z-10 my-auto py-1 min-h-0 flex-1 flex flex-col justify-center overflow-hidden"
+                  class="relative z-10 min-h-0 flex-1 flex flex-col justify-center overflow-hidden"
+                  :class="isFullBleedPreview ? 'p-0' : 'my-auto py-1'"
                 >
                   <template v-if="stageMode === 'PPT_SLIDE'">
                     <div v-if="!currentPPTSlide" class="text-center space-y-1 px-2">
@@ -1087,12 +1116,12 @@ onUnmounted(() => {
                     </div>
                     <div
                       v-else-if="currentPPTSlide.layout_hint === 'FULL_IMAGE' && currentPPTSlide.image_url"
-                      class="h-full w-full flex items-center justify-center p-0.5"
+                      class="h-full w-full flex items-center justify-center bg-[#060818]"
                     >
                       <img
                         :src="currentPPTSlide.image_url"
                         :alt="currentPPTSlide.title"
-                        class="max-h-full max-w-full object-contain rounded-lg border border-[#F5CB5C]/70 shadow-lg"
+                        class="w-full h-full object-contain"
                       />
                     </div>
                     <div v-else class="h-full flex flex-col justify-center gap-1.5 px-1">
@@ -1249,7 +1278,7 @@ onUnmounted(() => {
               </Transition>
 
               <!-- Preview Footer Bar -->
-              <div class="relative z-10 flex items-center justify-between gap-2 text-[10px] text-[#B6C0EA] shrink-0 pt-1 border-t border-white/10">
+              <div v-if="!isFullBleedPreview" class="relative z-10 flex items-center justify-between gap-2 text-[10px] text-[#B6C0EA] shrink-0 pt-1 border-t border-white/10">
                 <span class="flex items-center gap-1.5 truncate">
                   <span
                     class="w-1.5 h-1.5 rounded-full shrink-0"

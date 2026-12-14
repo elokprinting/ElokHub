@@ -7,6 +7,7 @@ import stageBgPpt from '../assets/brand/stage_bg_ppt.png'
 
 defineProps<{
   sweepKey: number
+  hideChrome?: boolean
 }>()
 
 const eventStore = useEventStore()
@@ -69,11 +70,12 @@ function toggleFullscreen() {
 
 <template>
   <div
-    class="stage-ppt-theme min-h-screen w-full relative overflow-hidden text-white select-none flex flex-col justify-between p-6 md:p-10 transition-all duration-700"
-    :style="{ background: backdropGradient }"
+    class="stage-ppt-theme min-h-screen w-full relative overflow-hidden text-white select-none flex flex-col justify-between transition-all duration-700"
+    :class="hideChrome ? 'p-0 bg-[#060818]' : 'p-6 md:p-10'"
+    :style="hideChrome ? undefined : { background: backdropGradient }"
   >
     <!-- Authentic PPT Purple-to-Cobalt Starlight Background -->
-    <div v-if="!isCustomBg" class="pointer-events-none fixed inset-0 z-0">
+    <div v-if="!hideChrome && !isCustomBg" class="pointer-events-none fixed inset-0 z-0">
       <img
         :src="stageBgPpt"
         class="w-full h-full object-cover"
@@ -88,7 +90,7 @@ function toggleFullscreen() {
 
     <!-- Real-Time Uploaded Custom Background Image + Adaptive Scrim -->
     <Transition name="attr-luxury" mode="out-in">
-      <div v-if="isCustomBg" :key="eventStore.stage?.bg_image_url" class="pointer-events-none fixed inset-0 z-0">
+      <div v-if="!hideChrome && isCustomBg" :key="eventStore.stage?.bg_image_url" class="pointer-events-none fixed inset-0 z-0">
         <img
           :src="eventStore.stage?.bg_image_url"
           class="w-full h-full object-cover"
@@ -102,7 +104,7 @@ function toggleFullscreen() {
     </Transition>
 
     <!-- Abundant PPT Concentric Orbit Rings, 4-Point Gold Stars & Stardust Dots (above background layers) -->
-    <div class="pointer-events-none fixed inset-0 z-[2] overflow-hidden">
+    <div v-if="!hideChrome" class="pointer-events-none fixed inset-0 z-[2] overflow-hidden">
       <svg
         class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[92vmin] h-[92vmin] opacity-20"
         viewBox="0 0 600 600"
@@ -141,32 +143,35 @@ function toggleFullscreen() {
     </div>
 
     <!-- Exact PPT Double Gold Frame & Metallic Diamond Corner Accents -->
-    <div
-      :key="`frame-${sweepKey}`"
-      class="frame-breathe pointer-events-none fixed inset-3 rounded-sm border-[1.5px] border-[#F5CB5C]/90 z-10"
-    ></div>
-    <div class="pointer-events-none fixed inset-[18px] rounded-xs border border-[#B6C0EA]/35 z-10"></div>
-    <div
-      class="diamond-pulse pointer-events-none fixed top-[6px] left-[6px] w-3.5 h-3.5 rotate-45 z-10 border border-[#FFF6C6]"
-      style="background: linear-gradient(135deg, #FFF6C6 0%, #F5CB5C 55%, #C48E2A 100%)"
-    ></div>
-    <div
-      class="diamond-pulse pointer-events-none fixed top-[6px] right-[6px] w-3.5 h-3.5 rotate-45 z-10 border border-[#FFF6C6]"
-      style="background: linear-gradient(135deg, #FFF6C6 0%, #F5CB5C 55%, #C48E2A 100%)"
-    ></div>
-    <div
-      class="diamond-pulse pointer-events-none fixed bottom-[6px] left-[6px] w-3.5 h-3.5 rotate-45 z-10 border border-[#FFF6C6]"
-      style="background: linear-gradient(135deg, #FFF6C6 0%, #F5CB5C 55%, #C48E2A 100%)"
-    ></div>
-    <div
-      class="diamond-pulse pointer-events-none fixed bottom-[6px] right-[6px] w-3.5 h-3.5 rotate-45 z-10 border border-[#FFF6C6]"
-      style="background: linear-gradient(135deg, #FFF6C6 0%, #F5CB5C 55%, #C48E2A 100%)"
-    ></div>
+    <template v-if="!hideChrome">
+      <div
+        :key="`frame-${sweepKey}`"
+        class="frame-breathe pointer-events-none fixed inset-3 rounded-sm border-[1.5px] border-[#F5CB5C]/90 z-10"
+      ></div>
+      <div class="pointer-events-none fixed inset-[18px] rounded-xs border border-[#B6C0EA]/35 z-10"></div>
+      <div
+        class="diamond-pulse pointer-events-none fixed top-[6px] left-[6px] w-3.5 h-3.5 rotate-45 z-10 border border-[#FFF6C6]"
+        style="background: linear-gradient(135deg, #FFF6C6 0%, #F5CB5C 55%, #C48E2A 100%)"
+      ></div>
+      <div
+        class="diamond-pulse pointer-events-none fixed top-[6px] right-[6px] w-3.5 h-3.5 rotate-45 z-10 border border-[#FFF6C6]"
+        style="background: linear-gradient(135deg, #FFF6C6 0%, #F5CB5C 55%, #C48E2A 100%)"
+      ></div>
+      <div
+        class="diamond-pulse pointer-events-none fixed bottom-[6px] left-[6px] w-3.5 h-3.5 rotate-45 z-10 border border-[#FFF6C6]"
+        style="background: linear-gradient(135deg, #FFF6C6 0%, #F5CB5C 55%, #C48E2A 100%)"
+      ></div>
+      <div
+        class="diamond-pulse pointer-events-none fixed bottom-[6px] right-[6px] w-3.5 h-3.5 rotate-45 z-10 border border-[#FFF6C6]"
+        style="background: linear-gradient(135deg, #FFF6C6 0%, #F5CB5C 55%, #C48E2A 100%)"
+      ></div>
+    </template>
 
     <!-- Hover-only Fullscreen Trigger (stays completely invisible in OBS Browser Source) -->
     <button
       @click="toggleFullscreen"
-      class="fixed top-6 right-7 z-30 p-2 rounded-xl bg-white/10 hover:bg-white/20 text-[#FDE68A] opacity-0 hover:opacity-100 focus:opacity-100 transition-opacity"
+      class="fixed z-30 p-2 rounded-xl bg-white/10 hover:bg-white/20 text-[#FDE68A] opacity-0 hover:opacity-100 focus:opacity-100 transition-opacity"
+      :class="hideChrome ? 'top-4 right-4' : 'top-6 right-7'"
       title="Layar Penuh (Fullscreen)"
     >
       <PhArrowsOut :size="18" weight="bold" />

@@ -871,41 +871,41 @@ onUnmounted(() => {
       </section>
 
       <!-- Workspace Navigation Tabs -->
-      <nav class="bg-white rounded-2xl border border-[#DCDFF2] p-2 shadow-xs flex gap-2 overflow-x-auto whitespace-nowrap">
+      <nav class="bg-white rounded-2xl border border-[#DCDFF2] p-2 shadow-xs grid grid-cols-1 sm:grid-cols-2 lg:flex lg:flex-wrap gap-2">
         <button
           @click="activeTab = 'attendance'"
-          class="px-4 py-2.5 rounded-xl text-xs font-extrabold flex items-center gap-2 transition-all"
+          class="px-4 py-2.5 rounded-xl text-xs font-extrabold flex items-center justify-center sm:justify-start gap-2 transition-all shrink-0"
           :class="activeTab === 'attendance' ? 'elok-purple-grad text-white shadow-sm' : 'text-[#6B5B7B] hover:bg-[#F4F2FA] hover:text-[#2B0942]'"
         >
-          <QrCode class="w-4 h-4" /> Presensi, ATK &amp; QR
+          <QrCode class="w-4 h-4 shrink-0" /> Presensi, ATK &amp; QR
         </button>
         <button
           @click="activeTab = 'rundown'"
-          class="px-4 py-2.5 rounded-xl text-xs font-extrabold flex items-center gap-2 transition-all"
+          class="px-4 py-2.5 rounded-xl text-xs font-extrabold flex items-center justify-center sm:justify-start gap-2 transition-all shrink-0"
           :class="activeTab === 'rundown' ? 'elok-purple-grad text-white shadow-sm' : 'text-[#6B5B7B] hover:bg-[#F4F2FA] hover:text-[#2B0942]'"
         >
-          <Clock class="w-4 h-4" /> Checklist Rundown ({{ rundownStats.done }}/{{ rundownStats.total }})
+          <Clock class="w-4 h-4 shrink-0" /> Checklist Rundown ({{ rundownStats.done }}/{{ rundownStats.total }})
         </button>
         <button
           @click="activeTab = 'seating'"
-          class="px-4 py-2.5 rounded-xl text-xs font-extrabold flex items-center gap-2 transition-all"
+          class="px-4 py-2.5 rounded-xl text-xs font-extrabold flex items-center justify-center sm:justify-start gap-2 transition-all shrink-0"
           :class="activeTab === 'seating' ? 'elok-purple-grad text-white shadow-sm' : 'text-[#6B5B7B] hover:bg-[#F4F2FA] hover:text-[#2B0942]'"
         >
-          <LayoutGrid class="w-4 h-4" /> Denah Meja &amp; Divisi
+          <LayoutGrid class="w-4 h-4 shrink-0" /> Denah Meja &amp; Divisi
         </button>
         <button
           @click="activeTab = 'rooms'"
-          class="px-4 py-2.5 rounded-xl text-xs font-extrabold flex items-center gap-2 transition-all"
+          class="px-4 py-2.5 rounded-xl text-xs font-extrabold flex items-center justify-center sm:justify-start gap-2 transition-all shrink-0"
           :class="activeTab === 'rooms' ? 'elok-purple-grad text-white shadow-sm' : 'text-[#6B5B7B] hover:bg-[#F4F2FA] hover:text-[#2B0942]'"
         >
-          <KeyRound class="w-4 h-4" /> 17 Kamar &amp; Keluarga
+          <KeyRound class="w-4 h-4 shrink-0" /> 17 Kamar &amp; Keluarga
         </button>
         <button
           @click="activeTab = 'checklist'"
-          class="px-4 py-2.5 rounded-xl text-xs font-extrabold flex items-center gap-2 transition-all"
+          class="px-4 py-2.5 rounded-xl text-xs font-extrabold flex items-center justify-center sm:justify-start gap-2 transition-all shrink-0"
           :class="activeTab === 'checklist' ? 'elok-purple-grad text-white shadow-sm' : 'text-[#6B5B7B] hover:bg-[#F4F2FA] hover:text-[#2B0942]'"
         >
-          <Building2 class="w-4 h-4" /> Checklist ASTON &amp; Perlengkapan ({{ checklistProgress.done }}/{{ checklistProgress.total }})
+          <Building2 class="w-4 h-4 shrink-0" /> Checklist ASTON &amp; Perlengkapan ({{ checklistProgress.done }}/{{ checklistProgress.total }})
         </button>
       </nav>
 

@@ -79,6 +79,14 @@ const stageTransitionKey = computed(() => {
   return stage.value.mode
 })
 
+// Opsi 1: Full-Bleed Borderless Cinema Mode when showing pre-designed FULL_IMAGE slide exports
+const isFullBleedSlide = computed(
+  () =>
+    stage.value.mode === 'PPT_SLIDE' &&
+    activePPTSlide.value?.layout_hint === 'FULL_IMAGE' &&
+    Boolean(activePPTSlide.value?.image_url)
+)
+
 watch(stageTransitionKey, () => {
   sweepKey.value++
 })
@@ -155,9 +163,33 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <StageBackdrop :sweep-key="sweepKey">
-    <!-- Header Chrome with Official PPT Combined Brand Logo -->
-    <header class="relative z-10 flex items-center justify-between px-4 pt-1">
+  <StageBackdrop :sweep-key="sweepKey" :hide-chrome="isFullBleedSlide">
+    <!-- Floating Non-Intrusive Timer / Cue Badge ONLY for Full-Bleed PPT Slides when active -->
+    <div
+      v-if="isFullBleedSlide && (timer.flash_cue_text || (!stage.hide_stage_timer && timer.status === 'RUNNING'))"
+      class="fixed top-4 right-14 z-30 flex items-center gap-2 pointer-events-none"
+    >
+      <div
+        v-if="timer.flash_cue_text"
+        class="px-3.5 py-1.5 rounded-full bg-[#FB4E6B]/95 text-white font-extrabold text-xs tracking-wider uppercase animate-pulse shadow-lg"
+      >
+        {{ timer.flash_cue_text }}
+      </div>
+      <div
+        v-if="!stage.hide_stage_timer && timer.status === 'RUNNING'"
+        class="flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#090D30]/80 backdrop-blur-md border border-[#F5CB5C]/55 text-xs shadow-lg"
+      >
+        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+        <span class="font-bold text-[#E8EEFF] max-w-[200px] truncate">
+          {{ activeRundown ? `${activeRundown.start_time} · ${activeRundown.public_title || activeRundown.title}` : timer.session_title }}
+        </span>
+        <span class="text-[#F5CB5C]/50">|</span>
+        <span class="font-black tabular-nums text-[#FDE68A]">{{ formattedTime }}</span>
+      </div>
+    </div>
+
+    <!-- Header Chrome with Official PPT Combined Brand Logo (Hidden in Full-Bleed Mode to prevent double branding) -->
+    <header v-if="!isFullBleedSlide" class="relative z-10 flex items-center justify-between px-4 pt-1">
       <div class="flex items-center gap-3.5 min-w-0">
         <img
           :src="elokOfficialLogo"
@@ -205,7 +237,11 @@ onUnmounted(() => {
     </header>
 
     <!-- Dynamic Slide Body with Formal Luma Fade, Cross Dissolve & Gold Masking Reveal -->
-    <main class="relative z-10 flex-1 flex items-center justify-center px-4 py-6" style="perspective: 1600px">
+    <main
+      class="relative z-10 flex-1 flex items-center justify-center"
+      :class="isFullBleedSlide ? 'p-0 overflow-hidden' : 'px-4 py-6'"
+      style="perspective: 1600px"
+    >
       <Transition name="stage-grand" mode="out-in">
         <!-- 1. WELCOME COVER (100% Matching Official PPT Cover Typography & Ornaments) -->
         <section v-if="stage.mode === 'WELCOME'" key="welcome" class="text-center max-w-4xl space-y-5">
@@ -558,7 +594,7 @@ onUnmounted(() => {
         <section
           v-else-if="stage.mode === 'PPT_SLIDE'"
           :key="`ppt-${stage.ppt_deck_id || 0}-${stage.ppt_slide_number || 1}`"
-          class="w-full max-w-6xl"
+          :class="isFullBleedSlide ? 'w-full h-screen' : 'w-full max-w-6xl'"
         >
           <div v-if="!activePPTSlide" class="text-center space-y-4">
             <h1 class="lux-rise gold-metallic-shimmer text-4xl font-extrabold" style="--d: 240ms">
@@ -569,15 +605,16 @@ onUnmounted(() => {
             </p>
           </div>
 
-          <!-- FULL_IMAGE LAYOUT (Exported Full-Design Slide PNG/JPG from PPT/Canva) -->
-          <div v-else-if="activePPTSlide.layout_hint === 'FULL_IMAGE' && activePPTSlide.image_url" class="w-full max-w-6xl mx-auto flex flex-col items-center">
-            <div class="lux-zoom w-full rounded-3xl overflow-hidden border-2 border-[#F5CB5C]/80 bg-[#070A24]/90 shadow-[0_24px_80px_rgba(0,0,0,0.65)] p-1.5" style="--d: 180ms">
-              <img
-                :src="activePPTSlide.image_url"
-                :alt="activePPTSlide.title"
-                class="w-full max-h-[calc(100vh-170px)] object-contain rounded-2xl mx-auto"
-              />
-            </div>
+          <!-- FULL_IMAGE LAYOUT (Opsi 1: Full-Bleed Borderless Cinema Mode, zero double-frame/double-logo) -->
+          <div
+            v-else-if="activePPTSlide.layout_hint === 'FULL_IMAGE' && activePPTSlide.image_url"
+            class="w-full h-screen flex items-center justify-center bg-[#060818] overflow-hidden"
+          >
+            <img
+              :src="activePPTSlide.image_url"
+              :alt="activePPTSlide.title"
+              class="w-full h-full object-contain select-none"
+            />
           </div>
 
           <!-- HERO LAYOUT (Pure Cover Slide without bullets or foreground image) -->
@@ -683,7 +720,7 @@ onUnmounted(() => {
       </Transition>
     </main>
 
-    <footer class="relative z-10 text-center text-xs tracking-widest uppercase text-[#FFF1B8]/80 pb-1">
+    <footer v-if="!isFullBleedSlide" class="relative z-10 text-center text-xs tracking-widest uppercase text-[#FFF1B8]/80 pb-1">
       www.elokprinting.com · @elokprinting · 0811 744 4342
     </footer>
   </StageBackdrop>
