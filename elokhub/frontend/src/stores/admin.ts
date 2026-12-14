@@ -204,6 +204,11 @@ export const useAdminStore = defineStore('admin', () => {
   }
 
   async function fetchPPTDeck(deckId: number) {
+    if (!deckId || deckId <= 0) {
+      activePPTDeck.value = null
+      activePPTSlides.value = []
+      return null
+    }
     const res = await apiRequest<{ deck: any; slides: any[] }>(`/api/admin/ppt/decks/${deckId}`, {}, token.value)
     activePPTDeck.value = res.data.deck
     activePPTSlides.value = res.data.slides || []

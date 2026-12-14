@@ -149,6 +149,14 @@ func (h *Handler) getStageState() models.StageState {
 	if st.LaunchCountdownFrom <= 0 {
 		st.LaunchCountdownFrom = 3
 	}
+	if st.PPTDeckID > 0 {
+		var exists int64
+		if err := h.DB.QueryRow(`SELECT id FROM ppt_decks WHERE id = ?`, st.PPTDeckID).Scan(&exists); err != nil {
+			st.PPTDeckID = 0
+			st.PPTSlideNumber = 1
+			_ = h.saveStageState(st)
+		}
+	}
 	return st
 }
 

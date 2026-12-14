@@ -360,6 +360,13 @@ func TestElokHubCoreFlowsAndSecurity(t *testing.T) {
 	if code != http.StatusOK {
 		t.Fatalf("delete PPT deck status=%d", code)
 	}
+	code, pubAfterDel := doJSONReq(t, fiberApp, "GET", "/api/public/stage", "", nil)
+	if code != http.StatusOK {
+		t.Fatalf("public stage after delete PPT deck status=%d", code)
+	}
+	if int64(pubAfterDel["data"].(map[string]interface{})["stage"].(map[string]interface{})["ppt_deck_id"].(float64)) != 0 {
+		t.Errorf("expected stale ppt_deck_id to reset to 0 after deletion, got %v", pubAfterDel)
+	}
 
 	// 12. Operator Studio: Custom Timer Duration, Real-Time Background Upload & Theme, Full-Image Slide Deck Import
 	code, durResp := doJSONReq(t, fiberApp, "POST", "/api/admin/timekeeper/control", adminJWT, map[string]interface{}{

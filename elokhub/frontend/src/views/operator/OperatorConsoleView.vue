@@ -304,7 +304,6 @@ async function loadOperatorData() {
   ])
   if (eventStore.stage) {
     stageMode.value = eventStore.stage.mode
-    if (eventStore.stage.ppt_deck_id) activePPTDeckId.value = eventStore.stage.ppt_deck_id
     if (eventStore.stage.ppt_slide_number) activePPTSlideNum.value = eventStore.stage.ppt_slide_number
     syncLaunchFormFromStage()
   }
@@ -312,10 +311,24 @@ async function loadOperatorData() {
     customMinutes.value = Math.floor(eventStore.timer.duration_sec / 60)
     customSeconds.value = eventStore.timer.duration_sec % 60
   }
-  const targetDeckId = activePPTDeckId.value || adminStore.pptDecks[0]?.id
-  if (targetDeckId) {
-    activePPTDeckId.value = targetDeckId
-    await adminStore.fetchPPTDeck(targetDeckId)
+  const stageDeckId = eventStore.stage?.ppt_deck_id || 0
+  const matchedDeck =
+    adminStore.pptDecks.find((d) => d.id === stageDeckId) || adminStore.pptDecks[0]
+  if (matchedDeck?.id) {
+    activePPTDeckId.value = matchedDeck.id
+    try {
+      await adminStore.fetchPPTDeck(matchedDeck.id)
+    } catch {
+      activePPTDeckId.value = 0
+      activePPTSlideNum.value = 1
+      adminStore.activePPTDeck = null
+      adminStore.activePPTSlides = []
+    }
+  } else {
+    activePPTDeckId.value = 0
+    activePPTSlideNum.value = 1
+    adminStore.activePPTDeck = null
+    adminStore.activePPTSlides = []
   }
 }
 
@@ -874,7 +887,22 @@ onMounted(async () => {
       onSettingsUpdated: () => adminStore.fetchRundown(),
       onPPTUpdated: async () => {
         await adminStore.fetchPPTDecks()
-        if (activePPTDeckId.value) await adminStore.fetchPPTDeck(activePPTDeckId.value)
+        const validDeck =
+          adminStore.pptDecks.find((d) => d.id === activePPTDeckId.value) || adminStore.pptDecks[0]
+        if (validDeck?.id) {
+          activePPTDeckId.value = validDeck.id
+          try {
+            await adminStore.fetchPPTDeck(validDeck.id)
+          } catch {
+            adminStore.activePPTDeck = null
+            adminStore.activePPTSlides = []
+          }
+        } else {
+          activePPTDeckId.value = 0
+          activePPTSlideNum.value = 1
+          adminStore.activePPTDeck = null
+          adminStore.activePPTSlides = []
+        }
       },
     })
     opTicker = window.setInterval(() => {
@@ -882,9 +910,8 @@ onMounted(async () => {
         nowMs.value = Date.now()
       }
     }, 350)
-  } catch {
-    await adminStore.logout()
-    router.replace('/admin/login?redirect=/operator')
+  } catch (e: any) {
+    notify(e?.message || 'Sebagian data operator gagal dimuat', true)
   }
 })
 

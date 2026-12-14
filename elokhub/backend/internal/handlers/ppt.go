@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"elokhub/backend/internal/models"
@@ -401,6 +402,7 @@ func (h *Handler) AdminUpdatePPTSlide(c *fiber.Ctx) error {
 
 func (h *Handler) AdminDeletePPTDeck(c *fiber.Ctx) error {
 	id := c.Params("id")
+	deletedID, _ := strconv.ParseInt(id, 10, 64)
 	var folderName string
 	_ = h.DB.QueryRow(`SELECT folder_name FROM ppt_decks WHERE id = ?`, id).Scan(&folderName)
 	if _, err := h.DB.Exec(`DELETE FROM ppt_decks WHERE id = ?`, id); err != nil {
@@ -408,6 +410,11 @@ func (h *Handler) AdminDeletePPTDeck(c *fiber.Ctx) error {
 	}
 	if folderName != "" {
 		_ = os.RemoveAll(filepath.Join(h.resolvedPPTDir(), folderName))
+	}
+	// Self-heal stage_state if the deleted deck was active
+	st := h.getStageState()
+	if st.PPTDeckID == deletedID || (deletedID > 0 && st.PPTDeckID == 0) {
+		h.Hub.Broadcast("stage_updated", st)
 	}
 	h.Hub.Broadcast("ppt_updated", fiber.Map{"deleted_deck_id": id})
 	return okJSON(c, "Deck PPT dihapus", nil)
