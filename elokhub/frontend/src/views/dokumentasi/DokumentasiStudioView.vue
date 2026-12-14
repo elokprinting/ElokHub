@@ -33,6 +33,7 @@ import {
   AlertTriangle,
   Archive,
   MessageSquareQuote,
+  Tv,
 } from 'lucide-vue-next'
 
 const router = useRouter()
@@ -74,12 +75,49 @@ const uploadFeatured = ref(true)
 const uploadingBatch = ref(false)
 const fileInputRef = ref<HTMLInputElement | null>(null)
 
-// Settings / Google Drive Link
+// Settings / Google Drive Link & Live Photo Wall Studio Config
 const gdriveUrlDraft = ref('')
 const savingDrive = ref(false)
+const wallConfigDraft = ref({
+  wall_source_mode: 'ALL',
+  wall_animation_style: 'MORPH_ZOOM',
+  wall_interval_sec: '6',
+  wall_grid_limit: '8',
+  allow_audience_wall_spotlight: 'true',
+})
+const savingWallConfig = ref(false)
 
 function syncDriveDraft() {
-  gdriveUrlDraft.value = adminStore.dashboard?.settings?.gdrive_documentation_url || ''
+  const s = adminStore.dashboard?.settings || {}
+  gdriveUrlDraft.value = s.gdrive_documentation_url || ''
+  wallConfigDraft.value = {
+    wall_source_mode: s.wall_source_mode || 'ALL',
+    wall_animation_style: s.wall_animation_style || 'MORPH_ZOOM',
+    wall_interval_sec: s.wall_interval_sec || '6',
+    wall_grid_limit: s.wall_grid_limit || '8',
+    allow_audience_wall_spotlight: s.allow_audience_wall_spotlight || 'true',
+  }
+}
+
+async function saveWallConfig() {
+  savingWallConfig.value = true
+  try {
+    await adminStore.updateSettings({ ...wallConfigDraft.value })
+    notify('Pengaturan animasi & sumber Live Photo Wall (/wall) disimpan!')
+  } catch (e: any) {
+    notify(e.message || 'Gagal menyimpan pengaturan Photo Wall', true)
+  } finally {
+    savingWallConfig.value = false
+  }
+}
+
+async function triggerAdminSpotlight(ph: any) {
+  try {
+    await adminStore.spotlightPhotoAdmin(ph.id)
+    notify(`Foto "${ph.uploader_name}" ditayangkan Spotlight ke /wall!`)
+  } catch (e: any) {
+    notify(e.message || 'Gagal menayangkan spotlight', true)
+  }
 }
 
 // Gallery Filter & Edit
@@ -659,6 +697,65 @@ onUnmounted(() => {
             </button>
           </div>
 
+          <!-- Pengaturan Live Photo Wall (/wall & /stage) -->
+          <div class="bg-white rounded-3xl border border-[#DCDFF2] p-5 space-y-3 shadow-xs">
+            <h2 class="text-sm font-extrabold flex items-center gap-2">
+              <Tv class="w-4 h-4 text-[#911CCB]" /> Pengaturan Live Photo Wall (/wall)
+            </h2>
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="font-bold text-[11px] text-[#6B5B7B] block mb-1">Sumber Foto Wall</label>
+                <select v-model="wallConfigDraft.wall_source_mode" class="w-full p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2] font-semibold">
+                  <option value="ALL">Semua Foto (FG + Instan)</option>
+                  <option value="FEATURED">Khusus Sorotan (Bintang)</option>
+                  <option value="OFFICIAL_FG">Khusus Foto Resmi FG</option>
+                </select>
+              </div>
+              <div>
+                <label class="font-bold text-[11px] text-[#6B5B7B] block mb-1">Animasi Masuk Kartu</label>
+                <select v-model="wallConfigDraft.wall_animation_style" class="w-full p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2] font-semibold">
+                  <option value="MORPH_ZOOM">Grand Morph Zoom</option>
+                  <option value="PARALLAX_GLIDE">Parallax Glide</option>
+                  <option value="POLAROID_DROP">Polaroid Scatter</option>
+                  <option value="CASCADE_RISE">Cascade Rise</option>
+                </select>
+              </div>
+              <div>
+                <label class="font-bold text-[11px] text-[#6B5B7B] block mb-1">Rotasi Slide</label>
+                <select v-model="wallConfigDraft.wall_interval_sec" class="w-full p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2] font-semibold">
+                  <option value="4">Setiap 4 Detik</option>
+                  <option value="6">Setiap 6 Detik</option>
+                  <option value="8">Setiap 8 Detik</option>
+                  <option value="12">Setiap 12 Detik</option>
+                </select>
+              </div>
+              <div>
+                <label class="font-bold text-[11px] text-[#6B5B7B] block mb-1">Foto per Layar</label>
+                <select v-model="wallConfigDraft.wall_grid_limit" class="w-full p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2] font-semibold">
+                  <option value="4">4 Foto Besar</option>
+                  <option value="6">6 Foto (3x2)</option>
+                  <option value="8">8 Foto (4x2)</option>
+                </select>
+              </div>
+            </div>
+            <label class="flex items-center gap-2 font-bold text-[#2B0942] pt-1">
+              <input
+                type="checkbox"
+                :checked="wallConfigDraft.allow_audience_wall_spotlight === 'true'"
+                @change="wallConfigDraft.allow_audience_wall_spotlight = ($event.target as HTMLInputElement).checked ? 'true' : 'false'"
+                class="accent-[#661190]"
+              />
+              Izinkan peserta klik "Ke Wall" di Feed IG (Spotlight)
+            </label>
+            <button
+              @click="saveWallConfig"
+              :disabled="savingWallConfig"
+              class="w-full py-2.5 rounded-xl elok-purple-grad text-white font-bold disabled:opacity-60"
+            >
+              Terapkan Pengaturan Photo Wall Live
+            </button>
+          </div>
+
           <!-- Google Drive Archive Link -->
           <div class="bg-white rounded-3xl border border-[#DCDFF2] p-5 space-y-3 shadow-xs">
             <h2 class="text-sm font-extrabold flex items-center gap-2">
@@ -769,6 +866,13 @@ onUnmounted(() => {
                     title="Sorot di Live Photo Wall"
                   >
                     <Star class="w-3.5 h-3.5" /> Sorot
+                  </button>
+                  <button
+                    @click="triggerAdminSpotlight(ph)"
+                    class="px-2 py-1.5 rounded-lg bg-[#2B0942] text-[#FDE68A] font-bold flex items-center gap-1 text-[11px]"
+                    title="Tampilkan Popup Spotlight sekarang di /wall"
+                  >
+                    <Tv class="w-3.5 h-3.5" /> Spot
                   </button>
                   <button
                     @click="toggleApproved(ph)"

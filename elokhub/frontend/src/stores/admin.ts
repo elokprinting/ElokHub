@@ -492,6 +492,13 @@ export const useAdminStore = defineStore('admin', () => {
     eventStore.broadcastLocalSync('wall_updated')
   }
 
+  async function spotlightPhotoAdmin(photoId: number) {
+    const res = await apiRequest(`/api/admin/photos/${photoId}/spotlight`, { method: 'POST', body: '{}' }, token.value)
+    const eventStore = useEventStore()
+    eventStore.broadcastLocalSync('wall_spotlight', res.data)
+    return res.data
+  }
+
   return {
     token,
     dashboard,
@@ -543,6 +550,7 @@ export const useAdminStore = defineStore('admin', () => {
     fetchResolutions,
     toggleResolutionWall,
     deleteResolution,
+    spotlightPhotoAdmin,
     toggleAttendance,
     updateSettings,
     updateRoomHandover,

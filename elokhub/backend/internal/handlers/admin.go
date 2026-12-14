@@ -809,6 +809,11 @@ func (h *Handler) AdminUpdateSettings(c *fiber.Ctx) error {
 		"active_checkin_session":         true,
 		"room_reveal_enabled":            true,
 		"allow_participant_photo_upload": true,
+		"allow_audience_wall_spotlight":  true,
+		"wall_source_mode":               true,
+		"wall_animation_style":           true,
+		"wall_interval_sec":              true,
+		"wall_grid_limit":                true,
 		"live_announcement":              true,
 		"gdrive_documentation_url":       true,
 	}

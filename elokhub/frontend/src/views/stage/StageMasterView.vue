@@ -4,14 +4,14 @@ import { useEventStore } from '../../stores/event'
 import { apiRequest } from '../../api/client'
 import StageBackdrop from '../../components/StageBackdrop.vue'
 import StageQuizBoard from '../../components/StageQuizBoard.vue'
+import StageWallBoard from '../../components/StageWallBoard.vue'
 import elokOfficialLogo from '../../assets/brand/elok_official_logo.png'
 import xpansionHeroImg from '../../assets/brand/xpansion_hero.png'
-import type { PPTDeck, PPTSlide, QuizPayload } from '../../types/elok'
+import type { PPTDeck, PPTSlide, QuizPayload, WallConfig, WallSpotlightPayload } from '../../types/elok'
 import {
   Sparkles,
   Timer,
   AlertTriangle,
-  Aperture,
   Users,
   CalendarClock,
 } from 'lucide-vue-next'
@@ -19,7 +19,9 @@ import {
 const eventStore = useEventStore()
 const nowMs = ref(Date.now())
 const stageStats = ref({ total_pax: 36, morning_count: 0, night_count: 0 })
-const wallData = ref<{ photos: any[]; resolutions: any[] }>({ photos: [], resolutions: [] })
+const wallData = ref<{ photos: any[]; resolutions: any[]; config?: WallConfig }>({ photos: [], resolutions: [] })
+const wallSpotlight = ref<WallSpotlightPayload | null>(null)
+let wallSpotlightTimer: number | null = null
 const quizData = ref<QuizPayload | null>(null)
 const activePPTDeck = ref<PPTDeck | null>(null)
 const activePPTSlide = ref<PPTSlide | null>(null)
@@ -116,6 +118,14 @@ onMounted(async () => {
     onSettingsUpdated: () => refreshStageExtra(true),
     onAttendanceUpdated: () => refreshStageExtra(),
     onWallUpdated: () => refreshStageExtra(),
+    onWallSpotlight: (payload: WallSpotlightPayload) => {
+      if (!payload?.photo) return
+      wallSpotlight.value = payload
+      if (wallSpotlightTimer) clearTimeout(wallSpotlightTimer)
+      wallSpotlightTimer = window.setTimeout(() => {
+        wallSpotlight.value = null
+      }, 7500)
+    },
     onQuizUpdated: () => refreshStageExtra(),
     onTimerUpdated: () => refreshStageExtra(true),
     onPPTUpdated: () => refreshStageExtra(),
@@ -140,6 +150,7 @@ onUnmounted(() => {
   if (tickTimer) clearInterval(tickTimer)
   if (rotTimer) clearInterval(rotTimer)
   if (syncTimer) clearInterval(syncTimer)
+  if (wallSpotlightTimer) clearTimeout(wallSpotlightTimer)
 })
 </script>
 
@@ -504,48 +515,21 @@ onUnmounted(() => {
           </Transition>
         </section>
 
-        <!-- 7. PHOTO WALL -->
-        <section v-else-if="stage.mode === 'PHOTO_WALL'" key="wall" class="w-full max-w-6xl space-y-5">
+        <!-- 7. PHOTO WALL (SYNCHRONIZED WITH /wall) -->
+        <section v-else-if="stage.mode === 'PHOTO_WALL'" key="wall" class="w-full max-w-6xl space-y-4">
           <div class="lux-down flex items-center justify-between" style="--d: 260ms">
-            <h1 class="gold-metallic-shimmer text-3xl font-extrabold flex items-center gap-2.5">
-              <Aperture class="w-7 h-7 text-[#F5CB5C]" /> Dinding Momen Instan &amp; Resolusi 2027
+            <h1 class="font-ppt-serif gold-metallic-shimmer text-2xl md:text-3xl font-bold">
+              Dinding Momen Instan &amp; Resolusi 2027
             </h1>
-            <span class="px-3.5 py-1 rounded-xl bg-white/10 border border-[#F5CB5C]/50 text-sm font-bold text-[#FDE68A]">
-              {{ wallData.photos.length }} Foto · {{ wallData.resolutions.length }} Resolusi
-            </span>
           </div>
-          <div v-if="wallData.photos.length === 0" class="lux-zoom p-10 rounded-3xl bg-[#090D30]/75 border border-[#F5CB5C]/45 text-center space-y-2 card-sheen" style="--d: 520ms">
-            <Aperture class="w-12 h-12 mx-auto text-[#F5CB5C]" />
-            <div class="text-xl font-extrabold text-[#FDE68A]">Belum Ada Foto di Dinding Momen</div>
-            <p class="text-sm text-[#E8EEFF]">Peserta dapat mengirim foto langsung lewat tab Instan, atau Tim Dokumentasi dapat mengunggah lewat Panel Panitia.</p>
-          </div>
-          <div v-else class="grid grid-cols-2 md:grid-cols-4 gap-4">
-            <div
-              v-for="(ph, idx) in wallData.photos.slice(0, 8)"
-              :key="ph.id"
-              class="lux-zoom p-2 rounded-2xl bg-white/10 border border-white/20 shadow-lg"
-              :style="{ '--d': `${480 + idx * 120}ms` }"
-            >
-              <img :src="ph.url" class="w-full aspect-square object-cover rounded-xl" />
-              <div class="pt-2 text-xs font-bold text-[#FDE68A] truncate">{{ ph.uploader_name }}</div>
-              <div v-if="ph.caption" class="text-xs text-white/85 truncate">{{ ph.caption }}</div>
-            </div>
-          </div>
-          <Transition name="attr-luxury" mode="out-in">
-            <div
-              v-if="wallData.resolutions.length"
-              :key="resIdx"
-              class="card-sheen p-4 rounded-2xl bg-[#090D30]/85 border border-[#F5CB5C]/65 flex items-center gap-3"
-            >
-              <Sparkles class="w-6 h-6 text-[#FDE68A] shrink-0" />
-              <div class="min-w-0">
-                <div class="text-xs font-bold text-[#FDE68A]">
-                  Resolusi 2027 — {{ wallData.resolutions[resIdx]?.full_name }} ({{ wallData.resolutions[resIdx]?.division }})
-                </div>
-                <p class="text-base font-bold truncate">"{{ wallData.resolutions[resIdx]?.content }}"</p>
-              </div>
-            </div>
-          </Transition>
+          <StageWallBoard
+            :photos="wallData.photos"
+            :resolutions="wallData.resolutions"
+            :config="wallData.config"
+            :spotlight="wallSpotlight"
+            :res-idx="resIdx"
+            @clear-spotlight="wallSpotlight = null"
+          />
         </section>
 
         <!-- 8. QUIZ LIVE (Shared Modern Quiz Board Component) -->

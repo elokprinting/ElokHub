@@ -126,6 +126,11 @@ export interface EventInfo {
   active_checkin_session: 'MORNING' | 'NIGHT'
   room_reveal_enabled: boolean
   allow_participant_photo_upload: boolean
+  allow_audience_wall_spotlight?: boolean
+  wall_source_mode?: 'ALL' | 'FEATURED' | 'OFFICIAL_FG'
+  wall_animation_style?: 'MORPH_ZOOM' | 'PARALLAX_GLIDE' | 'POLAROID_DROP' | 'CASCADE_RISE'
+  wall_interval_sec?: string | number
+  wall_grid_limit?: string | number
   live_announcement: string
   gdrive_documentation_url: string
   contacts: LOContact[]
@@ -230,6 +235,28 @@ export interface ParticipantNote {
   content: string
   show_on_wall: boolean
   updated_at: string
+}
+
+export interface WallConfig {
+  source_mode: 'ALL' | 'FEATURED' | 'OFFICIAL_FG'
+  animation_style: 'MORPH_ZOOM' | 'PARALLAX_GLIDE' | 'POLAROID_DROP' | 'CASCADE_RISE'
+  interval_sec: number
+  grid_limit: number
+  allow_audience_spotlight: boolean
+}
+
+export interface WallSpotlightPayload {
+  photo: {
+    id: number
+    url: string
+    uploader_name: string
+    uploader_division: string
+    caption: string
+    category: string
+    created_at: string
+  }
+  triggered_by: string
+  triggered_at_ms: number
 }
 
 export interface AdminResolutionItem {

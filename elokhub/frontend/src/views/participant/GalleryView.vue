@@ -3,6 +3,7 @@ import { ref, computed, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useEventStore } from '../../stores/event'
 import { useParticipantStore } from '../../stores/participant'
+import { apiRequest } from '../../api/client'
 import {
   renderPhotoboothCanvas,
   PHOTOBOOTH_THEMES,
@@ -31,6 +32,7 @@ import {
   BookmarkCheck,
   Star,
   X,
+  Tv,
 } from 'lucide-vue-next'
 
 const route = useRoute()
@@ -65,6 +67,8 @@ const bankSearch = ref('')
 const bankSource = ref<'ALL' | 'OFFICIAL_FG' | 'INSTAN_CAMERA'>('ALL')
 const bankSort = ref<'NEWEST' | 'POPULAR'>('NEWEST')
 const activeLightboxPhoto = ref<PhotoItem | null>(null)
+const wallToastMsg = ref('')
+let wallToastTimer: number | null = null
 
 // Photobooth State
 const selectedUrls = ref<string[]>([])
@@ -203,6 +207,27 @@ function downloadSinglePhoto(ph: PhotoItem) {
   document.body.appendChild(a)
   a.click()
   a.remove()
+}
+
+async function spotlightToWall(ph: PhotoItem) {
+  if (!participantStore.token) {
+    wallToastMsg.value = 'Silakan presensi terlebih dahulu untuk menayangkan foto ke Wall'
+    return
+  }
+  try {
+    await apiRequest('/api/public/wall/spotlight', {
+      method: 'POST',
+      body: JSON.stringify({ photo_id: ph.id, qr_token: participantStore.token }),
+    })
+    wallToastMsg.value = `Foto "${ph.uploader_name}" ditayangkan ke Live Photo Wall!`
+  } catch (e: any) {
+    wallToastMsg.value = e.message || 'Gagal menayangkan foto ke Photo Wall'
+  } finally {
+    if (wallToastTimer) clearTimeout(wallToastTimer)
+    wallToastTimer = window.setTimeout(() => {
+      wallToastMsg.value = ''
+    }, 3600)
+  }
 }
 
 function togglePhotoSelection(url: string) {
@@ -526,6 +551,14 @@ onMounted(async () => {
               </div>
 
               <div class="flex items-center gap-1.5 shrink-0">
+                <button
+                  v-if="eventStore.info?.allow_audience_wall_spotlight !== false"
+                  @click="spotlightToWall(ph)"
+                  class="px-2 py-1.5 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 text-[11px] font-extrabold flex items-center gap-1"
+                  title="Tayangkan Spotlight di Layar Photo Wall"
+                >
+                  <Tv class="w-3.5 h-3.5" /> Wall
+                </button>
                 <button
                   @click="downloadSinglePhoto(ph)"
                   class="p-2 rounded-xl bg-[#F4F2FA] text-[#661190] hover:bg-[#E9D5FF]"
@@ -886,22 +919,39 @@ onMounted(async () => {
               </button>
             </div>
 
-            <div class="grid grid-cols-2 gap-2 pt-1">
+            <div class="flex flex-wrap gap-2 pt-1">
+              <button
+                v-if="eventStore.info?.allow_audience_wall_spotlight !== false"
+                @click="spotlightToWall(activeLightboxPhoto)"
+                class="w-full py-2.5 rounded-xl bg-[#F5CB5C] text-[#2B0942] font-extrabold flex items-center justify-center gap-1.5"
+              >
+                <Tv class="w-4 h-4" /> Tayangkan Spotlight ke Photo Wall
+              </button>
               <button
                 @click="downloadSinglePhoto(activeLightboxPhoto)"
-                class="py-2.5 rounded-xl bg-[#F4F2FA] text-[#661190] font-extrabold flex items-center justify-center gap-1.5"
+                class="flex-1 py-2.5 rounded-xl bg-[#F4F2FA] text-[#661190] font-extrabold flex items-center justify-center gap-1.5"
               >
                 <Download class="w-4 h-4" /> Unduh Foto
               </button>
               <button
                 @click="togglePhotoSelection(activeLightboxPhoto.url); activeLightboxPhoto = null; viewMode = 'photobooth'"
-                class="py-2.5 rounded-xl elok-purple-grad text-white font-extrabold flex items-center justify-center gap-1.5"
+                class="flex-1 py-2.5 rounded-xl elok-purple-grad text-white font-extrabold flex items-center justify-center gap-1.5"
               >
                 <BookmarkPlus class="w-4 h-4" /> Pilih ke Photobooth
               </button>
             </div>
           </div>
         </div>
+      </div>
+    </Transition>
+
+    <!-- Spotlight Feedback Toast -->
+    <Transition name="toast-slide">
+      <div
+        v-if="wallToastMsg"
+        class="fixed top-4 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-full bg-[#2B0942]/95 border border-[#F5CB5C]/80 text-[#FDE68A] text-xs font-extrabold shadow-lg whitespace-nowrap"
+      >
+        {{ wallToastMsg }}
       </div>
     </Transition>
   </div>

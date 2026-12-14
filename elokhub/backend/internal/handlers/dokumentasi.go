@@ -340,3 +340,31 @@ func (h *Handler) AdminDeleteResolution(c *fiber.Ctx) error {
 	h.Hub.Broadcast("wall_updated", fiber.Map{"deleted_resolution": id})
 	return okJSON(c, "Resolusi dihapus", nil)
 }
+
+func (h *Handler) AdminSpotlightPhoto(c *fiber.Ctx) error {
+	id := c.Params("id")
+	var fn, upName, upDiv, capTxt, cat, catAt string
+	err := h.DB.QueryRow(`
+		SELECT file_name, uploader_name, uploader_division, caption, category, created_at
+		FROM photos WHERE id = ?`, id).
+		Scan(&fn, &upName, &upDiv, &capTxt, &cat, &catAt)
+	if err != nil {
+		return errJSON(c, fiber.StatusNotFound, "foto tidak ditemukan")
+	}
+
+	payload := fiber.Map{
+		"photo": fiber.Map{
+			"id":                id,
+			"url":               "/uploads/photos/" + fn,
+			"uploader_name":     upName,
+			"uploader_division": upDiv,
+			"caption":           capTxt,
+			"category":          cat,
+			"created_at":        catAt,
+		},
+		"triggered_by":    "Tim Dokumentasi",
+		"triggered_at_ms": nowWIB().UnixMilli(),
+	}
+	h.Hub.Broadcast("wall_spotlight", payload)
+	return okJSON(c, "Foto ditampilkan sebagai Spotlight di /wall!", payload)
+}

@@ -77,6 +77,11 @@ func (h *Handler) GetEventInfo(c *fiber.Ctx) error {
 		"active_checkin_session":         settings["active_checkin_session"],
 		"room_reveal_enabled":            settings["room_reveal_enabled"] == "true",
 		"allow_participant_photo_upload": settings["allow_participant_photo_upload"] == "true",
+		"allow_audience_wall_spotlight":  settings["allow_audience_wall_spotlight"] != "false",
+		"wall_source_mode":               settings["wall_source_mode"],
+		"wall_animation_style":           settings["wall_animation_style"],
+		"wall_interval_sec":              settings["wall_interval_sec"],
+		"wall_grid_limit":                settings["wall_grid_limit"],
 		"live_announcement":              settings["live_announcement"],
 		"gdrive_documentation_url":       settings["gdrive_documentation_url"],
 		"contacts":                       contacts,
@@ -565,10 +570,47 @@ func (h *Handler) ReactToPhoto(c *fiber.Ctx) error {
 }
 
 func (h *Handler) GetWallData(c *fiber.Ctx) error {
+	settings, _ := h.getSettingsMap()
+	sourceMode := strings.ToUpper(strings.TrimSpace(settings["wall_source_mode"]))
+	if sourceMode != "FEATURED" && sourceMode != "OFFICIAL_FG" {
+		sourceMode = "ALL"
+	}
+	animStyle := strings.ToUpper(strings.TrimSpace(settings["wall_animation_style"]))
+	if animStyle != "PARALLAX_GLIDE" && animStyle != "POLAROID_DROP" && animStyle != "CASCADE_RISE" {
+		animStyle = "MORPH_ZOOM"
+	}
+	intervalSec := 6
+	if v := strings.TrimSpace(settings["wall_interval_sec"]); v == "4" || v == "8" || v == "12" {
+		switch v {
+		case "4":
+			intervalSec = 4
+		case "8":
+			intervalSec = 8
+		case "12":
+			intervalSec = 12
+		}
+	}
+	gridLimit := 8
+	if v := strings.TrimSpace(settings["wall_grid_limit"]); v == "4" || v == "6" {
+		if v == "4" {
+			gridLimit = 4
+		} else {
+			gridLimit = 6
+		}
+	}
+
+	whereClause := "WHERE is_approved = 1"
+	if sourceMode == "FEATURED" {
+		whereClause += " AND is_featured = 1"
+	} else if sourceMode == "OFFICIAL_FG" {
+		whereClause += " AND source_type = 'OFFICIAL_FG'"
+	}
+
 	pRows, err := h.DB.Query(`
-		SELECT id, file_name, uploader_name, uploader_division, caption, category, created_at
-		FROM photos WHERE is_approved = 1
-		ORDER BY is_featured DESC, id DESC LIMIT 40`)
+		SELECT id, file_name, source_type, uploader_name, uploader_division, caption, category, is_featured, created_at,
+		       (SELECT COUNT(*) FROM photo_reactions r WHERE r.photo_id = photos.id) AS react_cnt
+		FROM photos ` + whereClause + `
+		ORDER BY is_featured DESC, id DESC LIMIT 60`)
 	if err != nil {
 		return errJSON(c, fiber.StatusInternalServerError, "gagal memuat data wall")
 	}
@@ -577,15 +619,19 @@ func (h *Handler) GetWallData(c *fiber.Ctx) error {
 	photos := make([]fiber.Map, 0)
 	for pRows.Next() {
 		var id int64
-		var fn, name, div, capTxt, cat, catAt string
-		if err := pRows.Scan(&id, &fn, &name, &div, &capTxt, &cat, &catAt); err == nil {
+		var fn, srcType, name, div, capTxt, cat, catAt string
+		var isFeat, reactCnt int
+		if err := pRows.Scan(&id, &fn, &srcType, &name, &div, &capTxt, &cat, &isFeat, &catAt, &reactCnt); err == nil {
 			photos = append(photos, fiber.Map{
 				"id":                id,
 				"url":               "/uploads/photos/" + fn,
+				"source_type":       srcType,
 				"uploader_name":     name,
 				"uploader_division": div,
 				"caption":           capTxt,
 				"category":          cat,
+				"is_featured":       isFeat == 1,
+				"reaction_count":    reactCnt,
 				"created_at":        catAt,
 			})
 		}
@@ -619,7 +665,62 @@ func (h *Handler) GetWallData(c *fiber.Ctx) error {
 	return okJSON(c, "OK", fiber.Map{
 		"photos":      photos,
 		"resolutions": resolutions,
+		"config": fiber.Map{
+			"source_mode":              sourceMode,
+			"animation_style":          animStyle,
+			"interval_sec":             intervalSec,
+			"grid_limit":               gridLimit,
+			"allow_audience_spotlight": settings["allow_audience_wall_spotlight"] != "false",
+		},
 	})
+}
+
+func (h *Handler) SpotlightWallPhoto(c *fiber.Ctx) error {
+	settings, err := h.getSettingsMap()
+	if err != nil {
+		return errJSON(c, fiber.StatusInternalServerError, "gagal membaca pengaturan photo wall")
+	}
+	if settings["allow_audience_wall_spotlight"] == "false" {
+		return errJSON(c, fiber.StatusForbidden, "fitur kirim foto ke Photo Wall sedang dinonaktifkan oleh panitia")
+	}
+
+	var body struct {
+		PhotoID int64  `json:"photo_id"`
+		QRToken string `json:"qr_token"`
+	}
+	if err := c.BodyParser(&body); err != nil || body.PhotoID <= 0 {
+		return errJSON(c, fiber.StatusBadRequest, "pilih foto yang ingin ditayangkan ke Photo Wall")
+	}
+
+	var pName string
+	if err := h.DB.QueryRow(`SELECT full_name FROM participants WHERE qr_token = ?`, strings.TrimSpace(body.QRToken)).Scan(&pName); err != nil {
+		return errJSON(c, fiber.StatusUnauthorized, "silakan login peserta terlebih dahulu")
+	}
+
+	var fn, upName, upDiv, capTxt, cat, catAt string
+	err = h.DB.QueryRow(`
+		SELECT file_name, uploader_name, uploader_division, caption, category, created_at
+		FROM photos WHERE id = ? AND is_approved = 1`, body.PhotoID).
+		Scan(&fn, &upName, &upDiv, &capTxt, &cat, &catAt)
+	if err != nil {
+		return errJSON(c, fiber.StatusNotFound, "foto tidak ditemukan atau sedang disembunyikan")
+	}
+
+	payload := fiber.Map{
+		"photo": fiber.Map{
+			"id":                body.PhotoID,
+			"url":               "/uploads/photos/" + fn,
+			"uploader_name":     upName,
+			"uploader_division": upDiv,
+			"caption":           capTxt,
+			"category":          cat,
+			"created_at":        catAt,
+		},
+		"triggered_by":    pName,
+		"triggered_at_ms": time.Now().UnixMilli(),
+	}
+	h.Hub.Broadcast("wall_spotlight", payload)
+	return okJSON(c, "Foto ditayangkan sebagai Spotlight di Photo Wall!", payload)
 }
 
 func (h *Handler) GetTimerState(c *fiber.Ctx) error {

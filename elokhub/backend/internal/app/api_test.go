@@ -606,4 +606,36 @@ func TestElokHubCoreFlowsAndSecurity(t *testing.T) {
 	if code != http.StatusOK || resList["data"] == nil {
 		t.Fatalf("admin list resolutions failed: code=%d resp=%v", code, resList)
 	}
+
+	// 16. Hybrid Photo Wall Config & Audience/Admin Spotlight
+	code, _ = doJSONReq(t, fiberApp, "PUT", "/api/admin/settings", adminJWT, map[string]string{
+		"wall_source_mode":              "OFFICIAL_FG",
+		"wall_animation_style":          "POLAROID_DROP",
+		"wall_interval_sec":             "8",
+		"wall_grid_limit":               "6",
+		"allow_audience_wall_spotlight": "true",
+	})
+	if code != http.StatusOK {
+		t.Fatalf("update wall settings failed: %d", code)
+	}
+	code, wallDataResp := doJSONReq(t, fiberApp, "GET", "/api/public/wall", "", nil)
+	if code != http.StatusOK {
+		t.Fatalf("get public wall failed: %d", code)
+	}
+	wallCfg := wallDataResp["data"].(map[string]interface{})["config"].(map[string]interface{})
+	if wallCfg["animation_style"] != "POLAROID_DROP" || wallCfg["source_mode"] != "OFFICIAL_FG" {
+		t.Fatalf("unexpected wall config: %v", wallCfg)
+	}
+	approvedPhotoID := int64(wallDataResp["data"].(map[string]interface{})["photos"].([]interface{})[0].(map[string]interface{})["id"].(float64))
+	code, _ = doJSONReq(t, fiberApp, "POST", "/api/public/wall/spotlight", "", map[string]interface{}{
+		"photo_id": approvedPhotoID,
+		"qr_token": yusufToken,
+	})
+	if code != http.StatusOK {
+		t.Fatalf("public wall spotlight failed: %d", code)
+	}
+	code, _ = doJSONReq(t, fiberApp, "POST", fmt.Sprintf("/api/admin/photos/%d/spotlight", approvedPhotoID), adminJWT, nil)
+	if code != http.StatusOK {
+		t.Fatalf("admin wall spotlight failed: %d", code)
+	}
 }

@@ -37,6 +37,7 @@ export const useEventStore = defineStore('event', () => {
     onTimerUpdated?: () => void
     onPPTUpdated?: () => void
     onAcaraChecklistUpdated?: () => void
+    onWallSpotlight?: (payload: any) => void
   }
   let activeCallbacks: SSECallbacks = {}
 
@@ -60,6 +61,8 @@ export const useEventStore = defineStore('event', () => {
       } else if (type === 'wall_updated') {
         await fetchPhotos()
         activeCallbacks.onWallUpdated?.()
+      } else if (type === 'wall_spotlight') {
+        activeCallbacks.onWallSpotlight?.(payload)
       } else if (type === 'settings_updated') {
         await fetchEventInfo()
         await fetchMaterials()
@@ -161,6 +164,17 @@ export const useEventStore = defineStore('event', () => {
 
     eventSource.addEventListener('wall_updated', () => {
       activeCallbacks.onWallUpdated?.()
+    })
+
+    eventSource.addEventListener('wall_spotlight', (e: MessageEvent) => {
+      try {
+        const parsed = JSON.parse(e.data)
+        if (parsed.payload) {
+          activeCallbacks.onWallSpotlight?.(parsed.payload)
+        }
+      } catch {
+        // ignore parse error
+      }
     })
 
     eventSource.addEventListener('quiz_updated', () => {
