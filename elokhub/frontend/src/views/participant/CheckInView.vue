@@ -162,11 +162,12 @@ onMounted(() => {
 
         <div v-else class="space-y-2">
           <button
-            v-for="p in filteredList"
+            v-for="(p, idx) in filteredList"
             :key="p.id"
             @click="selectParticipant(p)"
             :disabled="isAlreadyCheckedInActiveSession(p)"
-            class="w-full text-left p-3.5 rounded-2xl border transition-all flex items-center justify-between gap-3 shadow-xs"
+            :style="{ '--d': `${Math.min(idx * 35, 320)}ms` }"
+            class="elok-card-in w-full text-left p-3.5 rounded-2xl border transition-all flex items-center justify-between gap-3 shadow-xs"
             :class="
               isAlreadyCheckedInActiveSession(p)
                 ? 'bg-white/60 border-[#DCDFF2] opacity-75 cursor-not-allowed'
@@ -206,10 +207,11 @@ onMounted(() => {
     </div>
 
     <!-- Confirmation Modal -->
-    <div
-      v-if="selectedPerson"
-      class="fixed inset-0 z-50 bg-[#2B0942]/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-4"
-    >
+    <Transition name="elok-modal">
+      <div
+        v-if="selectedPerson"
+        class="fixed inset-0 z-50 bg-[#2B0942]/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-4"
+      >
       <div class="w-full max-w-sm rounded-3xl bg-white p-5 space-y-4 shadow-xl border border-[#DCDFF2]">
         <div class="flex items-start justify-between gap-2">
           <div>
@@ -242,6 +244,7 @@ onMounted(() => {
           </button>
         </div>
       </div>
-    </div>
+      </div>
+    </Transition>
   </div>
 </template>

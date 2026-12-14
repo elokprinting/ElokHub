@@ -192,7 +192,8 @@ onMounted(async () => {
       </div>
 
       <!-- FEED INSTAN -->
-      <div v-if="viewMode === 'feed'" class="space-y-3">
+      <Transition name="elok-tab" mode="out-in">
+      <div v-if="viewMode === 'feed'" key="gal-feed" class="space-y-3">
         <div class="flex gap-1.5 overflow-x-auto whitespace-nowrap pb-1">
           <button
             v-for="cat in categories"
@@ -210,9 +211,10 @@ onMounted(async () => {
         </div>
 
         <div
-          v-for="ph in eventStore.photos"
+          v-for="(ph, idx) in eventStore.photos"
           :key="ph.id"
-          class="rounded-3xl bg-white border border-[#DCDFF2] overflow-hidden shadow-xs"
+          :style="{ '--d': `${Math.min(idx * 45, 360)}ms` }"
+          class="elok-card-in rounded-3xl bg-white border border-[#DCDFF2] overflow-hidden shadow-xs"
         >
           <div class="px-4 py-2.5 flex items-center justify-between text-xs">
             <div class="min-w-0 truncate">
@@ -274,7 +276,7 @@ onMounted(async () => {
       </div>
 
       <!-- PHOTOBOOTH STRIP BUILDER -->
-      <div v-if="viewMode === 'photobooth'" class="space-y-4">
+      <div v-else-if="viewMode === 'photobooth'" key="gal-pb" class="space-y-4">
         <!-- Step 1: Select Photos -->
         <div class="p-4 rounded-2xl bg-white border border-[#DCDFF2] space-y-3 text-xs">
           <div class="flex items-center justify-between gap-2">
@@ -392,6 +394,7 @@ onMounted(async () => {
           </div>
         </div>
       </div>
+      </Transition>
     </div>
 
     <MobileBottomDock />

@@ -66,7 +66,8 @@ onMounted(async () => {
       </div>
 
       <!-- TAB 1: RUNDOWN -->
-      <div v-if="activeTab === 'rundown'" class="space-y-3">
+      <Transition name="elok-tab" mode="out-in">
+      <div v-if="activeTab === 'rundown'" key="rd-tab" class="space-y-3">
         <div class="flex gap-2">
           <button
             v-for="d in days"
@@ -81,9 +82,10 @@ onMounted(async () => {
 
         <div class="space-y-2.5">
           <div
-            v-for="it in filteredRundown"
+            v-for="(it, idx) in filteredRundown"
             :key="it.id"
-            class="p-3.5 rounded-2xl border transition-all"
+            :style="{ '--d': `${Math.min(idx * 35, 350)}ms` }"
+            class="elok-card-in p-3.5 rounded-2xl border transition-all"
             :class="it.is_active ? 'elok-deep-grad text-white border-transparent shadow-md' : 'bg-white border-[#DCDFF2]'"
           >
             <div class="flex items-center justify-between gap-2 text-xs">
@@ -110,7 +112,7 @@ onMounted(async () => {
       </div>
 
       <!-- TAB 2: INFO HOTEL & LO -->
-      <div v-if="activeTab === 'info' && eventStore.info" class="space-y-3">
+      <div v-else-if="activeTab === 'info' && eventStore.info" key="rd-info" class="space-y-3">
         <div class="p-4 rounded-2xl bg-white border border-[#DCDFF2] space-y-2.5 text-xs">
           <h2 class="text-sm font-bold text-[#2B0942] flex items-center gap-2">
             <PhMapPin :size="18" weight="duotone" class="text-[#911CCB]" />
@@ -158,7 +160,7 @@ onMounted(async () => {
       </div>
 
       <!-- TAB 3: GUDANG MATERI & BAHAN -->
-      <div v-if="activeTab === 'materials'" class="space-y-2.5">
+      <div v-else-if="activeTab === 'materials'" key="rd-mat" class="space-y-2.5">
         <div v-if="eventStore.materials.length === 0" class="p-6 rounded-2xl bg-white border border-[#DCDFF2] text-center text-xs text-[#6B5B7B]">
           Belum ada materi atau bahan yang dibagikan oleh panitia.
         </div>
@@ -183,6 +185,7 @@ onMounted(async () => {
           </a>
         </div>
       </div>
+      </Transition>
     </div>
 
     <MobileBottomDock />

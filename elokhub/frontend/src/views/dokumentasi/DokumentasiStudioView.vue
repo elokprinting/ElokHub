@@ -588,7 +588,8 @@ onUnmounted(() => {
       </nav>
 
       <!-- ================= TAB 1: BATCH UPLOAD & FULL GALLERY MODERATION ================= -->
-      <div v-if="activeTab === 'gallery'" class="grid grid-cols-1 lg:grid-cols-12 gap-4 text-xs">
+      <Transition name="elok-tab" mode="out-in">
+      <div v-if="activeTab === 'gallery'" key="doc-gallery" class="grid grid-cols-1 lg:grid-cols-12 gap-4 text-xs">
         <!-- Left Rail: Multi-Upload FG Andra & Google Drive Utama -->
         <div class="lg:col-span-4 space-y-4">
           <div class="bg-white rounded-3xl border border-[#DCDFF2] p-5 space-y-3 shadow-xs">
@@ -795,7 +796,7 @@ onUnmounted(() => {
       </div>
 
       <!-- ================= TAB 2: TOP FOTO TERFAVORIT ================= -->
-      <div v-if="activeTab === 'top'" class="bg-white rounded-3xl border border-[#DCDFF2] p-5 space-y-4 text-xs shadow-xs">
+      <div v-else-if="activeTab === 'top'" key="doc-top" class="bg-white rounded-3xl border border-[#DCDFF2] p-5 space-y-4 text-xs shadow-xs">
         <div>
           <h2 class="text-sm font-extrabold flex items-center gap-2">
             <Trophy class="w-4 h-4 text-amber-500" /> Peringkat Foto Terfavorit (Berdasarkan Apresiasi Peserta)
@@ -847,7 +848,7 @@ onUnmounted(() => {
       </div>
 
       <!-- ================= TAB 3: MODERASI RESOLUSI 2027 ================= -->
-      <div v-if="activeTab === 'resolutions'" class="bg-white rounded-3xl border border-[#DCDFF2] p-5 space-y-4 text-xs shadow-xs">
+      <div v-else-if="activeTab === 'resolutions'" key="doc-resolutions" class="bg-white rounded-3xl border border-[#DCDFF2] p-5 space-y-4 text-xs shadow-xs">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 class="text-sm font-extrabold flex items-center gap-2">
@@ -906,7 +907,7 @@ onUnmounted(() => {
       </div>
 
       <!-- ================= TAB 4: TARGET MOMEN DOKUMENTASI & LIVE REPORT ================= -->
-      <div v-if="activeTab === 'checklist'" class="bg-white rounded-3xl border border-[#DCDFF2] p-5 space-y-4 text-xs shadow-xs">
+      <div v-else-if="activeTab === 'checklist'" key="doc-checklist" class="bg-white rounded-3xl border border-[#DCDFF2] p-5 space-y-4 text-xs shadow-xs">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 class="text-sm font-extrabold flex items-center gap-2">
@@ -953,8 +954,10 @@ onUnmounted(() => {
           </div>
         </div>
       </div>
+      </Transition>
 
       <!-- MODAL EDIT METADATA FOTO -->
+      <Transition name="elok-modal">
       <div v-if="editingPhoto" class="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
         <div class="w-full max-w-md bg-white rounded-3xl p-5 space-y-3 text-xs shadow-2xl">
           <div class="flex items-center justify-between">
@@ -990,8 +993,10 @@ onUnmounted(() => {
           </div>
         </div>
       </div>
+      </Transition>
 
       <!-- MODAL TAMBAH TARGET MOMEN DOKUMENTASI -->
+      <Transition name="elok-modal">
       <div v-if="showNewCheckModal" class="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
         <div class="w-full max-w-md bg-white rounded-3xl p-5 space-y-3 text-xs shadow-2xl">
           <div class="flex items-center justify-between">
@@ -1012,6 +1017,7 @@ onUnmounted(() => {
           </div>
         </div>
       </div>
+      </Transition>
     </div>
   </div>
 </template>

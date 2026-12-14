@@ -910,7 +910,8 @@ onUnmounted(() => {
       </nav>
 
       <!-- ================= TAB 1: PRESENSI, ATK, QR & BROADCAST ================= -->
-      <div v-if="activeTab === 'attendance'" class="grid grid-cols-1 lg:grid-cols-12 gap-4 text-xs">
+      <Transition name="elok-tab" mode="out-in">
+      <div v-if="activeTab === 'attendance'" key="acara-attendance" class="grid grid-cols-1 lg:grid-cols-12 gap-4 text-xs">
         <!-- Left Rail: Sakelar Hari-H, 1-QR Poster, Broadcast & Breakdown Divisi -->
         <div class="lg:col-span-4 space-y-4">
           <div v-if="adminStore.dashboard" class="bg-white rounded-3xl border border-[#DCDFF2] p-5 space-y-3 shadow-xs">
@@ -1197,7 +1198,7 @@ onUnmounted(() => {
       </div>
 
       <!-- ================= TAB 2: CHECKLIST & PELAKSANAAN RUNDOWN ================= -->
-      <div v-if="activeTab === 'rundown'" class="space-y-4 text-xs">
+      <div v-else-if="activeTab === 'rundown'" key="acara-rundown" class="space-y-4 text-xs">
         <div class="bg-white rounded-3xl border border-[#DCDFF2] p-4 sm:p-5 space-y-4 shadow-xs">
           <div class="flex flex-wrap items-center justify-between gap-3">
             <div>
@@ -1392,7 +1393,7 @@ onUnmounted(() => {
       </div>
 
       <!-- ================= TAB 3: DENAH MEJA & FASILITAS ASTON ================= -->
-      <div v-if="activeTab === 'seating'" class="space-y-4 text-xs">
+      <div v-else-if="activeTab === 'seating'" key="acara-seating" class="space-y-4 text-xs">
         <div class="bg-white rounded-3xl border border-[#DCDFF2] p-4 sm:p-5 space-y-4 shadow-xs">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -1502,7 +1503,7 @@ onUnmounted(() => {
       </div>
 
       <!-- ================= TAB 4: 17 KAMAR & KELUARGA ================= -->
-      <div v-if="activeTab === 'rooms'" class="space-y-4 text-xs">
+      <div v-else-if="activeTab === 'rooms'" key="acara-rooms" class="space-y-4 text-xs">
         <div class="bg-white rounded-3xl border border-[#DCDFF2] p-4 flex flex-wrap items-center justify-between gap-2 shadow-xs">
           <div class="flex flex-wrap items-center gap-1.5">
             <button
@@ -1590,7 +1591,7 @@ onUnmounted(() => {
       </div>
 
       <!-- ================= TAB 5: CHECKLIST ASTON, KELUARGA & PERLENGKAPAN ================= -->
-      <div v-if="activeTab === 'checklist'" class="space-y-4 text-xs">
+      <div v-else-if="activeTab === 'checklist'" key="acara-checklist" class="space-y-4 text-xs">
         <div class="bg-white rounded-3xl border border-[#DCDFF2] p-4 sm:p-5 space-y-4 shadow-xs">
           <div class="flex flex-wrap items-center justify-between gap-3">
             <div>
@@ -1689,8 +1690,10 @@ onUnmounted(() => {
           </div>
         </div>
       </div>
+      </Transition>
 
       <!-- MODAL TAMBAH / EDIT PESERTA -->
+      <Transition name="elok-modal">
       <div v-if="showParticipantModal" class="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
         <div class="w-full max-w-md bg-white rounded-3xl p-5 space-y-3 text-xs shadow-2xl">
           <div class="flex items-center justify-between">
@@ -1726,8 +1729,10 @@ onUnmounted(() => {
           </div>
         </div>
       </div>
+      </Transition>
 
       <!-- MODAL EDIT RUNDOWN & REALISASI -->
+      <Transition name="elok-modal">
       <div v-if="editingRundown" class="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
         <div class="w-full max-w-md bg-white rounded-3xl p-5 space-y-3 text-xs shadow-2xl">
           <div class="flex items-center justify-between">
@@ -1773,8 +1778,10 @@ onUnmounted(() => {
           </div>
         </div>
       </div>
+      </Transition>
 
       <!-- MODAL TAMBAH SESI RUNDOWN -->
+      <Transition name="elok-modal">
       <div v-if="showNewRundownModal" class="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
         <div class="w-full max-w-md bg-white rounded-3xl p-5 space-y-3 text-xs shadow-2xl">
           <div class="flex items-center justify-between">
@@ -1797,8 +1804,10 @@ onUnmounted(() => {
           </div>
         </div>
       </div>
+      </Transition>
 
       <!-- MODAL TAMBAH / EDIT CHECKLIST ASTON & PERLENGKAPAN -->
+      <Transition name="elok-modal">
       <div v-if="showChecklistModal" class="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
         <div class="w-full max-w-md bg-white rounded-3xl p-5 space-y-3 text-xs shadow-2xl">
           <div class="flex items-center justify-between">
@@ -1822,6 +1831,7 @@ onUnmounted(() => {
           </div>
         </div>
       </div>
+      </Transition>
     </div>
   </div>
 </template>

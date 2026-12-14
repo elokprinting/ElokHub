@@ -32,14 +32,14 @@
 
 .stage-grand-enter-active {
   transition:
-    opacity 1.15s cubic-bezier(0.16, 1, 0.3, 1),
-    transform 1.2s cubic-bezier(0.16, 1, 0.3, 1);
+    opacity 1.4s cubic-bezier(0.16, 1, 0.3, 1),
+    transform 1.45s cubic-bezier(0.16, 1, 0.3, 1);
   will-change: opacity, transform;
 }
 .stage-grand-leave-active {
   transition:
-    opacity 0.65s cubic-bezier(0.45, 0, 0.55, 1),
-    transform 0.7s cubic-bezier(0.45, 0, 0.55, 1);
+    opacity 0.78s cubic-bezier(0.45, 0, 0.55, 1),
+    transform 0.82s cubic-bezier(0.45, 0, 0.55, 1);
   will-change: opacity, transform;
 }
 .stage-grand-enter-from {
@@ -59,14 +59,14 @@
 /* Nested Attribute Formal Dissolve */
 .attr-luxury-enter-active {
   transition:
-    opacity 0.85s cubic-bezier(0.16, 1, 0.3, 1),
-    transform 0.9s cubic-bezier(0.16, 1, 0.3, 1);
+    opacity 1.05s cubic-bezier(0.16, 1, 0.3, 1),
+    transform 1.1s cubic-bezier(0.16, 1, 0.3, 1);
   will-change: opacity, transform;
 }
 .attr-luxury-leave-active {
   transition:
-    opacity 0.55s cubic-bezier(0.45, 0, 0.55, 1),
-    transform 0.6s cubic-bezier(0.45, 0, 0.55, 1);
+    opacity 0.65s cubic-bezier(0.45, 0, 0.55, 1),
+    transform 0.7s cubic-bezier(0.45, 0, 0.55, 1);
   will-change: opacity, transform;
 }
 .attr-luxury-enter-from {
@@ -84,29 +84,29 @@
 
 /* Staggered Post-Transition Attribute Entrance Choreography (transform + opacity only) */
 .lux-rise {
-  animation: luxRise 0.95s cubic-bezier(0.16, 1, 0.3, 1) var(--d, 0ms) both;
+  animation: luxRise 1.15s cubic-bezier(0.16, 1, 0.3, 1) var(--d, 0ms) both;
 }
 .lux-down {
-  animation: luxDown 0.95s cubic-bezier(0.16, 1, 0.3, 1) var(--d, 0ms) both;
+  animation: luxDown 1.15s cubic-bezier(0.16, 1, 0.3, 1) var(--d, 0ms) both;
 }
 .lux-down-tracking {
-  animation: luxDownTracking 1.1s cubic-bezier(0.16, 1, 0.3, 1) var(--d, 0ms) both;
+  animation: luxDownTracking 1.3s cubic-bezier(0.16, 1, 0.3, 1) var(--d, 0ms) both;
 }
 .lux-slide-left {
-  animation: luxLeft 0.92s cubic-bezier(0.16, 1, 0.3, 1) var(--d, 0ms) both;
+  animation: luxLeft 1.12s cubic-bezier(0.16, 1, 0.3, 1) var(--d, 0ms) both;
 }
 .lux-slide-right {
-  animation: luxRight 0.92s cubic-bezier(0.16, 1, 0.3, 1) var(--d, 0ms) both;
+  animation: luxRight 1.12s cubic-bezier(0.16, 1, 0.3, 1) var(--d, 0ms) both;
 }
 .lux-zoom {
-  animation: luxZoom 1s cubic-bezier(0.16, 1, 0.3, 1) var(--d, 0ms) both;
+  animation: luxZoom 1.2s cubic-bezier(0.16, 1, 0.3, 1) var(--d, 0ms) both;
 }
 .lux-hero-zoom {
-  animation: luxHeroZoom 1.15s cubic-bezier(0.16, 1, 0.3, 1) var(--d, 0ms) both;
+  animation: luxHeroZoom 1.35s cubic-bezier(0.16, 1, 0.3, 1) var(--d, 0ms) both;
 }
 .lux-line {
   transform-origin: center;
-  animation: luxLine 1s cubic-bezier(0.22, 1, 0.36, 1) var(--d, 0ms) both;
+  animation: luxLine 1.2s cubic-bezier(0.22, 1, 0.36, 1) var(--d, 0ms) both;
 }
 
 @keyframes luxRise {

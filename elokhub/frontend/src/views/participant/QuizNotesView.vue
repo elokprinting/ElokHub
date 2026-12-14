@@ -147,9 +147,12 @@ onUnmounted(() => {
       </div>
 
       <!-- LIVE QUIZ TAB -->
-      <div v-if="activeTab === 'quiz' && quizData" class="space-y-3">
+      <Transition name="elok-tab" mode="out-in">
+      <div v-if="activeTab === 'quiz' && quizData" key="qz-live" class="space-y-3">
+        <Transition name="elok-tab" mode="out-in">
         <div
           v-if="quizData.state.status === 'IDLE'"
+          key="qz-idle"
           class="p-6 rounded-2xl bg-white border border-[#DCDFF2] text-center space-y-2.5 shadow-xs"
         >
           <div class="w-12 h-12 rounded-2xl bg-[#F3E8FF] text-[#661190] flex items-center justify-center mx-auto">
@@ -163,6 +166,7 @@ onUnmounted(() => {
 
         <div
           v-else-if="(quizData.state.status === 'QUESTION_OPEN' || quizData.state.status === 'ANSWER_REVEALED') && quizData.active_question"
+          :key="`qz-${quizData.state.status}-${quizData.active_question.id}`"
           class="p-4 rounded-2xl bg-white border border-[#DCDFF2] space-y-3.5 shadow-xs"
         >
           <div class="flex items-center justify-between text-xs">
@@ -218,6 +222,8 @@ onUnmounted(() => {
           </p>
           <p v-if="ansMsg" class="text-xs text-rose-600 font-semibold text-center">{{ ansMsg }}</p>
         </div>
+        <div v-else key="qz-lb-spacer"></div>
+        </Transition>
 
         <!-- Leaderboard -->
         <div
@@ -247,7 +253,7 @@ onUnmounted(() => {
       </div>
 
       <!-- NOTES & RESOLUTION TAB -->
-      <div v-if="activeTab === 'notes'" class="space-y-4">
+      <div v-else-if="activeTab === 'notes'" key="qz-notes" class="space-y-4">
         <div v-if="noteMsg" class="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold">
           {{ noteMsg }}
         </div>
@@ -306,6 +312,7 @@ onUnmounted(() => {
           </div>
         </div>
       </div>
+      </Transition>
     </div>
 
     <MobileBottomDock />

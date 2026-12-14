@@ -683,7 +683,8 @@ onUnmounted(() => {
       </div>
 
       <!-- TAB 0: KENDALI PROYEKTOR & DECK PPT -->
-      <div v-if="activeTab === 'stage'" class="grid grid-cols-1 lg:grid-cols-12 gap-4 text-xs">
+      <Transition name="elok-tab" mode="out-in">
+      <div v-if="activeTab === 'stage'" key="adm-stage" class="grid grid-cols-1 lg:grid-cols-12 gap-4 text-xs">
         <div class="lg:col-span-7 bg-white rounded-2xl border border-[#DCDFF2] p-5 space-y-4">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -779,7 +780,7 @@ onUnmounted(() => {
       </div>
 
       <!-- TAB 1: LIVE CONTROLS & 1-QR POSTER -->
-      <div v-if="activeTab === 'overview' && adminStore.dashboard" class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+      <div v-else-if="activeTab === 'overview' && adminStore.dashboard" key="adm-overview" class="grid grid-cols-1 lg:grid-cols-12 gap-4">
         <div class="lg:col-span-7 bg-white rounded-2xl border border-[#DCDFF2] p-5 space-y-4 text-xs">
           <h2 class="text-sm font-extrabold">Sakelar Hari-H &amp; Kerahasiaan</h2>
 
@@ -896,7 +897,7 @@ onUnmounted(() => {
       </div>
 
       <!-- TAB 2: ATTENDANCE CHECKLIST & CRUD PESERTA -->
-      <div v-if="activeTab === 'attendance'" class="bg-white rounded-2xl border border-[#DCDFF2] p-5 space-y-4 text-xs">
+      <div v-else-if="activeTab === 'attendance'" key="adm-attendance" class="bg-white rounded-2xl border border-[#DCDFF2] p-5 space-y-4 text-xs">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="flex flex-wrap items-center gap-2">
             <input
@@ -985,7 +986,7 @@ onUnmounted(() => {
       </div>
 
       <!-- TAB 3: TRACKER 17 KAMAR -->
-      <div v-if="activeTab === 'rooms'" class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+      <div v-else-if="activeTab === 'rooms'" key="adm-rooms" class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
         <div v-for="rm in adminStore.rooms" :key="rm.room_number" class="bg-white rounded-2xl border border-[#DCDFF2] p-4 space-y-2.5">
           <div class="flex items-center justify-between">
             <div class="font-extrabold text-sm text-[#661190] flex items-center gap-1.5">
@@ -1025,7 +1026,7 @@ onUnmounted(() => {
       </div>
 
       <!-- TAB 4: REMOTE TIMEKEEPER ADINDA & EDIT RUNDOWN -->
-      <div v-if="activeTab === 'timekeeper'" class="grid grid-cols-1 lg:grid-cols-12 gap-4 text-xs">
+      <div v-else-if="activeTab === 'timekeeper'" key="adm-timekeeper" class="grid grid-cols-1 lg:grid-cols-12 gap-4 text-xs">
         <div class="lg:col-span-5 bg-white rounded-2xl border border-[#DCDFF2] p-5 space-y-4">
           <div class="flex items-center justify-between gap-2">
             <h2 class="text-sm font-extrabold">Remote Timekeeper Adinda</h2>
@@ -1103,7 +1104,7 @@ onUnmounted(() => {
       </div>
 
       <!-- TAB 5: LIVE QUIZ CONTROLLER -->
-      <div v-if="activeTab === 'quiz'" class="grid grid-cols-1 lg:grid-cols-12 gap-4 text-xs">
+      <div v-else-if="activeTab === 'quiz'" key="adm-quiz" class="grid grid-cols-1 lg:grid-cols-12 gap-4 text-xs">
         <div class="lg:col-span-7 bg-white rounded-2xl border border-[#DCDFF2] p-5 space-y-3">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <h2 class="text-sm font-extrabold">Bank Soal &amp; Kontrol Panggung</h2>
@@ -1163,7 +1164,7 @@ onUnmounted(() => {
       </div>
 
       <!-- TAB OPERATOR: BANK MATERI, PPT & VIDEO -->
-      <div v-if="activeTab === 'materials'" class="grid grid-cols-1 lg:grid-cols-12 gap-4 text-xs">
+      <div v-else-if="activeTab === 'materials'" key="adm-materials" class="grid grid-cols-1 lg:grid-cols-12 gap-4 text-xs">
         <div class="lg:col-span-5 bg-white rounded-2xl border border-[#DCDFF2] p-5 space-y-3">
           <h2 class="text-sm font-extrabold flex items-center gap-2">
             <PhFolderOpen :size="18" weight="duotone" class="text-[#911CCB]" />
@@ -1217,7 +1218,7 @@ onUnmounted(() => {
       </div>
 
       <!-- ROLE DOKUMENTASI: FOTO RESMI FG ANDRA, WALL & ARSIP DRIVE -->
-      <div v-if="activeTab === 'dokumentasi'" class="space-y-4 text-xs">
+      <div v-else-if="activeTab === 'dokumentasi'" key="adm-doc" class="space-y-4 text-xs">
         <div class="bg-white rounded-2xl border border-[#DCDFF2] p-4 flex flex-wrap items-center justify-between gap-3">
           <div class="flex flex-wrap items-center gap-2">
             <RouterLink to="/dokumentasi" class="px-3.5 py-2 rounded-xl elok-purple-grad text-white font-bold flex items-center gap-1.5">
@@ -1300,9 +1301,11 @@ onUnmounted(() => {
           </div>
         </div>
       </div>
+      </Transition>
     </div>
 
     <!-- Modal Tambah/Edit Peserta -->
+    <Transition name="elok-modal">
     <div v-if="showParticipantModal" class="fixed inset-0 z-50 bg-[#2B0942]/50 backdrop-blur-xs flex items-center justify-center p-4">
       <div class="w-full max-w-md rounded-3xl bg-white p-5 space-y-3 text-xs border border-[#DCDFF2] shadow-xl">
         <div class="flex items-center justify-between">
@@ -1335,8 +1338,10 @@ onUnmounted(() => {
         </button>
       </div>
     </div>
+    </Transition>
 
     <!-- Modal Edit Rundown Item -->
+    <Transition name="elok-modal">
     <div v-if="editingRundown" class="fixed inset-0 z-50 bg-[#2B0942]/50 backdrop-blur-xs flex items-center justify-center p-4">
       <div class="w-full max-w-md rounded-3xl bg-white p-5 space-y-3 text-xs border border-[#DCDFF2] shadow-xl">
         <div class="flex items-center justify-between">
@@ -1360,6 +1365,7 @@ onUnmounted(() => {
         </button>
       </div>
     </div>
+    </Transition>
 
     <!-- Non-shifting Floating Status Toast -->
     <Transition name="toast-slide">
@@ -1376,9 +1382,11 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
-.toast-slide-enter-active,
+.toast-slide-enter-active {
+  transition: all 0.44s cubic-bezier(0.16, 1, 0.3, 1);
+}
 .toast-slide-leave-active {
-  transition: all 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: all 0.28s ease;
 }
 .toast-slide-enter-from,
 .toast-slide-leave-to {

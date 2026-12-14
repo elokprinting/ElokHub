@@ -1502,7 +1502,8 @@ onUnmounted(() => {
           </div>
 
           <!-- TAB 1: SLIDE & MATERI (Auto Full-HD PPTX Render + Exported PNG/JPG + Theme Extractor) -->
-          <div v-show="studioTab === 'slides'" class="space-y-4">
+          <Transition name="elok-tab" mode="out-in">
+          <div v-if="studioTab === 'slides'" key="tab-slides" class="space-y-4">
             <div class="bg-white rounded-2xl border border-[#DCDFF2] p-5 space-y-3.5 shadow-xs">
               <div class="flex items-start justify-between gap-3">
                 <div class="flex items-start gap-2.5">
@@ -1701,7 +1702,7 @@ onUnmounted(() => {
           </div>
 
           <!-- TAB 2: TEMA BACKGROUND, REUSABLE GRAND LAUNCHING & BANNER -->
-          <div v-show="studioTab === 'theme'" class="space-y-4">
+          <div v-else-if="studioTab === 'theme'" key="tab-theme" class="space-y-4">
             <!-- Stage Atmosphere & Theme From File -->
             <div class="bg-white rounded-2xl border border-[#DCDFF2] p-5 space-y-4 shadow-xs">
               <div class="flex flex-wrap items-center justify-between gap-3">
@@ -1887,7 +1888,7 @@ onUnmounted(() => {
           </div>
 
           <!-- TAB 3: RUNDOWN (IMPORT EXCEL XLSX / CSV + INLINE EDIT) -->
-          <div v-show="studioTab === 'rundown'" class="space-y-4">
+          <div v-else-if="studioTab === 'rundown'" key="tab-rundown" class="space-y-4">
             <div class="bg-white rounded-2xl border border-[#DCDFF2] p-5 space-y-4 shadow-xs">
               <div class="flex flex-wrap items-start justify-between gap-3">
                 <div class="flex items-start gap-2.5">
@@ -1982,7 +1983,7 @@ onUnmounted(() => {
           </div>
 
           <!-- TAB 4: QUIZ STUDIO (IMPORT EXCEL + BUAT SOAL LANGSUNG + KENDALI STAGE) -->
-          <div v-show="studioTab === 'quiz'" class="space-y-4">
+          <div v-else-if="studioTab === 'quiz'" key="tab-quiz" class="space-y-4">
             <!-- Live Quiz Control Dock -->
             <div class="bg-white rounded-2xl border border-[#DCDFF2] p-5 space-y-3.5 shadow-xs">
               <div class="flex flex-wrap items-center justify-between gap-3">
@@ -2155,12 +2156,14 @@ onUnmounted(() => {
               </div>
             </div>
           </div>
+          </Transition>
         </div>
       </div>
     </div>
 
     <!-- Modal Edit Slide -->
-    <div v-if="editingSlide" class="fixed inset-0 z-50 bg-[#2B0942]/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <Transition name="elok-modal">
+      <div v-if="editingSlide" class="fixed inset-0 z-50 bg-[#2B0942]/50 backdrop-blur-xs flex items-center justify-center p-4">
       <div class="w-full max-w-lg rounded-3xl bg-white p-5 space-y-3 text-xs border border-[#DCDFF2] shadow-xl">
         <div class="flex items-center justify-between">
           <h3 class="text-sm font-extrabold">Edit Slide #{{ editingSlide.slide_number }}</h3>
@@ -2189,7 +2192,8 @@ onUnmounted(() => {
           Simpan Perubahan Slide
         </button>
       </div>
-    </div>
+      </div>
+    </Transition>
 
     <!-- Non-shifting Floating Status Toast -->
     <Transition name="toast-slide">
@@ -2206,18 +2210,22 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
-.toast-slide-enter-active,
+.toast-slide-enter-active {
+  transition: all 0.44s cubic-bezier(0.16, 1, 0.3, 1);
+}
 .toast-slide-leave-active {
-  transition: all 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: all 0.28s ease;
 }
 .toast-slide-enter-from,
 .toast-slide-leave-to {
   opacity: 0;
   transform: translateY(12px) scale(0.96);
 }
-.mini-morph-enter-active,
+.mini-morph-enter-active {
+  transition: all 0.56s cubic-bezier(0.16, 1, 0.3, 1);
+}
 .mini-morph-leave-active {
-  transition: all 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: all 0.32s cubic-bezier(0.45, 0, 0.55, 1);
 }
 .mini-morph-enter-from {
   opacity: 0;

@@ -126,7 +126,8 @@ onMounted(async () => {
       <!-- Live Announcement Pill -->
       <div
         v-if="eventStore.info?.live_announcement"
-        class="p-3 rounded-2xl bg-white/95 border border-[#661190]/15 shadow-xs flex items-start gap-2.5"
+        style="--d: 40ms"
+        class="elok-card-in p-3 rounded-2xl bg-white/95 border border-[#661190]/15 shadow-xs flex items-start gap-2.5"
       >
         <div class="w-8 h-8 rounded-xl bg-[#911CCB]/12 text-[#911CCB] flex items-center justify-center shrink-0">
           <PhMegaphone :size="18" weight="duotone" />
@@ -141,7 +142,7 @@ onMounted(async () => {
       </div>
 
       <!-- Digital E-Pass Hero Card -->
-      <div class="p-4 rounded-3xl elok-deep-grad text-white shadow-lg space-y-4">
+      <div style="--d: 100ms" class="elok-card-in p-4 rounded-3xl elok-deep-grad text-white shadow-lg space-y-4">
         <div class="flex items-start justify-between gap-2">
           <div>
             <span class="text-[11px] uppercase tracking-widest text-[#E9D5FF] font-semibold">Kartu Akses Peserta</span>
@@ -214,7 +215,8 @@ onMounted(async () => {
       <!-- GajiHub Reminder ONLY for Tim Elok -->
       <div
         v-if="pass.show_gajihub_reminder"
-        class="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 flex items-start gap-2.5 text-xs"
+        style="--d: 170ms"
+        class="elok-card-in p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 flex items-start gap-2.5 text-xs"
       >
         <PhCheckCircle :size="18" weight="duotone" class="text-amber-600 shrink-0 mt-0.5" />
         <div>
@@ -224,7 +226,7 @@ onMounted(async () => {
       </div>
 
       <!-- Room Reveal & Key Handover Card -->
-      <div class="p-4 rounded-2xl bg-white border border-[#DCDFF2] shadow-xs space-y-2.5">
+      <div style="--d: 240ms" class="elok-card-in p-4 rounded-2xl bg-white border border-[#DCDFF2] shadow-xs space-y-2.5">
         <div class="flex items-center justify-between">
           <div class="flex items-center gap-2.5">
             <div class="w-9 h-9 rounded-xl bg-[#911CCB]/12 text-[#661190] flex items-center justify-center">

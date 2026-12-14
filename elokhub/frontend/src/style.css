@@ -42,3 +42,179 @@ html, body {
 .bottom-dock-safe {
   bottom: max(0.75rem, env(safe-area-inset-bottom, 0.75rem));
 }
+
+/* ============================================================================
+   ELOKHUB GLOBAL MOTION SYSTEM (GPU-Only Transform + Opacity, Lengthened Tempo)
+   ============================================================================ */
+
+/* 1. Route Page Transitions */
+.elok-page-enter-active {
+  transition:
+    opacity 0.65s cubic-bezier(0.16, 1, 0.3, 1),
+    transform 0.68s cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: opacity, transform;
+}
+.elok-page-leave-active {
+  transition:
+    opacity 0.38s cubic-bezier(0.45, 0, 0.55, 1),
+    transform 0.4s cubic-bezier(0.45, 0, 0.55, 1);
+  will-change: opacity, transform;
+}
+.elok-page-enter-from {
+  opacity: 0;
+  transform: translate3d(0, 16px, 0) scale(0.992);
+}
+.elok-page-enter-to,
+.elok-page-leave-from {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1);
+}
+.elok-page-leave-to {
+  opacity: 0;
+  transform: translate3d(0, -10px, 0) scale(0.994);
+}
+
+/* 2. Tab & Panel Switching Transitions */
+.elok-tab-enter-active {
+  transition:
+    opacity 0.52s cubic-bezier(0.16, 1, 0.3, 1),
+    transform 0.54s cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: opacity, transform;
+}
+.elok-tab-leave-active {
+  transition:
+    opacity 0.28s cubic-bezier(0.45, 0, 0.55, 1),
+    transform 0.3s cubic-bezier(0.45, 0, 0.55, 1);
+  will-change: opacity, transform;
+}
+.elok-tab-enter-from {
+  opacity: 0;
+  transform: translate3d(0, 12px, 0) scale(0.992);
+}
+.elok-tab-leave-to {
+  opacity: 0;
+  transform: translate3d(0, -8px, 0) scale(0.995);
+}
+
+/* 3. Modal & Overlay Dialog Transitions */
+.elok-modal-enter-active {
+  transition: opacity 0.44s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.elok-modal-leave-active {
+  transition: opacity 0.28s cubic-bezier(0.45, 0, 0.55, 1);
+}
+.elok-modal-enter-from,
+.elok-modal-leave-to {
+  opacity: 0;
+}
+.elok-modal-enter-active > div {
+  transition:
+    transform 0.48s cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 0.44s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.elok-modal-leave-active > div {
+  transition:
+    transform 0.28s cubic-bezier(0.45, 0, 0.55, 1),
+    opacity 0.26s ease;
+}
+.elok-modal-enter-from > div {
+  opacity: 0;
+  transform: translate3d(0, 18px, 0) scale(0.95);
+}
+.elok-modal-leave-to > div {
+  opacity: 0;
+  transform: translate3d(0, 10px, 0) scale(0.96);
+}
+
+/* 4. List & Card Staggered Entrance */
+.elok-card-in {
+  animation: elokCardIn 0.62s cubic-bezier(0.16, 1, 0.3, 1) var(--d, 0ms) both;
+}
+@keyframes elokCardIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.988);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+/* 5. Toast Slide Motion */
+.toast-slide-enter-active {
+  transition:
+    opacity 0.42s cubic-bezier(0.16, 1, 0.3, 1),
+    transform 0.46s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.toast-slide-leave-active {
+  transition:
+    opacity 0.28s ease,
+    transform 0.3s ease;
+}
+.toast-slide-enter-from,
+.toast-slide-leave-to {
+  opacity: 0;
+  transform: translate3d(0, 14px, 0) scale(0.96);
+}
+
+/* 6. Unified Smooth Tactile Motion for All Buttons, Links & Inputs */
+button,
+a,
+[role="button"],
+input,
+select,
+textarea {
+  transition-property: transform, background-color, border-color, color, box-shadow, opacity;
+  transition-duration: 360ms;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (hover: hover) {
+  button:not(:disabled):hover,
+  a[class*="rounded"]:hover {
+    transform: translate3d(0, -1.5px, 0);
+  }
+}
+
+button:not(:disabled):active,
+a[class*="rounded"]:active {
+  transform: translate3d(0, 0, 0) scale(0.965);
+  transition-duration: 160ms;
+}
+
+button.elok-purple-grad,
+a.elok-purple-grad {
+  position: relative;
+  overflow: hidden;
+}
+button.elok-purple-grad::after,
+a.elok-purple-grad::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(110deg, transparent 20%, rgba(255, 255, 255, 0.24) 50%, transparent 80%);
+  transform: translate3d(-120%, 0, 0);
+  transition: transform 650ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+@media (hover: hover) {
+  button.elok-purple-grad:not(:disabled):hover::after,
+  a.elok-purple-grad:hover::after {
+    transform: translate3d(120%, 0, 0);
+  }
+}
+
+input:focus,
+select:focus,
+textarea:focus {
+  box-shadow: 0 0 0 3px rgba(145, 28, 203, 0.14);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
