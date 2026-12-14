@@ -109,6 +109,15 @@ func TestElokHubCoreFlowsAndSecurity(t *testing.T) {
 	}
 	yusufID := int64(yusuf["id"].(float64))
 
+	// 3b. Pendamping/Keluarga must be excluded from public /checkin lookup
+	code, pendLookup := doJSONReq(t, fiberApp, "GET", "/api/public/participants/lookup?q=Meiza", "", nil)
+	if code != http.StatusOK {
+		t.Fatalf("pendamping lookup status=%d", code)
+	}
+	if pendItems := pendLookup["data"].([]interface{}); len(pendItems) != 0 {
+		t.Fatalf("expected PENDAMPING to be excluded from public checkin lookup, got %d items", len(pendItems))
+	}
+
 	// 4. 1-QR Self Check-In + Room Reveal Lock (must hide room before 17.00)
 	code, checkin := doJSONReq(t, fiberApp, "POST", "/api/public/checkin/self", "", map[string]interface{}{
 		"participant_id": yusufID,
@@ -197,6 +206,26 @@ func TestElokHubCoreFlowsAndSecurity(t *testing.T) {
 		arr := resp["data"].([]interface{})
 		if len(arr) < ep.minLen {
 			t.Errorf("%s expected >= %d items, got %d", ep.path, ep.minLen, len(arr))
+		}
+		if ep.path == "/api/admin/participants" {
+			var pendID int64
+			for _, raw := range arr {
+				pm := raw.(map[string]interface{})
+				if pm["participant_type"] == "PENDAMPING" {
+					pendID = int64(pm["id"].(float64))
+					break
+				}
+			}
+			if pendID == 0 {
+				t.Fatalf("expected a seeded PENDAMPING participant in admin list")
+			}
+			code, _ = doJSONReq(t, fiberApp, "POST", "/api/public/checkin/self", "", map[string]interface{}{
+				"participant_id": pendID,
+				"session_code":   "MORNING",
+			})
+			if code != http.StatusForbidden {
+				t.Errorf("expected 403 when PENDAMPING attempts self check-in, got %d", code)
+			}
 		}
 	}
 	code, _ = doJSONReq(t, fiberApp, "GET", "/api/admin/dashboard", adminJWT, nil)

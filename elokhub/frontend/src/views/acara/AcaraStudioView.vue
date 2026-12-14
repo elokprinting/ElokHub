@@ -132,7 +132,13 @@ async function sendQuickBanner(text: string) {
 }
 
 // Metrics & Quorum 50%
-const totalPax = computed(() => adminStore.dashboard?.total_participants || adminStore.participants.length || 0)
+const totalPax = computed(
+  () =>
+    adminStore.dashboard?.tim_elok_count ||
+    adminStore.participants.filter((p) => p.participant_type !== 'PENDAMPING').length ||
+    adminStore.dashboard?.total_participants ||
+    0
+)
 const morningCount = computed(() => adminStore.dashboard?.morning_count || 0)
 const nightCount = computed(() => adminStore.dashboard?.night_count || 0)
 const atkCount = computed(() => adminStore.dashboard?.atk_count || 0)
@@ -173,9 +179,9 @@ const filteredParticipants = computed(() => {
       p.table_label?.toLowerCase().includes(q) ||
       p.room_number?.toLowerCase().includes(q)
     if (!matchText) return false
-    if (attendanceFilter.value === 'UNCHECKED_MORNING') return !p.morning_checked_in
-    if (attendanceFilter.value === 'UNCHECKED_NIGHT') return !p.night_checked_in
-    if (attendanceFilter.value === 'UNCHECKED_ATK') return !p.atk_received
+    if (attendanceFilter.value === 'UNCHECKED_MORNING') return p.participant_type !== 'PENDAMPING' && !p.morning_checked_in
+    if (attendanceFilter.value === 'UNCHECKED_NIGHT') return p.participant_type !== 'PENDAMPING' && !p.night_checked_in
+    if (attendanceFilter.value === 'UNCHECKED_ATK') return p.participant_type !== 'PENDAMPING' && !p.atk_received
     if (attendanceFilter.value === 'PENDAMPING') return p.participant_type === 'PENDAMPING'
     return true
   })
@@ -1155,7 +1161,14 @@ onUnmounted(() => {
                       </div>
                     </td>
                     <td class="py-2.5 px-2 text-center">
+                      <span
+                        v-if="p.participant_type === 'PENDAMPING'"
+                        class="px-2 py-1 rounded-lg bg-amber-50 text-amber-800 text-[11px] font-semibold"
+                      >
+                        Bebas Absen
+                      </span>
                       <button
+                        v-else
                         @click="adminStore.toggleAttendance(p.id, 'MORNING', !p.morning_checked_in)"
                         class="px-2.5 py-1.5 rounded-lg font-bold transition-all"
                         :class="p.morning_checked_in ? 'bg-emerald-100 text-emerald-800' : 'bg-[#F4F2FA] text-[#6B5B7B] hover:bg-emerald-50'"
@@ -1164,7 +1177,14 @@ onUnmounted(() => {
                       </button>
                     </td>
                     <td class="py-2.5 px-2 text-center">
+                      <span
+                        v-if="p.participant_type === 'PENDAMPING'"
+                        class="px-2 py-1 rounded-lg bg-amber-50 text-amber-800 text-[11px] font-semibold"
+                      >
+                        Bebas Absen
+                      </span>
                       <button
+                        v-else
                         @click="adminStore.toggleAttendance(p.id, 'NIGHT', !p.night_checked_in)"
                         class="px-2.5 py-1.5 rounded-lg font-bold transition-all"
                         :class="p.night_checked_in ? 'bg-[#F3E8FF] text-[#661190]' : 'bg-[#F4F2FA] text-[#6B5B7B] hover:bg-[#F3E8FF]/60'"

@@ -148,7 +148,8 @@ func (h *Handler) LookupParticipants(c *fiber.Ctx) error {
 			EXISTS(SELECT 1 FROM attendances a WHERE a.participant_id = p.id AND a.session_code = 'MORNING') AS m_in,
 			EXISTS(SELECT 1 FROM attendances a WHERE a.participant_id = p.id AND a.session_code = 'NIGHT') AS n_in
 		FROM participants p
-		WHERE (? = '' OR LOWER(p.full_name) LIKE '%' || LOWER(?) || '%' OR LOWER(p.division) LIKE '%' || LOWER(?) || '%')
+		WHERE UPPER(p.participant_type) != 'PENDAMPING'
+		  AND (? = '' OR LOWER(p.full_name) LIKE '%' || LOWER(?) || '%' OR LOWER(p.division) LIKE '%' || LOWER(?) || '%')
 		ORDER BY p.full_name ASC`, q, q, q)
 	if err != nil {
 		return errJSON(c, fiber.StatusInternalServerError, "gagal mencari peserta")
@@ -206,6 +207,9 @@ func (h *Handler) SelfCheckIn(c *fiber.Ctx) error {
 	}
 	if err != nil {
 		return errJSON(c, fiber.StatusNotFound, "peserta tidak ditemukan")
+	}
+	if strings.EqualFold(pType, "PENDAMPING") {
+		return errJSON(c, fiber.StatusForbidden, "Peserta berstatus Pendamping/Keluarga tidak perlu melakukan absensi.")
 	}
 
 	var alreadyCount int

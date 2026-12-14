@@ -39,9 +39,10 @@ function isAlreadyCheckedInActiveSession(p: ParticipantLookupItem) {
 }
 
 const filteredList = computed(() => {
+  const activeOnly = list.value.filter((p) => p.participant_type?.toUpperCase() !== 'PENDAMPING')
   const q = search.value.trim().toLowerCase()
-  if (!q) return list.value
-  return list.value.filter(
+  if (!q) return activeOnly
+  return activeOnly.filter(
     (p) => p.full_name.toLowerCase().includes(q) || p.division.toLowerCase().includes(q)
   )
 })
@@ -121,7 +122,7 @@ onMounted(() => {
           <span class="truncate">{{ eventStore.info?.venue_name }}</span>
         </div>
         <p class="text-sm font-bold leading-snug">
-          {{ checkinEnabled ? 'Pilih nama Anda di bawah untuk mencatat kehadiran (1x per sesi) dan membuka Kartu Akses.' : 'Presensi QR sedang ditutup oleh panitia.' }}
+          {{ checkinEnabled ? 'Pilih nama karyawan (Tim Elok) di bawah untuk mencatat kehadiran (1x per sesi) dan membuka Kartu Akses. Pendamping/Keluarga tidak perlu absen.' : 'Presensi QR sedang ditutup oleh panitia.' }}
         </p>
       </div>
 
@@ -146,7 +147,7 @@ onMounted(() => {
           <input
             v-model="search"
             type="text"
-            placeholder="Cari nama atau divisi Anda..."
+            placeholder="Cari nama karyawan atau divisi..."
             class="w-full pl-10 pr-4 py-3 rounded-2xl bg-white border border-[#DCDFF2] text-sm focus:outline-none focus:border-[#911CCB] shadow-xs"
           />
         </div>

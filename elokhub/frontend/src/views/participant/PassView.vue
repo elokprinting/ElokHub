@@ -172,8 +172,17 @@ onMounted(async () => {
           </div>
         </div>
 
-        <!-- Attendance Pagi & Malam Status -->
-        <div class="grid grid-cols-2 gap-2.5">
+        <!-- Attendance Pagi & Malam Status (Pendamping/Keluarga bebas absensi) -->
+        <div
+          v-if="pass.participant_type === 'PENDAMPING'"
+          class="rounded-xl bg-white/10 px-3 py-2.5 text-xs text-[#FDE68A] font-semibold flex items-center justify-between gap-2"
+        >
+          <span>Status Presensi</span>
+          <span class="px-2.5 py-0.5 rounded-lg bg-emerald-500/20 text-emerald-200 font-bold">
+            Bebas Absensi (Pendamping)
+          </span>
+        </div>
+        <div v-else class="grid grid-cols-2 gap-2.5">
           <div class="rounded-xl bg-white/10 px-3 py-2 flex items-center justify-between">
             <span class="text-xs font-semibold">Sesi Pagi</span>
             <span v-if="pass.morning_checked_in" class="text-xs font-bold text-emerald-300 flex items-center gap-1">
