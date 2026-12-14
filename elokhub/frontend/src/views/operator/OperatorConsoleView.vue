@@ -925,11 +925,11 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="min-h-[100dvh] elok-grid-bg text-[#2B0942] p-3 sm:p-6 pb-20">
+  <div class="min-h-[100dvh] elok-grid-bg text-[#2B0942] p-3 sm:p-6 pb-20 overflow-x-hidden">
     <div class="max-w-7xl mx-auto space-y-4">
       <!-- Top Studio Director Header -->
       <header class="bg-white rounded-2xl border border-[#DCDFF2] p-4 shadow-xs space-y-3">
-        <div class="flex items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center justify-between gap-3">
           <div class="flex items-center gap-3 min-w-0">
             <div class="w-10 h-10 rounded-xl elok-purple-grad text-white flex items-center justify-center shrink-0 shadow-xs">
               <MonitorPlay class="w-5 h-5" />
@@ -942,7 +942,7 @@ onUnmounted(() => {
             </div>
           </div>
 
-          <div class="flex items-center gap-2 shrink-0">
+          <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
             <RouterLink
               to="/acara"
               class="px-3 py-2 rounded-xl bg-[#F4F2FA] hover:bg-[#E9D5FF]/60 text-[#661190] text-xs font-bold flex items-center gap-1.5 whitespace-nowrap"
@@ -971,15 +971,15 @@ onUnmounted(() => {
         </div>
 
         <div class="pt-3 border-t border-[#DCDFF2]/70 flex flex-wrap items-center justify-between gap-2 text-xs">
-          <div class="flex flex-wrap items-center gap-2">
+          <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
             <RouterLink
               to="/stage"
               target="_blank"
-              class="px-3.5 py-2 rounded-xl elok-purple-grad text-white font-bold flex items-center gap-1.5 shadow-xs whitespace-nowrap"
+              class="px-3.5 py-2 rounded-xl elok-purple-grad text-white font-bold flex items-center justify-center gap-1.5 shadow-xs whitespace-nowrap w-full sm:w-auto"
             >
               <MonitorPlay class="w-4 h-4" /> Buka Layar Proyektor
             </RouterLink>
-            <div class="inline-flex items-center rounded-xl bg-[#F4F2FA] p-1 gap-1 border border-[#DCDFF2]/80">
+            <div class="flex flex-wrap items-center rounded-xl bg-[#F4F2FA] p-1 gap-1 border border-[#DCDFF2]/80 w-full sm:w-auto">
               <RouterLink to="/wall" target="_blank" class="px-2.5 py-1.5 rounded-lg hover:bg-white text-[#661190] font-bold flex items-center gap-1.5 whitespace-nowrap">
                 <Aperture class="w-3.5 h-3.5" /> Photo Wall
               </RouterLink>
@@ -1005,7 +1005,7 @@ onUnmounted(() => {
         <div class="lg:col-span-5 space-y-4">
           <!-- 1. WYSIWYG Live Stage Monitor -->
           <div class="bg-white rounded-2xl border border-[#DCDFF2] p-4 space-y-3 shadow-xs">
-            <div class="flex items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center justify-between gap-2">
               <div class="font-extrabold text-sm flex items-center gap-2">
                 <span class="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
                   <Radio class="w-4 h-4" />
@@ -1337,7 +1337,7 @@ onUnmounted(() => {
 
           <!-- 2. Integrated Web Timer (Custom Duration + Rundown Session Sync) -->
           <div class="bg-white rounded-2xl border border-[#DCDFF2] p-4 space-y-3 shadow-xs">
-            <div class="flex items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center justify-between gap-2">
               <h2 class="text-sm font-extrabold flex items-center gap-2">
                 <span class="w-7 h-7 rounded-lg bg-[#F3E8FF] text-[#661190] flex items-center justify-center">
                   <Clock class="w-4 h-4" />
