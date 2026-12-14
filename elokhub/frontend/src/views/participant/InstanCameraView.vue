@@ -121,7 +121,7 @@ onMounted(async () => {
     style="padding-bottom: max(1.5rem, env(safe-area-inset-bottom, 1.5rem))"
   >
     <!-- Top Bar -->
-    <div class="max-w-md w-full mx-auto flex items-center justify-between">
+    <div class="max-w-md md:max-w-2xl w-full mx-auto flex items-center justify-between">
       <button
         @click="router.push('/')"
         class="w-10 h-10 rounded-full bg-white/10 flex items-center justify-center hover:bg-white/20"
@@ -159,9 +159,9 @@ onMounted(async () => {
     </div>
 
     <!-- Center Squircle Viewfinder / Preview -->
-    <div class="max-w-md w-full mx-auto flex flex-col items-center justify-center my-3 space-y-3">
+    <div class="max-w-md md:max-w-2xl w-full mx-auto flex flex-col items-center justify-center my-3 space-y-3">
       <div
-        class="relative w-72 h-72 sm:w-80 sm:h-80 rounded-[48px] overflow-hidden border-2 border-[#AF6CDA]/55 bg-[#171222] shadow-[0_0_55px_rgba(145,28,203,0.3)] flex items-center justify-center"
+        class="relative w-72 h-72 sm:w-80 sm:h-80 md:w-96 md:h-96 rounded-[48px] overflow-hidden border-2 border-[#AF6CDA]/55 bg-[#171222] shadow-[0_0_55px_rgba(145,28,203,0.3)] flex items-center justify-center"
       >
         <Transition name="elok-tab" mode="out-in">
           <img
@@ -248,7 +248,7 @@ onMounted(async () => {
     </div>
 
     <!-- Bottom Controls + Horizontal Instagram-Style Tag Strip (No Native Dropdown) -->
-    <div class="max-w-md w-full mx-auto flex flex-col items-center space-y-4">
+    <div class="max-w-md md:max-w-xl w-full mx-auto flex flex-col items-center space-y-4">
       <div v-if="!capturedUrl" class="flex items-center justify-center gap-6">
         <button
           @click="cam.timerEnabled.value = !cam.timerEnabled.value"

@@ -97,18 +97,18 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="min-h-[100dvh] elok-grid-bg text-[#2B0942] px-4 pt-4 pb-safe-dock">
-    <div v-if="pass" class="max-w-md mx-auto space-y-3.5">
+  <div class="min-h-[100dvh] elok-grid-bg text-[#2B0942] px-4 sm:px-6 lg:px-8 pt-4 sm:pt-7 pb-safe-dock">
+    <div v-if="pass" class="max-w-5xl mx-auto space-y-4">
       <!-- Top Bar -->
-      <div class="flex items-center justify-between">
+      <div class="flex items-center justify-between gap-3">
         <div>
           <div class="text-[11px] font-extrabold tracking-wider uppercase text-[#911CCB]">ELOK CREATIVE · XPANSION 2027</div>
-          <div class="text-xs text-[#6B5B7B]">{{ eventStore.info?.venue_name }}</div>
+          <div class="text-xs sm:text-sm text-[#6B5B7B]">{{ eventStore.info?.venue_name }}</div>
         </div>
         <div class="flex items-center gap-2">
           <button
             @click="switchParticipant"
-            class="px-2.5 py-1.5 rounded-xl bg-white border border-[#DCDFF2] text-xs font-semibold text-[#6B5B7B] flex items-center gap-1"
+            class="px-3 py-1.5 rounded-xl bg-white border border-[#DCDFF2] text-xs font-semibold text-[#6B5B7B] flex items-center gap-1"
           >
             <PhSwap :size="14" weight="bold" /> Ganti
           </button>
@@ -121,6 +121,10 @@ onMounted(async () => {
           </RouterLink>
         </div>
       </div>
+
+      <!-- Bento Responsive Grid: 1 col on Mobile, 2 cols on Tablet/Laptop/PC -->
+      <div class="grid grid-cols-1 md:grid-cols-12 gap-4 lg:gap-5 items-start">
+        <div class="md:col-span-7 space-y-3.5">
 
       <!-- Live Announcement Pill -->
       <div
@@ -232,7 +236,9 @@ onMounted(async () => {
           <p class="text-amber-800 mt-0.5">Presensi ElokHub sudah tercatat. Pastikan Anda juga melakukan presensi pagi di aplikasi <strong>GajiHub</strong>.</p>
         </div>
       </div>
+        </div>
 
+        <div class="md:col-span-5 space-y-3.5">
       <!-- Room Reveal & Key Handover Card -->
       <div style="--d: 240ms" class="elok-card-in p-4 rounded-2xl bg-white border border-[#DCDFF2] shadow-xs space-y-2.5">
         <div class="flex items-center justify-between">
@@ -327,6 +333,8 @@ onMounted(async () => {
               {{ item.label }}
             </span>
           </label>
+        </div>
+      </div>
         </div>
       </div>
     </div>

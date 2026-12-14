@@ -29,45 +29,45 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="min-h-[100dvh] elok-grid-bg text-[#2B0942] px-4 pt-4 pb-safe-dock">
-    <div class="max-w-md mx-auto space-y-4">
-      <!-- Header -->
-      <div class="flex items-center justify-between">
+  <div class="min-h-[100dvh] elok-grid-bg text-[#2B0942] px-4 sm:px-6 lg:px-8 pt-4 sm:pt-7 pb-safe-dock">
+    <div class="max-w-5xl mx-auto space-y-4">
+      <!-- Header & Sub Tabs aligned cleanly on wide screens -->
+      <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
         <div>
           <div class="text-[11px] font-extrabold tracking-wider uppercase text-[#911CCB]">EVENT HUB</div>
-          <h1 class="text-lg font-extrabold text-[#2B0942]">Jadwal, Info &amp; Materi</h1>
+          <h1 class="text-lg sm:text-xl font-extrabold text-[#2B0942]">Jadwal, Info &amp; Materi</h1>
         </div>
-      </div>
 
-      <!-- Sub Tabs -->
-      <div class="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-white border border-[#DCDFF2]">
-        <button
-          @click="activeTab = 'rundown'"
-          class="py-2 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1"
-          :class="activeTab === 'rundown' ? 'elok-purple-grad text-white shadow-xs' : 'text-[#6B5B7B]'"
-        >
-          <PhCalendarStar :size="15" weight="duotone" /> Rundown
-        </button>
-        <button
-          @click="activeTab = 'info'"
-          class="py-2 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1"
-          :class="activeTab === 'info' ? 'elok-purple-grad text-white shadow-xs' : 'text-[#6B5B7B]'"
-        >
-          <PhMapPin :size="15" weight="duotone" /> Info Hotel
-        </button>
-        <button
-          @click="activeTab = 'materials'"
-          class="py-2 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1"
-          :class="activeTab === 'materials' ? 'elok-purple-grad text-white shadow-xs' : 'text-[#6B5B7B]'"
-        >
-          <PhFolderOpen :size="15" weight="duotone" /> Materi
-        </button>
+        <!-- Sub Tabs -->
+        <div class="grid grid-cols-3 md:w-[360px] gap-1.5 p-1 rounded-2xl bg-white border border-[#DCDFF2] shadow-xs">
+          <button
+            @click="activeTab = 'rundown'"
+            class="py-2 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1"
+            :class="activeTab === 'rundown' ? 'elok-purple-grad text-white shadow-xs' : 'text-[#6B5B7B]'"
+          >
+            <PhCalendarStar :size="15" weight="duotone" /> Rundown
+          </button>
+          <button
+            @click="activeTab = 'info'"
+            class="py-2 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1"
+            :class="activeTab === 'info' ? 'elok-purple-grad text-white shadow-xs' : 'text-[#6B5B7B]'"
+          >
+            <PhMapPin :size="15" weight="duotone" /> Info Hotel
+          </button>
+          <button
+            @click="activeTab = 'materials'"
+            class="py-2 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1"
+            :class="activeTab === 'materials' ? 'elok-purple-grad text-white shadow-xs' : 'text-[#6B5B7B]'"
+          >
+            <PhFolderOpen :size="15" weight="duotone" /> Materi
+          </button>
+        </div>
       </div>
 
       <!-- TAB 1: RUNDOWN -->
       <Transition name="elok-tab" mode="out-in">
-      <div v-if="activeTab === 'rundown'" key="rd-tab" class="space-y-3">
-        <div class="flex gap-2">
+      <div v-if="activeTab === 'rundown'" key="rd-tab" class="space-y-3.5">
+        <div class="flex gap-2 md:max-w-md">
           <button
             v-for="d in days"
             :key="d"
@@ -79,7 +79,7 @@ onMounted(async () => {
           </button>
         </div>
 
-        <div class="space-y-2.5">
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
           <div
             v-for="(it, idx) in filteredRundown"
             :key="it.id"
@@ -111,8 +111,9 @@ onMounted(async () => {
       </div>
 
       <!-- TAB 2: INFO HOTEL & LO -->
-      <div v-else-if="activeTab === 'info' && eventStore.info" key="rd-info" class="space-y-3">
-        <div class="p-4 rounded-2xl bg-white border border-[#DCDFF2] space-y-2.5 text-xs">
+      <div v-else-if="activeTab === 'info' && eventStore.info" key="rd-info" class="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
+        <div class="space-y-4">
+        <div class="p-4 sm:p-5 rounded-2xl bg-white border border-[#DCDFF2] space-y-2.5 text-xs shadow-xs">
           <h2 class="text-sm font-bold text-[#2B0942] flex items-center gap-2">
             <PhMapPin :size="18" weight="duotone" class="text-[#911CCB]" />
             Lokasi &amp; Fasilitas ({{ eventStore.info.venue_name }})
@@ -126,7 +127,7 @@ onMounted(async () => {
           </div>
         </div>
 
-        <div class="p-4 rounded-2xl bg-white border border-[#DCDFF2] space-y-2 text-xs">
+        <div class="p-4 sm:p-5 rounded-2xl bg-white border border-[#DCDFF2] space-y-2 text-xs shadow-xs">
           <h2 class="text-sm font-bold text-[#2B0942] flex items-center gap-2">
             <PhTShirt :size="18" weight="duotone" class="text-[#911CCB]" />
             Panduan Dress Code
@@ -134,8 +135,9 @@ onMounted(async () => {
           <div><strong>Sabtu Pagi–Sore:</strong> {{ eventStore.info.dresscode_day }}</div>
           <div><strong>Sabtu Malam:</strong> {{ eventStore.info.dresscode_night }}</div>
         </div>
+        </div>
 
-        <div class="p-4 rounded-2xl bg-white border border-[#DCDFF2] space-y-2.5 text-xs">
+        <div class="p-4 sm:p-5 rounded-2xl bg-white border border-[#DCDFF2] space-y-2.5 text-xs shadow-xs">
           <h2 class="text-sm font-bold text-[#2B0942] flex items-center gap-2">
             <PhPhoneCall :size="18" weight="duotone" class="text-[#911CCB]" />
             Kontak Cepat Panitia &amp; LO
@@ -159,29 +161,31 @@ onMounted(async () => {
       </div>
 
       <!-- TAB 3: GUDANG MATERI & BAHAN -->
-      <div v-else-if="activeTab === 'materials'" key="rd-mat" class="space-y-2.5">
+      <div v-else-if="activeTab === 'materials'" key="rd-mat" class="space-y-3">
         <div v-if="eventStore.materials.length === 0" class="p-6 rounded-2xl bg-white border border-[#DCDFF2] text-center text-xs text-[#6B5B7B]">
           Belum ada materi atau bahan yang dibagikan oleh panitia.
         </div>
-        <div
-          v-for="m in eventStore.materials"
-          :key="m.id"
-          class="p-3.5 rounded-2xl bg-white border border-[#DCDFF2] flex items-center justify-between gap-3"
-        >
-          <div class="min-w-0">
-            <span class="text-[10px] font-bold uppercase text-[#911CCB]">{{ m.category }}</span>
-            <h3 class="text-sm font-bold text-[#2B0942] truncate">{{ m.title }}</h3>
-            <p v-if="m.description" class="text-xs text-[#6B5B7B] truncate">{{ m.description }}</p>
-          </div>
-          <a
-            :href="m.download_url"
-            target="_blank"
-            class="px-3 py-2 rounded-xl elok-purple-grad text-white text-xs font-bold flex items-center gap-1 shrink-0"
+        <div v-else class="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div
+            v-for="m in eventStore.materials"
+            :key="m.id"
+            class="p-3.5 rounded-2xl bg-white border border-[#DCDFF2] flex items-center justify-between gap-3 shadow-xs"
           >
-            <PhArrowSquareOut v-if="m.item_type === 'LINK'" :size="15" weight="duotone" />
-            <PhDownloadSimple v-else :size="15" weight="duotone" />
-            {{ m.item_type === 'LINK' ? 'Buka' : 'Unduh' }}
-          </a>
+            <div class="min-w-0">
+              <span class="text-[10px] font-bold uppercase text-[#911CCB]">{{ m.category }}</span>
+              <h3 class="text-sm font-bold text-[#2B0942] truncate">{{ m.title }}</h3>
+              <p v-if="m.description" class="text-xs text-[#6B5B7B] truncate">{{ m.description }}</p>
+            </div>
+            <a
+              :href="m.download_url"
+              target="_blank"
+              class="px-3 py-2 rounded-xl elok-purple-grad text-white text-xs font-bold flex items-center gap-1 shrink-0"
+            >
+              <PhArrowSquareOut v-if="m.item_type === 'LINK'" :size="15" weight="duotone" />
+              <PhDownloadSimple v-else :size="15" weight="duotone" />
+              {{ m.item_type === 'LINK' ? 'Buka' : 'Unduh' }}
+            </a>
+          </div>
         </div>
       </div>
       </Transition>

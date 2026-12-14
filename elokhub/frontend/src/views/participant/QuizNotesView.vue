@@ -121,33 +121,36 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="min-h-[100dvh] elok-grid-bg text-[#2B0942] px-4 pt-4 pb-safe-dock">
-    <div class="max-w-md mx-auto space-y-4">
-      <div>
-        <div class="text-[11px] font-extrabold tracking-wider uppercase text-[#911CCB]">INTERAKSI &amp; CATATAN</div>
-        <h1 class="text-lg font-extrabold text-[#2B0942]">Live Quiz Recall &amp; Resolusi</h1>
-      </div>
+  <div class="min-h-[100dvh] elok-grid-bg text-[#2B0942] px-4 sm:px-6 lg:px-8 pt-4 sm:pt-7 pb-safe-dock">
+    <div class="max-w-5xl mx-auto space-y-4">
+      <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+        <div>
+          <div class="text-[11px] font-extrabold tracking-wider uppercase text-[#911CCB]">INTERAKSI &amp; CATATAN</div>
+          <h1 class="text-lg sm:text-xl font-extrabold text-[#2B0942]">Live Quiz Recall &amp; Resolusi</h1>
+        </div>
 
-      <div class="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-white border border-[#DCDFF2]">
-        <button
-          @click="activeTab = 'quiz'"
-          class="py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all"
-          :class="activeTab === 'quiz' ? 'elok-purple-grad text-white shadow-xs' : 'text-[#6B5B7B]'"
-        >
-          <Trophy class="w-4 h-4" /> Quiz Recall
-        </button>
-        <button
-          @click="activeTab = 'notes'"
-          class="py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all"
-          :class="activeTab === 'notes' ? 'elok-purple-grad text-white shadow-xs' : 'text-[#6B5B7B]'"
-        >
-          <NotebookPen class="w-4 h-4" /> Catatan &amp; Resolusi
-        </button>
+        <div class="grid grid-cols-2 md:w-[320px] gap-1.5 p-1 rounded-2xl bg-white border border-[#DCDFF2] shadow-xs">
+          <button
+            @click="activeTab = 'quiz'"
+            class="py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all"
+            :class="activeTab === 'quiz' ? 'elok-purple-grad text-white shadow-xs' : 'text-[#6B5B7B]'"
+          >
+            <Trophy class="w-4 h-4" /> Quiz Recall
+          </button>
+          <button
+            @click="activeTab = 'notes'"
+            class="py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all"
+            :class="activeTab === 'notes' ? 'elok-purple-grad text-white shadow-xs' : 'text-[#6B5B7B]'"
+          >
+            <NotebookPen class="w-4 h-4" /> Catatan &amp; Resolusi
+          </button>
+        </div>
       </div>
 
       <!-- LIVE QUIZ TAB -->
       <Transition name="elok-tab" mode="out-in">
-      <div v-if="activeTab === 'quiz' && quizData" key="qz-live" class="space-y-3">
+      <div v-if="activeTab === 'quiz' && quizData" key="qz-live" class="grid grid-cols-1 md:grid-cols-12 gap-4 items-start">
+        <div :class="quizData.leaderboard.length > 0 ? 'md:col-span-7' : 'md:col-span-12 max-w-2xl mx-auto w-full'">
         <Transition name="elok-tab" mode="out-in">
         <div
           v-if="quizData.state.status === 'IDLE'"
@@ -223,11 +226,12 @@ onUnmounted(() => {
         </div>
         <div v-else key="qz-lb-spacer"></div>
         </Transition>
+        </div>
 
         <!-- Leaderboard -->
         <div
           v-if="quizData.leaderboard.length > 0"
-          class="p-4 rounded-2xl bg-white border border-[#DCDFF2] space-y-2.5 shadow-xs"
+          class="md:col-span-5 p-4 sm:p-5 rounded-2xl bg-white border border-[#DCDFF2] space-y-2.5 shadow-xs"
         >
           <h3 class="text-sm font-bold text-[#2B0942] flex items-center gap-2">
             <Trophy class="w-4 h-4 text-[#911CCB]" /> Klasemen Sementara
@@ -257,8 +261,9 @@ onUnmounted(() => {
           {{ noteMsg }}
         </div>
 
+        <div class="grid grid-cols-1 md:grid-cols-12 gap-4 items-start">
         <!-- Resolution 2027 Card -->
-        <div class="p-4 rounded-2xl elok-deep-grad text-white space-y-3 shadow-md">
+        <div class="md:col-span-5 p-4 sm:p-5 rounded-2xl elok-deep-grad text-white space-y-3 shadow-md">
           <div class="flex items-center gap-2 text-xs font-bold text-[#FDE68A]">
             <Sparkles class="w-4 h-4" />
             KARTU RESOLUSI &amp; KOMITMEN 2027
@@ -280,7 +285,7 @@ onUnmounted(() => {
         </div>
 
         <!-- Personal Recall Notes -->
-        <div class="p-4 rounded-2xl bg-white border border-[#DCDFF2] space-y-3 text-xs">
+        <div class="md:col-span-7 p-4 sm:p-5 rounded-2xl bg-white border border-[#DCDFF2] space-y-3 text-xs shadow-xs">
           <h2 class="text-sm font-bold text-[#2B0942]">Catatan Poin Sesi (Bekal Quiz Recall)</h2>
           <select v-model="sessionRef" class="w-full p-2.5 rounded-xl border border-[#DCDFF2] bg-[#F4F2FA] font-semibold">
             <option>Evaluasi 2026</option>
@@ -309,6 +314,7 @@ onUnmounted(() => {
               <p class="mt-0.5 text-[#2B0942]">{{ n.content }}</p>
             </div>
           </div>
+        </div>
         </div>
       </div>
       </Transition>

@@ -653,12 +653,12 @@ onUnmounted(() => {
 
         <!-- Sub-Menu per Role -->
         <div v-if="ROLE_CONFIG[activeRole].tabs.length > 0" class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#DCDFF2]/70">
-          <div class="flex gap-2 overflow-x-auto whitespace-nowrap pb-0.5">
+          <div class="flex flex-wrap gap-2">
             <button
               v-for="t in ROLE_CONFIG[activeRole].tabs"
               :key="t.id"
               @click="activeTab = t.id"
-              class="px-3.5 py-2 rounded-xl text-xs font-bold transition-all border"
+              class="px-3.5 py-2 rounded-xl text-xs font-bold transition-all border shrink-0"
               :class="activeTab === t.id ? 'bg-[#2B0942] text-[#FDE68A] border-transparent shadow-xs' : 'bg-[#F4F2FA] text-[#6B5B7B] border-[#DCDFF2] hover:text-[#2B0942]'"
             >
               {{ t.label }}

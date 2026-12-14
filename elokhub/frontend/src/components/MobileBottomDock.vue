@@ -13,9 +13,9 @@ const isActive = (path: string) => route.path === path
 </script>
 
 <template>
-  <div class="fixed bottom-dock-safe inset-x-0 z-40 px-2.5 flex justify-center pointer-events-none">
+  <div class="fixed bottom-dock-safe inset-x-0 z-40 px-2.5 sm:px-6 flex justify-center pointer-events-none">
     <nav
-      class="pointer-events-auto w-full max-w-md rounded-full bg-white/95 backdrop-blur-md border border-[#DCDFF2] shadow-[0_12px_34px_rgba(43,9,66,0.14)] px-3 py-2 flex items-center justify-around"
+      class="pointer-events-auto w-full max-w-md sm:max-w-lg md:max-w-xl rounded-full bg-white/95 backdrop-blur-md border border-[#DCDFF2] shadow-[0_12px_34px_rgba(43,9,66,0.14)] px-3 sm:px-5 py-2 flex items-center justify-around"
     >
     <RouterLink
       to="/"

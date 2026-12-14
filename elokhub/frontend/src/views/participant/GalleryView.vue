@@ -324,60 +324,63 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="min-h-[100dvh] elok-grid-bg text-[#2B0942] px-3.5 pt-4 pb-safe-dock">
-    <div class="max-w-md mx-auto space-y-3.5">
-      <!-- Instagram-Style Sticky Top App Header -->
-      <header class="flex items-center justify-between gap-2 px-1">
-        <div class="min-w-0">
-          <div class="text-[10px] font-extrabold tracking-[0.18em] uppercase text-[#911CCB]">ELOK 2027 · MOMENTS</div>
-          <h1 class="text-xl font-black tracking-tight text-[#2B0942] truncate">Galeri &amp; Bank Foto</h1>
-        </div>
-        <div class="flex items-center gap-1.5 shrink-0">
-          <button
-            @click="router.push('/instan')"
-            class="px-3 py-2 rounded-xl elok-purple-grad text-white text-xs font-bold flex items-center gap-1.5 shadow-xs"
-            title="Posting Foto Instan"
-          >
-            <Camera class="w-4 h-4" /> Posting
-          </button>
-          <a
-            v-if="eventStore.info?.gdrive_documentation_url"
-            :href="eventStore.info.gdrive_documentation_url"
-            target="_blank"
-            class="px-2.5 py-2 rounded-xl bg-white border border-[#DCDFF2] text-xs font-bold text-[#661190] flex items-center gap-1 shadow-xs"
-            title="Folder Google Drive Utama"
-          >
-            <ExternalLink class="w-3.5 h-3.5" /> Drive
-          </a>
-        </div>
-      </header>
+  <div class="min-h-[100dvh] elok-grid-bg text-[#2B0942] px-3.5 sm:px-6 lg:px-8 pt-4 sm:pt-7 pb-safe-dock">
+    <div class="max-w-6xl mx-auto space-y-4">
+      <!-- Responsive Header + 3 Mode Tabs -->
+      <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+        <!-- Instagram-Style Sticky Top App Header -->
+        <header class="flex items-center justify-between gap-3 px-1">
+          <div class="min-w-0">
+            <div class="text-[10px] font-extrabold tracking-[0.18em] uppercase text-[#911CCB]">ELOK 2027 · MOMENTS</div>
+            <h1 class="text-xl sm:text-2xl font-black tracking-tight text-[#2B0942] truncate">Galeri &amp; Bank Foto</h1>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button
+              @click="router.push('/instan')"
+              class="px-3 py-2 rounded-xl elok-purple-grad text-white text-xs font-bold flex items-center gap-1.5 shadow-xs"
+              title="Posting Foto Instan"
+            >
+              <Camera class="w-4 h-4" /> Posting
+            </button>
+            <a
+              v-if="eventStore.info?.gdrive_documentation_url"
+              :href="eventStore.info.gdrive_documentation_url"
+              target="_blank"
+              class="px-2.5 py-2 rounded-xl bg-white border border-[#DCDFF2] text-xs font-bold text-[#661190] flex items-center gap-1 shadow-xs"
+              title="Folder Google Drive Utama"
+            >
+              <ExternalLink class="w-3.5 h-3.5" /> Drive
+            </a>
+          </div>
+        </header>
 
-      <!-- 3 Mode Tabs (Feed IG · Bank Foto · Photobooth) -->
-      <div class="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-white border border-[#DCDFF2] shadow-xs">
-        <button
-          @click="viewMode = 'feed'"
-          class="py-2.5 px-2 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 transition-all"
-          :class="viewMode === 'feed' ? 'elok-purple-grad text-white shadow-xs' : 'text-[#6B5B7B]'"
-        >
-          <Images class="w-4 h-4 shrink-0" />
-          <span>Feed IG</span>
-        </button>
-        <button
-          @click="viewMode = 'bank'"
-          class="py-2.5 px-2 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 transition-all"
-          :class="viewMode === 'bank' ? 'elok-purple-grad text-white shadow-xs' : 'text-[#6B5B7B]'"
-        >
-          <LayoutGrid class="w-4 h-4 shrink-0" />
-          <span>Bank Foto</span>
-        </button>
-        <button
-          @click="viewMode = 'photobooth'"
-          class="py-2.5 px-2 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 transition-all"
-          :class="viewMode === 'photobooth' ? 'elok-purple-grad text-white shadow-xs' : 'text-[#6B5B7B]'"
-        >
-          <Film class="w-4 h-4 shrink-0" />
-          <span>Photobooth</span>
-        </button>
+        <!-- 3 Mode Tabs (Feed IG · Bank Foto · Photobooth) -->
+        <div class="grid grid-cols-3 md:w-[380px] gap-1.5 p-1 rounded-2xl bg-white border border-[#DCDFF2] shadow-xs shrink-0">
+          <button
+            @click="viewMode = 'feed'"
+            class="py-2.5 px-2 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 transition-all"
+            :class="viewMode === 'feed' ? 'elok-purple-grad text-white shadow-xs' : 'text-[#6B5B7B]'"
+          >
+            <Images class="w-4 h-4 shrink-0" />
+            <span>Feed IG</span>
+          </button>
+          <button
+            @click="viewMode = 'bank'"
+            class="py-2.5 px-2 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 transition-all"
+            :class="viewMode === 'bank' ? 'elok-purple-grad text-white shadow-xs' : 'text-[#6B5B7B]'"
+          >
+            <LayoutGrid class="w-4 h-4 shrink-0" />
+            <span>Bank Foto</span>
+          </button>
+          <button
+            @click="viewMode = 'photobooth'"
+            class="py-2.5 px-2 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 transition-all"
+            :class="viewMode === 'photobooth' ? 'elok-purple-grad text-white shadow-xs' : 'text-[#6B5B7B]'"
+          >
+            <Film class="w-4 h-4 shrink-0" />
+            <span>Photobooth</span>
+          </button>
+        </div>
       </div>
 
       <!-- ==================== TAB 1: INSTAGRAM FEED ==================== -->
@@ -443,7 +446,8 @@ onMounted(async () => {
           </button>
         </div>
 
-        <!-- Instagram Post Feed Stream -->
+        <!-- Instagram Post Feed Stream (1 col HP, 2 cols Tablet/Laptop, 3 cols PC) -->
+        <div v-else class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 items-start">
         <article
           v-for="(ph, idx) in feedPhotos"
           :key="ph.id"
@@ -591,6 +595,7 @@ onMounted(async () => {
             </div>
           </div>
         </article>
+        </div>
       </div>
 
       <!-- ==================== TAB 2: BANK FOTO TERHUBUNG (SEMUA PESERTA) ==================== -->
@@ -678,8 +683,8 @@ onMounted(async () => {
           Belum ada foto yang cocok dengan pencarian Anda.
         </div>
 
-        <!-- 3-Column Connected Photo Bank Grid -->
-        <div v-else class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+        <!-- Connected Photo Bank Responsive Grid (2 -> 3 -> 4 -> 5 cols) -->
+        <div v-else class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-2.5 sm:gap-3">
           <button
             v-for="(ph, idx) in bankPhotos"
             :key="ph.id"
@@ -722,8 +727,8 @@ onMounted(async () => {
       </div>
 
       <!-- ==================== TAB 3: PHOTOBOOTH STRIP BUILDER ==================== -->
-      <div v-else-if="viewMode === 'photobooth'" key="gal-pb" class="space-y-4">
-        <div class="p-4 rounded-3xl bg-white border border-[#DCDFF2] space-y-3 text-xs shadow-xs">
+      <div v-else-if="viewMode === 'photobooth'" key="gal-pb" class="grid grid-cols-1 md:grid-cols-12 gap-4 lg:gap-5 items-start">
+        <div class="md:col-span-7 p-4 sm:p-5 rounded-3xl bg-white border border-[#DCDFF2] space-y-3 text-xs shadow-xs">
           <div class="flex items-center justify-between gap-2">
             <span class="font-bold text-sm">1. Pilih {{ neededCount }} Foto Terbaik ({{ selectedUrls.length }}/{{ neededCount }})</span>
             <label class="px-3 py-1.5 rounded-xl bg-[#F3E8FF] text-[#661190] font-bold cursor-pointer flex items-center gap-1 shrink-0">
@@ -804,7 +809,7 @@ onMounted(async () => {
           </div>
         </div>
 
-        <div class="p-4 rounded-3xl bg-white border border-[#DCDFF2] flex flex-col items-center space-y-3 shadow-xs">
+        <div class="md:col-span-5 md:sticky md:top-6 p-4 sm:p-5 rounded-3xl bg-white border border-[#DCDFF2] flex flex-col items-center space-y-3 shadow-xs">
           <div v-if="selectedUrls.length < neededCount" class="py-8 text-center text-xs text-[#6B5B7B] leading-relaxed">
             Pilih <strong>{{ neededCount - selectedUrls.length }} foto lagi</strong> dari galeri di atas atau tekan <strong>+ Dari HP</strong> untuk merender Photobooth Strip.
           </div>
@@ -846,7 +851,14 @@ onMounted(async () => {
         @click.self="activeLightboxPhoto = null"
         class="fixed inset-0 z-50 bg-[#0B0910]/85 backdrop-blur-sm flex items-center justify-center p-4"
       >
-        <div class="w-full max-w-md rounded-3xl bg-white overflow-hidden shadow-2xl border border-[#DCDFF2] text-xs">
+        <div class="w-full max-w-md md:max-w-3xl rounded-3xl bg-white overflow-hidden shadow-2xl border border-[#DCDFF2] text-xs md:grid md:grid-cols-12">
+          <!-- Full Image (Left on Tablet/PC) -->
+          <div class="md:col-span-7 bg-[#0B0910] max-h-[55dvh] md:max-h-[80dvh] flex items-center justify-center overflow-hidden">
+            <img :src="activeLightboxPhoto.url" class="w-full max-h-[55dvh] md:max-h-[80dvh] object-contain" />
+          </div>
+
+          <!-- Right Column: Header + Metadata + Actions -->
+          <div class="md:col-span-5 flex flex-col justify-between">
           <!-- Lightbox Header -->
           <div class="px-4 py-3 flex items-center justify-between border-b border-[#DCDFF2]">
             <div class="flex items-center gap-2.5 min-w-0">
@@ -865,13 +877,8 @@ onMounted(async () => {
             </button>
           </div>
 
-          <!-- Full Image -->
-          <div class="bg-[#0B0910] max-h-[55dvh] flex items-center justify-center overflow-hidden">
-            <img :src="activeLightboxPhoto.url" class="w-full max-h-[55dvh] object-contain" />
-          </div>
-
           <!-- Metadata, Tanggal, Pengunggah & Actions -->
-          <div class="p-4 space-y-3">
+          <div class="p-4 space-y-3 flex-1 flex flex-col justify-between">
             <div class="flex flex-wrap items-center gap-1.5 text-[10px]">
               <span class="px-2 py-0.5 rounded-full bg-[#F3E8FF] text-[#661190] font-extrabold">
                 #{{ activeLightboxPhoto.category }}
@@ -940,6 +947,7 @@ onMounted(async () => {
                 <BookmarkPlus class="w-4 h-4" /> Pilih ke Photobooth
               </button>
             </div>
+          </div>
           </div>
         </div>
       </div>
