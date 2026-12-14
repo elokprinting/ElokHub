@@ -232,6 +232,16 @@ export interface ParticipantNote {
   updated_at: string
 }
 
+export interface AdminResolutionItem {
+  id: number
+  participant_id: number
+  participant_name: string
+  division: string
+  content: string
+  show_on_wall: boolean
+  updated_at: string
+}
+
 export interface QuizQuestion {
   id: number
   sort_order: number

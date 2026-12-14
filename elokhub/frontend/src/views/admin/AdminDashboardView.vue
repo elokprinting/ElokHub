@@ -1220,7 +1220,10 @@ onUnmounted(() => {
       <div v-if="activeTab === 'dokumentasi'" class="space-y-4 text-xs">
         <div class="bg-white rounded-2xl border border-[#DCDFF2] p-4 flex flex-wrap items-center justify-between gap-3">
           <div class="flex flex-wrap items-center gap-2">
-            <RouterLink to="/wall" target="_blank" class="px-3.5 py-2 rounded-xl elok-purple-grad text-white font-bold flex items-center gap-1.5">
+            <RouterLink to="/dokumentasi" class="px-3.5 py-2 rounded-xl elok-purple-grad text-white font-bold flex items-center gap-1.5">
+              <PhCamera :size="16" weight="duotone" /> Buka Dokumentasi Studio (/dokumentasi)
+            </RouterLink>
+            <RouterLink to="/wall" target="_blank" class="px-3.5 py-2 rounded-xl bg-[#2B0942] text-[#FDE68A] font-bold flex items-center gap-1.5">
               <PhAperture :size="16" weight="duotone" /> Buka Live Photo Wall
             </RouterLink>
             <button @click="setStageMode('PHOTO_WALL')" class="px-3.5 py-2 rounded-xl bg-[#F3E8FF] text-[#661190] font-bold">

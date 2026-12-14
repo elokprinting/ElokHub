@@ -35,6 +35,7 @@ import {
   AlertTriangle,
   X,
   RefreshCw,
+  Camera,
 } from 'lucide-vue-next'
 
 const router = useRouter()
@@ -724,6 +725,12 @@ onUnmounted(() => {
               class="px-3 py-2 rounded-xl bg-[#F4F2FA] hover:bg-[#E9D5FF]/60 text-[#661190] text-xs font-bold flex items-center gap-1.5"
             >
               <MonitorPlay class="w-4 h-4" /> Operator Studio
+            </RouterLink>
+            <RouterLink
+              to="/dokumentasi"
+              class="px-3 py-2 rounded-xl bg-[#F4F2FA] hover:bg-[#E9D5FF]/60 text-[#661190] text-xs font-bold flex items-center gap-1.5"
+            >
+              <Camera class="w-4 h-4" /> Dokumentasi
             </RouterLink>
             <RouterLink
               to="/admin"

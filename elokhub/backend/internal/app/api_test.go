@@ -555,4 +555,55 @@ func TestElokHubCoreFlowsAndSecurity(t *testing.T) {
 	if code != http.StatusOK || togChk["data"].(map[string]interface{})["is_done"] != true {
 		t.Fatalf("toggle acara checklist failed: code=%d resp=%v", code, togChk)
 	}
+
+	// 15. Dokumentasi Studio: Batch Photo Upload, List All Photos, Edit Metadata, ZIP Export & Resolutions Moderation
+	var pngBuf bytes.Buffer
+	testImg := image.NewRGBA(image.Rect(0, 0, 8, 8))
+	_ = png.Encode(&pngBuf, testImg)
+
+	var phBody bytes.Buffer
+	phW := multipart.NewWriter(&phBody)
+	_ = phW.WriteField("category", "Wisuda LDP")
+	_ = phW.WriteField("caption", "Momen wisuda LDP batch 1")
+	_ = phW.WriteField("uploader_name", "FG Andra")
+	_ = phW.WriteField("is_featured", "true")
+	ph1, _ := phW.CreateFormFile("photos", "wisuda1.png")
+	_, _ = ph1.Write(pngBuf.Bytes())
+	ph2, _ := phW.CreateFormFile("photos", "wisuda2.png")
+	_, _ = ph2.Write(pngBuf.Bytes())
+	_ = phW.Close()
+
+	reqPhBatch := httptest.NewRequest("POST", "/api/admin/photos/batch", &phBody)
+	reqPhBatch.Header.Set("Content-Type", phW.FormDataContentType())
+	reqPhBatch.Header.Set("Authorization", "Bearer "+adminJWT)
+	respPhBatch, err := fiberApp.Test(reqPhBatch, -1)
+	if err != nil || respPhBatch.StatusCode != http.StatusOK {
+		t.Fatalf("batch photo upload failed: err=%v status=%d", err, respPhBatch.StatusCode)
+	}
+
+	code, admPhotos := doJSONReq(t, fiberApp, "GET", "/api/admin/photos", adminJWT, nil)
+	if code != http.StatusOK || len(admPhotos["data"].([]interface{})) < 2 {
+		t.Fatalf("admin list all photos failed: code=%d resp=%v", code, admPhotos)
+	}
+	uploadedPhotoID := int64(admPhotos["data"].([]interface{})[0].(map[string]interface{})["id"].(float64))
+
+	code, _ = doJSONReq(t, fiberApp, "PUT", fmt.Sprintf("/api/admin/photos/%d", uploadedPhotoID), adminJWT, map[string]interface{}{
+		"caption":     "Caption diperbarui oleh Tim Dokumentasi",
+		"is_approved": false,
+	})
+	if code != http.StatusOK {
+		t.Fatalf("update photo meta failed: %d", code)
+	}
+
+	reqZip := httptest.NewRequest("GET", "/api/admin/photos/export.zip", nil)
+	reqZip.Header.Set("Authorization", "Bearer "+adminJWT)
+	respZip, err := fiberApp.Test(reqZip, -1)
+	if err != nil || respZip.StatusCode != http.StatusOK || respZip.Header.Get("Content-Type") != "application/zip" {
+		t.Fatalf("export photos zip failed: err=%v status=%d ctype=%s", err, respZip.StatusCode, respZip.Header.Get("Content-Type"))
+	}
+
+	code, resList := doJSONReq(t, fiberApp, "GET", "/api/admin/resolutions", adminJWT, nil)
+	if code != http.StatusOK || resList["data"] == nil {
+		t.Fatalf("admin list resolutions failed: code=%d resp=%v", code, resList)
+	}
 }

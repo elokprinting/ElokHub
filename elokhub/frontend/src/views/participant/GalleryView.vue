@@ -11,25 +11,34 @@ import {
 import MobileBottomDock from '../../components/MobileBottomDock.vue'
 import type { ReactionCode } from '../../types/elok'
 import {
-  PhFlame,
-  PhHeart,
-  PhHandsClapping,
-  PhSparkle,
-  PhImages,
-  PhFilmStrip,
-  PhDownloadSimple,
-  PhShareNetwork,
-  PhCheckCircle,
-  PhPlus,
-  PhArrowSquareOut,
-} from '@phosphor-icons/vue'
+  Flame,
+  Heart,
+  ThumbsUp,
+  Sparkles,
+  Images,
+  Film,
+  Download,
+  Share2,
+  CheckCircle2,
+  Plus,
+  ExternalLink,
+} from 'lucide-vue-next'
 
 const eventStore = useEventStore()
 const participantStore = useParticipantStore()
 
 const viewMode = ref<'feed' | 'photobooth'>('feed')
 const activeCategory = ref('Semua')
-const categories = ['Semua', 'Instan Momen', 'Pembukaan', 'Evaluasi & Launching', 'Acara Malam', 'Dokumentasi Panitia']
+const categories = [
+  'Semua',
+  'Instan Momen',
+  'Pembukaan',
+  'Evaluasi & Launching',
+  'Wisuda LDP',
+  'Awarding & Malam',
+  'Free-Q-Me Time',
+  'Dokumentasi Panitia',
+]
 
 // Photobooth State
 const selectedUrls = ref<string[]>([])
@@ -161,7 +170,7 @@ onMounted(async () => {
           target="_blank"
           class="px-2.5 py-1.5 rounded-xl bg-white border border-[#DCDFF2] text-xs font-bold text-[#661190] flex items-center gap-1 shrink-0"
         >
-          <PhArrowSquareOut :size="14" weight="duotone" /> Drive
+          <ExternalLink class="w-3.5 h-3.5" /> Drive
         </a>
       </div>
 
@@ -171,14 +180,14 @@ onMounted(async () => {
           class="py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all"
           :class="viewMode === 'feed' ? 'elok-purple-grad text-white shadow-xs' : 'text-[#6B5B7B]'"
         >
-          <PhImages :size="16" weight="duotone" /> Feed Instan ({{ eventStore.photos.length }})
+          <Images class="w-4 h-4" /> Feed Instan ({{ eventStore.photos.length }})
         </button>
         <button
           @click="viewMode = 'photobooth'"
           class="py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all"
           :class="viewMode === 'photobooth' ? 'elok-purple-grad text-white shadow-xs' : 'text-[#6B5B7B]'"
         >
-          <PhFilmStrip :size="16" weight="duotone" /> Photobooth Strip
+          <Film class="w-4 h-4" /> Photobooth Strip
         </button>
       </div>
 
@@ -228,28 +237,28 @@ onMounted(async () => {
                   class="px-2.5 py-1.5 rounded-full border text-xs font-bold flex items-center gap-1 transition-all"
                   :class="ph.my_reaction === 'FIRE' ? 'bg-[#661190] text-white border-[#661190]' : 'bg-[#F4F2FA] text-[#661190] border-[#DCDFF2]'"
                 >
-                  <PhFlame :size="15" weight="duotone" /> {{ ph.reactions?.FIRE || 0 }}
+                  <Flame class="w-3.5 h-3.5" /> {{ ph.reactions?.FIRE || 0 }}
                 </button>
                 <button
                   @click="sendReaction(ph.id, 'HEART')"
                   class="px-2.5 py-1.5 rounded-full border text-xs font-bold flex items-center gap-1 transition-all"
                   :class="ph.my_reaction === 'HEART' ? 'bg-[#661190] text-white border-[#661190]' : 'bg-[#F4F2FA] text-[#661190] border-[#DCDFF2]'"
                 >
-                  <PhHeart :size="15" weight="duotone" /> {{ ph.reactions?.HEART || 0 }}
+                  <Heart class="w-3.5 h-3.5" /> {{ ph.reactions?.HEART || 0 }}
                 </button>
                 <button
                   @click="sendReaction(ph.id, 'CLAP')"
                   class="px-2.5 py-1.5 rounded-full border text-xs font-bold flex items-center gap-1 transition-all"
                   :class="ph.my_reaction === 'CLAP' ? 'bg-[#661190] text-white border-[#661190]' : 'bg-[#F4F2FA] text-[#661190] border-[#DCDFF2]'"
                 >
-                  <PhHandsClapping :size="15" weight="duotone" /> {{ ph.reactions?.CLAP || 0 }}
+                  <ThumbsUp class="w-3.5 h-3.5" /> {{ ph.reactions?.CLAP || 0 }}
                 </button>
                 <button
                   @click="sendReaction(ph.id, 'SPARKLE')"
                   class="px-2.5 py-1.5 rounded-full border text-xs font-bold flex items-center gap-1 transition-all"
                   :class="ph.my_reaction === 'SPARKLE' ? 'bg-[#661190] text-white border-[#661190]' : 'bg-[#F4F2FA] text-[#661190] border-[#DCDFF2]'"
                 >
-                  <PhSparkle :size="15" weight="duotone" /> {{ ph.reactions?.SPARKLE || 0 }}
+                  <Sparkles class="w-3.5 h-3.5" /> {{ ph.reactions?.SPARKLE || 0 }}
                 </button>
               </div>
 
@@ -271,7 +280,7 @@ onMounted(async () => {
           <div class="flex items-center justify-between gap-2">
             <span class="font-bold text-sm">1. Pilih {{ neededCount }} Foto Terbaik ({{ selectedUrls.length }}/{{ neededCount }})</span>
             <label class="px-3 py-1.5 rounded-xl bg-[#F3E8FF] text-[#661190] font-bold cursor-pointer flex items-center gap-1 shrink-0">
-              <PhPlus :size="14" weight="bold" /> Dari HP
+              <Plus class="w-3.5 h-3.5" /> Dari HP
               <input type="file" accept="image/*" multiple class="hidden" @change="addLocalPhonePhoto" />
             </label>
           </div>
@@ -289,7 +298,7 @@ onMounted(async () => {
                 v-if="selectedUrls.includes(ph.url)"
                 class="absolute inset-0 bg-[#661190]/45 flex items-center justify-center text-white"
               >
-                <PhCheckCircle :size="22" weight="fill" />
+                <CheckCircle2 class="w-6 h-6" />
               </div>
             </button>
           </div>
@@ -369,7 +378,7 @@ onMounted(async () => {
               :disabled="pbRendering"
               class="py-3 px-3 rounded-xl elok-purple-grad text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-md"
             >
-              <PhDownloadSimple :size="17" weight="duotone" />
+              <Download class="w-4 h-4" />
               Unduh PNG HD
             </button>
             <button
@@ -377,7 +386,7 @@ onMounted(async () => {
               :disabled="pbRendering"
               class="py-3 px-3 rounded-xl bg-[#F3E8FF] text-[#661190] text-xs font-bold flex items-center justify-center gap-1.5"
             >
-              <PhShareNetwork :size="17" weight="duotone" />
+              <Share2 class="w-4 h-4" />
               Bagikan
             </button>
           </div>

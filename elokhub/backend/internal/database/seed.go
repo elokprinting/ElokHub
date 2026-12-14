@@ -39,6 +39,9 @@ func SeedInitialData(db *sql.DB) error {
 	if err := seedAcaraChecklists(db); err != nil {
 		return err
 	}
+	if err := seedDokumentasiChecklists(db); err != nil {
+		return err
+	}
 	return nil
 }
 
@@ -400,6 +403,42 @@ func seedAcaraChecklists(db *sql.DB) error {
 		)
 		if err != nil {
 			return fmt.Errorf("seed acara checklist %d: %w", idx+1, err)
+		}
+	}
+	return nil
+}
+
+func seedDokumentasiChecklists(db *sql.DB) error {
+	var count int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM acara_checklists WHERE category = 'Dokumentasi & Foto'`).Scan(&count); err != nil {
+		return err
+	}
+	if count > 0 {
+		return nil
+	}
+
+	var maxSort int
+	_ = db.QueryRow(`SELECT COALESCE(MAX(sort_order), 0) FROM acara_checklists`).Scan(&maxSort)
+
+	items := []struct {
+		title, pic, due, notes string
+	}{
+		{"Foto Bersama Sesi Pagi (Formasi Lengkap Tim Elok & Keluarga)", "FG Andra & Adinda", "2 Jan 2027 · 08.25", "Pastikan seluruh 36 peserta masuk frame"},
+		{"Dokumentasi Pembukaan, Yel-Yel BRIGHT & Evaluasi 2026", "FG Andra", "2 Jan 2027 · 08.10", "Angle panggung, ekspresi peserta, & Direksi"},
+		{"Momen Grand Launching Elok 2027 Xpansion & Paparan Divisi", "FG Andra", "2 Jan 2027 · 13.00", "Ambil foto + klip video pendek reveal"},
+		{"Dokumentasi Prosesi Wisuda LDP Batch 1 & Penyerahan Sertifikat", "FG Andra", "2 Jan 2027 · 20.15", "Close-up penerima sertifikat, tabung & toga"},
+		{"Dokumentasi Awarding LDP/Karyawan, Games & Bonus Tahunan", "FG Andra", "2 Jan 2027 · 20.40", "Ekspresi pemenang & keseruan quiz"},
+		{"Publikasi Countdown H-3/H-2/H-1, Frame Live Report & Upload Drive Utama", "Adinda & Andra", "3 Jan 2027", "Sortir foto pilihan, unggah ke ElokHub & Google Drive"},
+	}
+
+	for idx, it := range items {
+		_, err := db.Exec(`
+			INSERT INTO acara_checklists (category, title, pic_name, due_date, is_done, notes, sort_order)
+			VALUES ('Dokumentasi & Foto', ?, ?, ?, 0, ?, ?)`,
+			it.title, it.pic, it.due, it.notes, maxSort+idx+1,
+		)
+		if err != nil {
+			return fmt.Errorf("seed dokumentasi checklist %d: %w", idx+1, err)
 		}
 	}
 	return nil

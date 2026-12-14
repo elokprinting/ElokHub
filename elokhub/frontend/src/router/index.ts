@@ -17,6 +17,7 @@ const router = createRouter({
     { path: '/admin/login', component: () => import('../views/admin/AdminLoginView.vue') },
     { path: '/admin', component: () => import('../views/admin/AdminDashboardView.vue') },
     { path: '/acara', component: () => import('../views/acara/AcaraStudioView.vue') },
+    { path: '/dokumentasi', component: () => import('../views/dokumentasi/DokumentasiStudioView.vue') },
     { path: '/operator', component: () => import('../views/operator/OperatorConsoleView.vue') },
   ],
 })

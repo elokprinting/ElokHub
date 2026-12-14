@@ -17,6 +17,8 @@ export const useAdminStore = defineStore('admin', () => {
   const activePPTDeck = ref<any>(null)
   const activePPTSlides = ref<any[]>([])
   const acaraChecklists = ref<any[]>([])
+  const adminPhotos = ref<any[]>([])
+  const resolutions = ref<any[]>([])
 
   const isAuthenticated = computed(() => Boolean(token.value))
 
@@ -425,6 +427,71 @@ export const useAdminStore = defineStore('admin', () => {
     eventStore.broadcastLocalSync('ppt_updated')
   }
 
+  async function fetchAdminPhotos() {
+    const res = await apiRequest<any[]>('/api/admin/photos', {}, token.value)
+    adminPhotos.value = res.data || []
+  }
+
+  async function batchUploadPhotos(
+    files: File[],
+    meta: { category: string; caption?: string; uploader_name?: string; is_featured?: boolean }
+  ) {
+    const fd = new FormData()
+    files.forEach((f) => fd.append('photos', f))
+    fd.append('category', meta.category)
+    if (meta.caption) fd.append('caption', meta.caption)
+    if (meta.uploader_name) fd.append('uploader_name', meta.uploader_name)
+    fd.append('is_featured', meta.is_featured ? 'true' : 'false')
+    const res = await apiRequest<{ uploaded: number; skipped: number; photos: any[] }>(
+      '/api/admin/photos/batch',
+      { method: 'POST', body: fd },
+      token.value
+    )
+    const eventStore = useEventStore()
+    await Promise.all([fetchAdminPhotos(), fetchDashboard(), eventStore.fetchPhotos()])
+    eventStore.broadcastLocalSync('wall_updated')
+    return res.data
+  }
+
+  async function updatePhotoMeta(
+    id: number,
+    payload: { caption?: string; category?: string; uploader_name?: string; is_approved?: boolean; is_featured?: boolean }
+  ) {
+    await apiRequest(`/api/admin/photos/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }, token.value)
+    const eventStore = useEventStore()
+    await Promise.all([fetchAdminPhotos(), fetchDashboard(), eventStore.fetchPhotos()])
+    eventStore.broadcastLocalSync('wall_updated')
+  }
+
+  async function deletePhotoAdmin(id: number) {
+    await apiRequest(`/api/admin/photos/${id}`, { method: 'DELETE' }, token.value)
+    const eventStore = useEventStore()
+    await Promise.all([fetchAdminPhotos(), fetchDashboard(), eventStore.fetchPhotos()])
+    eventStore.broadcastLocalSync('wall_updated')
+  }
+
+  async function fetchResolutions() {
+    const res = await apiRequest<any[]>('/api/admin/resolutions', {}, token.value)
+    resolutions.value = res.data || []
+  }
+
+  async function toggleResolutionWall(id: number) {
+    await apiRequest(`/api/admin/resolutions/${id}/toggle`, { method: 'POST', body: '{}' }, token.value)
+    const eventStore = useEventStore()
+    await Promise.all([fetchResolutions(), fetchDashboard()])
+    eventStore.broadcastLocalSync('wall_updated')
+  }
+
+  async function deleteResolution(id: number) {
+    await apiRequest(`/api/admin/resolutions/${id}`, { method: 'DELETE' }, token.value)
+    const eventStore = useEventStore()
+    await Promise.all([fetchResolutions(), fetchDashboard()])
+    eventStore.broadcastLocalSync('wall_updated')
+  }
+
   return {
     token,
     dashboard,
@@ -437,6 +504,8 @@ export const useAdminStore = defineStore('admin', () => {
     activePPTDeck,
     activePPTSlides,
     acaraChecklists,
+    adminPhotos,
+    resolutions,
     isAuthenticated,
     login,
     logout,
@@ -467,6 +536,13 @@ export const useAdminStore = defineStore('admin', () => {
     uploadStageBackground,
     updatePPTSlide,
     deletePPTDeck,
+    fetchAdminPhotos,
+    batchUploadPhotos,
+    updatePhotoMeta,
+    deletePhotoAdmin,
+    fetchResolutions,
+    toggleResolutionWall,
+    deleteResolution,
     toggleAttendance,
     updateSettings,
     updateRoomHandover,

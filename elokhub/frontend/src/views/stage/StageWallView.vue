@@ -4,7 +4,7 @@ import { apiRequest } from '../../api/client'
 import { useEventStore } from '../../stores/event'
 import StageBackdrop from '../../components/StageBackdrop.vue'
 import elokOfficialLogo from '../../assets/brand/elok_official_logo.png'
-import { PhSparkle, PhAperture } from '@phosphor-icons/vue'
+import { Sparkles, Aperture } from 'lucide-vue-next'
 
 const eventStore = useEventStore()
 const photos = ref<any[]>([])
@@ -82,7 +82,7 @@ onUnmounted(() => {
               class="xpansion-halo pointer-events-none absolute -inset-6 rounded-full"
               style="background: radial-gradient(circle, rgba(245, 203, 92, 0.28), transparent 72%)"
             ></div>
-            <PhAperture :size="56" weight="duotone" class="lux-zoom relative text-[#F5CB5C]" style="--d: 320ms" />
+            <Aperture class="lux-zoom relative w-14 h-14 text-[#F5CB5C]" style="--d: 320ms" />
           </div>
           <h2 class="lux-rise gold-metallic-shimmer text-2xl md:text-3xl font-extrabold" style="--d: 520ms">
             Belum Ada Foto di Photo Wall
@@ -117,7 +117,7 @@ onUnmounted(() => {
           :key="resIdx"
           class="card-sheen p-4 rounded-2xl bg-[#090D30]/85 border border-[#F5CB5C]/65 flex items-center gap-3 shadow-lg"
         >
-          <PhSparkle :size="26" weight="duotone" class="text-[#FDE68A] shrink-0" />
+          <Sparkles class="w-6 h-6 text-[#FDE68A] shrink-0" />
           <div class="min-w-0">
             <div class="text-xs font-bold text-[#FDE68A] uppercase">
               Resolusi 2027 — {{ resolutions[resIdx]?.full_name }} ({{ resolutions[resIdx]?.division }})

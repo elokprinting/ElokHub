@@ -9,6 +9,7 @@ import {
   MonitorPlay,
   SlidersHorizontal,
   CalendarCheck,
+  Camera,
 } from 'lucide-vue-next'
 
 const router = useRouter()
@@ -22,10 +23,11 @@ const errMsg = ref('')
 const initialTarget = (() => {
   const redir = String(route.query.redirect || '')
   if (redir === '/operator') return 'operator'
-  if (redir === '/acara') return 'acara'
+  if (redir === '/dokumentasi') return 'dokumentasi'
+  if (redir === '/admin') return 'admin'
   return 'acara'
 })()
-const targetWorkspace = ref<'acara' | 'operator' | 'admin'>(initialTarget)
+const targetWorkspace = ref<'acara' | 'operator' | 'dokumentasi' | 'admin'>(initialTarget)
 
 async function handleLogin() {
   if (!passcode.value.trim()) return
@@ -35,6 +37,8 @@ async function handleLogin() {
     await adminStore.login(passcode.value.trim())
     if (targetWorkspace.value === 'operator') {
       router.push('/operator')
+    } else if (targetWorkspace.value === 'dokumentasi') {
+      router.push('/dokumentasi')
     } else if (targetWorkspace.value === 'acara') {
       router.push('/acara')
     } else {
@@ -69,7 +73,7 @@ async function handleLogin() {
       </div>
 
       <form @submit.prevent="handleLogin" class="space-y-3.5">
-        <div class="grid grid-cols-3 gap-2 text-xs">
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
           <button
             type="button"
             @click="targetWorkspace = 'acara'"
@@ -77,7 +81,7 @@ async function handleLogin() {
             :class="targetWorkspace === 'acara' ? 'elok-purple-grad text-white border-transparent shadow-sm' : 'bg-[#F4F2FA] border-[#DCDFF2] text-[#6B5B7B] hover:border-[#911CCB]'"
           >
             <CalendarCheck class="w-4 h-4" />
-            <span>Acara &amp; LO</span>
+            <span>Acara</span>
           </button>
           <button
             type="button"
@@ -90,12 +94,21 @@ async function handleLogin() {
           </button>
           <button
             type="button"
+            @click="targetWorkspace = 'dokumentasi'"
+            class="p-2.5 rounded-2xl border font-bold flex flex-col items-center justify-center gap-1 transition-all"
+            :class="targetWorkspace === 'dokumentasi' ? 'elok-purple-grad text-white border-transparent shadow-sm' : 'bg-[#F4F2FA] border-[#DCDFF2] text-[#6B5B7B] hover:border-[#911CCB]'"
+          >
+            <Camera class="w-4 h-4" />
+            <span>Dokumentasi</span>
+          </button>
+          <button
+            type="button"
             @click="targetWorkspace = 'admin'"
             class="p-2.5 rounded-2xl border font-bold flex flex-col items-center justify-center gap-1 transition-all"
             :class="targetWorkspace === 'admin' ? 'elok-purple-grad text-white border-transparent shadow-sm' : 'bg-[#F4F2FA] border-[#DCDFF2] text-[#6B5B7B] hover:border-[#911CCB]'"
           >
             <SlidersHorizontal class="w-4 h-4" />
-            <span>Semua Panel</span>
+            <span>Semua</span>
           </button>
         </div>
 
