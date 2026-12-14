@@ -47,6 +47,7 @@ import {
   Plus,
   CheckCircle2,
   RefreshCw,
+  CalendarCheck,
 } from 'lucide-vue-next'
 
 const router = useRouter()
@@ -941,6 +942,12 @@ onUnmounted(() => {
           </div>
 
           <div class="flex items-center gap-2 shrink-0">
+            <RouterLink
+              to="/acara"
+              class="px-3 py-2 rounded-xl bg-[#F4F2FA] hover:bg-[#E9D5FF]/60 text-[#661190] text-xs font-bold flex items-center gap-1.5 whitespace-nowrap"
+            >
+              <CalendarCheck class="w-4 h-4" /> Acara Studio
+            </RouterLink>
             <RouterLink
               to="/admin"
               class="px-3 py-2 rounded-xl bg-[#F4F2FA] hover:bg-[#E9D5FF]/60 text-[#661190] text-xs font-bold flex items-center gap-1.5 whitespace-nowrap"

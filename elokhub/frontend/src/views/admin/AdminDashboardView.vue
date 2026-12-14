@@ -666,6 +666,13 @@ onUnmounted(() => {
           </div>
 
           <RouterLink
+            v-if="activeRole === 'acara'"
+            to="/acara"
+            class="px-3.5 py-2 rounded-xl elok-purple-grad text-white text-xs font-bold flex items-center gap-1.5 whitespace-nowrap shadow-xs"
+          >
+            <PhCalendarCheck :size="15" weight="duotone" /> Buka Mode Khusus Acara &amp; LO Studio
+          </RouterLink>
+          <RouterLink
             v-if="activeRole === 'operator'"
             to="/operator"
             class="px-3.5 py-2 rounded-xl elok-purple-grad text-white text-xs font-bold flex items-center gap-1.5 whitespace-nowrap shadow-xs"

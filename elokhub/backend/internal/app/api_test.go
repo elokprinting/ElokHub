@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"image"
 	"image/png"
 	"io"
@@ -494,5 +495,64 @@ func TestElokHubCoreFlowsAndSecurity(t *testing.T) {
 	respQImp, err := fiberApp.Test(reqQImp, -1)
 	if err != nil || respQImp.StatusCode != http.StatusOK {
 		t.Fatalf("quiz xlsx import failed: err=%v status=%d", err, respQImp.StatusCode)
+	}
+
+	// 14. Acara Studio: ATK Checklist, Rundown Exec Status, Participants XLSX Import, Acara Checklist CRUD + XLSX Import
+	code, _ = doJSONReq(t, fiberApp, "POST", "/api/admin/attendance/toggle", adminJWT, map[string]interface{}{
+		"participant_id": 1,
+		"session_code":   "ATK",
+		"present":        true,
+	})
+	if code != http.StatusOK {
+		t.Fatalf("ATK attendance toggle failed: %d", code)
+	}
+	code, dashATK := doJSONReq(t, fiberApp, "GET", "/api/admin/dashboard", adminJWT, nil)
+	if code != http.StatusOK || int(dashATK["data"].(map[string]interface{})["atk_count"].(float64)) != 1 {
+		t.Fatalf("expected atk_count=1 in dashboard, got %v", dashATK)
+	}
+
+	code, rdList := doJSONReq(t, fiberApp, "GET", "/api/admin/rundown", adminJWT, nil)
+	if code != http.StatusOK {
+		t.Fatalf("admin rundown status=%d", code)
+	}
+	firstRdID := int64(rdList["data"].([]interface{})[0].(map[string]interface{})["id"].(float64))
+	code, rdStat := doJSONReq(t, fiberApp, "POST", fmt.Sprintf("/api/admin/rundown/%d/status", firstRdID), adminJWT, map[string]interface{}{
+		"exec_status":    "DONE",
+		"committee_note": "Tepat waktu sesuai rundown",
+	})
+	if code != http.StatusOK || rdStat["data"].(map[string]interface{})["exec_status"] != "DONE" {
+		t.Fatalf("rundown status update failed: code=%d resp=%v", code, rdStat)
+	}
+
+	reqTmplP := httptest.NewRequest("GET", "/api/admin/templates/participants.xlsx", nil)
+	reqTmplP.Header.Set("Authorization", "Bearer "+adminJWT)
+	respTmplP, err := fiberApp.Test(reqTmplP, -1)
+	if err != nil || respTmplP.StatusCode != http.StatusOK {
+		t.Fatalf("template participants.xlsx failed: err=%v status=%d", err, respTmplP.StatusCode)
+	}
+	tmplPBytes, _ := io.ReadAll(respTmplP.Body)
+
+	var pImpBody bytes.Buffer
+	pW := multipart.NewWriter(&pImpBody)
+	_ = pW.WriteField("mode", "upsert")
+	pf, _ := pW.CreateFormFile("file", "participants.xlsx")
+	_, _ = pf.Write(tmplPBytes)
+	_ = pW.Close()
+	reqPImp := httptest.NewRequest("POST", "/api/admin/participants/import-file", &pImpBody)
+	reqPImp.Header.Set("Content-Type", pW.FormDataContentType())
+	reqPImp.Header.Set("Authorization", "Bearer "+adminJWT)
+	respPImp, err := fiberApp.Test(reqPImp, -1)
+	if err != nil || respPImp.StatusCode != http.StatusOK {
+		t.Fatalf("participants xlsx import failed: err=%v status=%d", err, respPImp.StatusCode)
+	}
+
+	code, chkList := doJSONReq(t, fiberApp, "GET", "/api/admin/acara/checklists", adminJWT, nil)
+	if code != http.StatusOK || len(chkList["data"].([]interface{})) == 0 {
+		t.Fatalf("expected seeded acara checklists, got code=%d resp=%v", code, chkList)
+	}
+	firstChkID := int64(chkList["data"].([]interface{})[0].(map[string]interface{})["id"].(float64))
+	code, togChk := doJSONReq(t, fiberApp, "POST", fmt.Sprintf("/api/admin/acara/checklists/%d/toggle", firstChkID), adminJWT, nil)
+	if code != http.StatusOK || togChk["data"].(map[string]interface{})["is_done"] != true {
+		t.Fatalf("toggle acara checklist failed: code=%d resp=%v", code, togChk)
 	}
 }

@@ -16,6 +16,7 @@ export const useAdminStore = defineStore('admin', () => {
   const pptDecks = ref<any[]>([])
   const activePPTDeck = ref<any>(null)
   const activePPTSlides = ref<any[]>([])
+  const acaraChecklists = ref<any[]>([])
 
   const isAuthenticated = computed(() => Boolean(token.value))
 
@@ -67,7 +68,7 @@ export const useAdminStore = defineStore('admin', () => {
     materials.value = res.data
   }
 
-  async function toggleAttendance(participantId: number, sessionCode: 'MORNING' | 'NIGHT', present: boolean) {
+  async function toggleAttendance(participantId: number, sessionCode: 'MORNING' | 'NIGHT' | 'ATK', present: boolean) {
     await apiRequest(
       '/api/admin/attendance/toggle',
       {
@@ -278,6 +279,73 @@ export const useAdminStore = defineStore('admin', () => {
     eventStore.broadcastLocalSync('settings_updated')
   }
 
+  async function updateRundownStatus(
+    id: number,
+    payload: { exec_status: string; actual_start?: string; actual_end?: string; committee_note?: string }
+  ) {
+    const res = await apiRequest(`/api/admin/rundown/${id}/status`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }, token.value)
+    await fetchRundown()
+    const eventStore = useEventStore()
+    eventStore.broadcastLocalSync('settings_updated')
+    return res.data
+  }
+
+  async function importParticipantsFile(file: File, mode: 'upsert' | 'replace' = 'upsert') {
+    const fd = new FormData()
+    fd.append('file', file)
+    fd.append('mode', mode)
+    const res = await apiRequest<{ inserted: number; updated: number; total: number }>(
+      '/api/admin/participants/import-file',
+      { method: 'POST', body: fd },
+      token.value
+    )
+    await Promise.all([fetchParticipants(), fetchDashboard(), fetchRooms()])
+    return res.data
+  }
+
+  async function fetchAcaraChecklists() {
+    const res = await apiRequest<any[]>('/api/admin/acara/checklists', {}, token.value)
+    acaraChecklists.value = res.data || []
+  }
+
+  async function saveAcaraChecklist(payload: Record<string, any>) {
+    const res = await apiRequest('/api/admin/acara/checklists', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }, token.value)
+    await fetchAcaraChecklists()
+    return res.data
+  }
+
+  async function toggleAcaraChecklist(id: number, isDone?: boolean) {
+    await apiRequest(
+      `/api/admin/acara/checklists/${id}/toggle`,
+      {
+        method: 'POST',
+        body: isDone === undefined ? '{}' : JSON.stringify({ is_done: isDone }),
+      },
+      token.value
+    )
+    await fetchAcaraChecklists()
+  }
+
+  async function deleteAcaraChecklist(id: number) {
+    await apiRequest(`/api/admin/acara/checklists/${id}`, { method: 'DELETE' }, token.value)
+    await fetchAcaraChecklists()
+  }
+
+  async function importAcaraChecklistFile(file: File, mode: 'append' | 'replace' = 'append') {
+    const fd = new FormData()
+    fd.append('file', file)
+    fd.append('mode', mode)
+    const res = await apiRequest<{ inserted: number }>('/api/admin/acara/checklists/import', { method: 'POST', body: fd }, token.value)
+    await fetchAcaraChecklists()
+    return res.data
+  }
+
   async function saveQuizQuestion(payload: Record<string, any>) {
     const res = await apiRequest('/api/admin/quiz/questions', { method: 'POST', body: JSON.stringify(payload) }, token.value)
     await fetchQuizQuestions()
@@ -368,6 +436,7 @@ export const useAdminStore = defineStore('admin', () => {
     pptDecks,
     activePPTDeck,
     activePPTSlides,
+    acaraChecklists,
     isAuthenticated,
     login,
     logout,
@@ -385,6 +454,13 @@ export const useAdminStore = defineStore('admin', () => {
     importRundownFile,
     createRundownItem,
     deleteRundownItem,
+    updateRundownStatus,
+    importParticipantsFile,
+    fetchAcaraChecklists,
+    saveAcaraChecklist,
+    toggleAcaraChecklist,
+    deleteAcaraChecklist,
+    importAcaraChecklistFile,
     saveQuizQuestion,
     importQuizFile,
     importPPTImages,

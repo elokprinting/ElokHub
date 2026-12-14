@@ -217,6 +217,18 @@ func runMigrations(db *sql.DB) error {
 		layout_hint TEXT NOT NULL DEFAULT 'CONTENT',
 		FOREIGN KEY(deck_id) REFERENCES ppt_decks(id) ON DELETE CASCADE
 	);
+
+	CREATE TABLE IF NOT EXISTS acara_checklists (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		category TEXT NOT NULL DEFAULT 'Perlengkapan Acara',
+		title TEXT NOT NULL,
+		pic_name TEXT NOT NULL DEFAULT 'Panitia',
+		due_date TEXT NOT NULL DEFAULT '',
+		is_done INTEGER NOT NULL DEFAULT 0,
+		notes TEXT NOT NULL DEFAULT '',
+		sort_order INTEGER NOT NULL DEFAULT 0,
+		updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+	);
 	`
 
 	if _, err := db.Exec(schema); err != nil {
@@ -233,6 +245,10 @@ func runMigrations(db *sql.DB) error {
 		{"room_handovers", "children_count", "INTEGER NOT NULL DEFAULT 0"},
 		{"rundown_items", "public_title", "TEXT NOT NULL DEFAULT ''"},
 		{"rundown_items", "is_public", "INTEGER NOT NULL DEFAULT 1"},
+		{"rundown_items", "exec_status", "TEXT NOT NULL DEFAULT 'PENDING'"},
+		{"rundown_items", "actual_start", "TEXT NOT NULL DEFAULT ''"},
+		{"rundown_items", "actual_end", "TEXT NOT NULL DEFAULT ''"},
+		{"rundown_items", "committee_note", "TEXT NOT NULL DEFAULT ''"},
 		{"ppt_decks", "theme_bg_url", "TEXT NOT NULL DEFAULT ''"},
 		{"ppt_decks", "theme_accent", "TEXT NOT NULL DEFAULT ''"},
 	}

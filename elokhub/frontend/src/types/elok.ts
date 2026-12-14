@@ -18,6 +18,22 @@ export interface RundownItem {
   is_public: boolean
   sort_order: number
   is_active: boolean
+  exec_status?: 'PENDING' | 'RUNNING' | 'DONE' | 'SKIPPED'
+  actual_start?: string
+  actual_end?: string
+  committee_note?: string
+}
+
+export interface AcaraChecklistItem {
+  id: number
+  category: string
+  title: string
+  pic_name: string
+  due_date: string
+  is_done: boolean
+  notes: string
+  sort_order: number
+  updated_at?: string
 }
 
 export interface LOContact {

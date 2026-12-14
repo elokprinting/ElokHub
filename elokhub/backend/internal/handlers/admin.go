@@ -66,13 +66,14 @@ func (h *Handler) AdminLogout(c *fiber.Ctx) error {
 
 func (h *Handler) GetAdminDashboard(c *fiber.Ctx) error {
 	var totalParticipants, timElokCount, pendampingCount int
-	var morningCount, nightCount, photosCount, resolutionsCount, materialsCount int
+	var morningCount, nightCount, atkCount, photosCount, resolutionsCount, materialsCount int
 
 	_ = h.DB.QueryRow(`SELECT COUNT(*) FROM participants`).Scan(&totalParticipants)
 	_ = h.DB.QueryRow(`SELECT COUNT(*) FROM participants WHERE participant_type = 'TIM_ELOK'`).Scan(&timElokCount)
 	_ = h.DB.QueryRow(`SELECT COUNT(*) FROM participants WHERE participant_type = 'PENDAMPING'`).Scan(&pendampingCount)
 	_ = h.DB.QueryRow(`SELECT COUNT(*) FROM attendances WHERE session_code = 'MORNING'`).Scan(&morningCount)
 	_ = h.DB.QueryRow(`SELECT COUNT(*) FROM attendances WHERE session_code = 'NIGHT'`).Scan(&nightCount)
+	_ = h.DB.QueryRow(`SELECT COUNT(*) FROM attendances WHERE session_code = 'ATK'`).Scan(&atkCount)
 	_ = h.DB.QueryRow(`SELECT COUNT(*) FROM photos WHERE is_approved = 1`).Scan(&photosCount)
 	_ = h.DB.QueryRow(`SELECT COUNT(*) FROM participant_notes WHERE note_type = 'RESOLUTION_2027'`).Scan(&resolutionsCount)
 	_ = h.DB.QueryRow(`SELECT COUNT(*) FROM materials`).Scan(&materialsCount)
@@ -85,7 +86,8 @@ func (h *Handler) GetAdminDashboard(c *fiber.Ctx) error {
 	divRows, err := h.DB.Query(`
 		SELECT p.division, COUNT(p.id) AS total,
 		       SUM(CASE WHEN EXISTS(SELECT 1 FROM attendances a WHERE a.participant_id=p.id AND a.session_code='MORNING') THEN 1 ELSE 0 END) AS morning_in,
-		       SUM(CASE WHEN EXISTS(SELECT 1 FROM attendances a WHERE a.participant_id=p.id AND a.session_code='NIGHT') THEN 1 ELSE 0 END) AS night_in
+		       SUM(CASE WHEN EXISTS(SELECT 1 FROM attendances a WHERE a.participant_id=p.id AND a.session_code='NIGHT') THEN 1 ELSE 0 END) AS night_in,
+		       SUM(CASE WHEN EXISTS(SELECT 1 FROM attendances a WHERE a.participant_id=p.id AND a.session_code='ATK') THEN 1 ELSE 0 END) AS atk_in
 		FROM participants p
 		GROUP BY p.division
 		ORDER BY total DESC`)
@@ -94,13 +96,14 @@ func (h *Handler) GetAdminDashboard(c *fiber.Ctx) error {
 		defer divRows.Close()
 		for divRows.Next() {
 			var div string
-			var tot, mIn, nIn int
-			if err := divRows.Scan(&div, &tot, &mIn, &nIn); err == nil {
+			var tot, mIn, nIn, aIn int
+			if err := divRows.Scan(&div, &tot, &mIn, &nIn, &aIn); err == nil {
 				divStats = append(divStats, fiber.Map{
 					"division":   div,
 					"total":      tot,
 					"morning_in": mIn,
 					"night_in":   nIn,
+					"atk_in":     aIn,
 				})
 			}
 		}
@@ -114,6 +117,7 @@ func (h *Handler) GetAdminDashboard(c *fiber.Ctx) error {
 		"pendamping_count":   pendampingCount,
 		"morning_count":      morningCount,
 		"night_count":        nightCount,
+		"atk_count":          atkCount,
 		"total_rooms":        totalRooms,
 		"handed_rooms":       handedRooms,
 		"returned_rooms":     returnedRooms,
@@ -133,7 +137,8 @@ func (h *Handler) AdminListParticipants(c *fiber.Ctx) error {
 		       p.committee_notes, p.table_label, p.hall_name, p.hall_floor, p.room_number, p.room_floor,
 		       p.room_notes, p.children_count, p.is_staying,
 		       COALESCE((SELECT checked_in_at FROM attendances a WHERE a.participant_id=p.id AND a.session_code='MORNING'), '') AS m_at,
-		       COALESCE((SELECT checked_in_at FROM attendances a WHERE a.participant_id=p.id AND a.session_code='NIGHT'), '') AS n_at
+		       COALESCE((SELECT checked_in_at FROM attendances a WHERE a.participant_id=p.id AND a.session_code='NIGHT'), '') AS n_at,
+		       COALESCE((SELECT checked_in_at FROM attendances a WHERE a.participant_id=p.id AND a.session_code='ATK'), '') AS a_at
 		FROM participants p
 		ORDER BY p.room_number ASC, p.full_name ASC`)
 	if err != nil {
@@ -145,10 +150,10 @@ func (h *Handler) AdminListParticipants(c *fiber.Ctx) error {
 	for rows.Next() {
 		var p models.Participant
 		var isStay int
-		var mAt, nAt string
+		var mAt, nAt, aAt string
 		if err := rows.Scan(&p.ID, &p.QRToken, &p.FullName, &p.ParticipantType, &p.ArrivalSlot, &p.Division, &p.RoleTitle,
 			&p.CommitteeNotes, &p.TableLabel, &p.HallName, &p.HallFloor, &p.RoomNumber, &p.RoomFloor,
-			&p.RoomNotes, &p.ChildrenCount, &isStay, &mAt, &nAt); err == nil {
+			&p.RoomNotes, &p.ChildrenCount, &isStay, &mAt, &nAt, &aAt); err == nil {
 			list = append(list, fiber.Map{
 				"id":                 p.ID,
 				"qr_token":           p.QRToken,
@@ -170,6 +175,8 @@ func (h *Handler) AdminListParticipants(c *fiber.Ctx) error {
 				"morning_at":         mAt,
 				"night_checked_in":   nAt != "",
 				"night_at":           nAt,
+				"atk_received":       aAt != "",
+				"atk_at":             aAt,
 			})
 		}
 	}
@@ -314,8 +321,8 @@ func (h *Handler) AdminToggleAttendance(c *fiber.Ctx) error {
 		return errJSON(c, fiber.StatusBadRequest, "format tidak valid")
 	}
 	sess := strings.ToUpper(strings.TrimSpace(body.SessionCode))
-	if sess != "MORNING" && sess != "NIGHT" {
-		return errJSON(c, fiber.StatusBadRequest, "session_code harus MORNING atau NIGHT")
+	if sess != "MORNING" && sess != "NIGHT" && sess != "ATK" {
+		return errJSON(c, fiber.StatusBadRequest, "session_code harus MORNING, NIGHT, atau ATK")
 	}
 
 	if body.Present {
@@ -350,7 +357,8 @@ func (h *Handler) AdminExportAttendanceCSV(c *fiber.Ctx) error {
 	rows, err := h.DB.Query(`
 		SELECT p.full_name, p.participant_type, p.division, p.table_label, p.room_number,
 		       COALESCE((SELECT checked_in_at FROM attendances a WHERE a.participant_id=p.id AND a.session_code='MORNING'), ''),
-		       COALESCE((SELECT checked_in_at FROM attendances a WHERE a.participant_id=p.id AND a.session_code='NIGHT'), '')
+		       COALESCE((SELECT checked_in_at FROM attendances a WHERE a.participant_id=p.id AND a.session_code='NIGHT'), ''),
+		       COALESCE((SELECT checked_in_at FROM attendances a WHERE a.participant_id=p.id AND a.session_code='ATK'), '')
 		FROM participants p
 		ORDER BY p.division ASC, p.full_name ASC`)
 	if err != nil {
@@ -360,11 +368,11 @@ func (h *Handler) AdminExportAttendanceCSV(c *fiber.Ctx) error {
 
 	var buf bytes.Buffer
 	w := csv.NewWriter(&buf)
-	_ = w.Write([]string{"Nama", "Kategori", "Divisi", "Meja", "Urut Kamar", "Hadir Pagi (WIB)", "Hadir Malam (WIB)"})
+	_ = w.Write([]string{"Nama", "Kategori", "Divisi", "Meja", "Urut Kamar", "Hadir Pagi (WIB)", "Hadir Malam (WIB)", "Terima ATK (WIB)"})
 	for rows.Next() {
-		var name, pType, div, tbl, rm, mAt, nAt string
-		if err := rows.Scan(&name, &pType, &div, &tbl, &rm, &mAt, &nAt); err == nil {
-			_ = w.Write([]string{name, pType, div, tbl, rm, mAt, nAt})
+		var name, pType, div, tbl, rm, mAt, nAt, aAt string
+		if err := rows.Scan(&name, &pType, &div, &tbl, &rm, &mAt, &nAt, &aAt); err == nil {
+			_ = w.Write([]string{name, pType, div, tbl, rm, mAt, nAt, aAt})
 		}
 	}
 	w.Flush()
@@ -483,7 +491,8 @@ func (h *Handler) AdminUpdateRoomHandover(c *fiber.Ctx) error {
 
 func (h *Handler) AdminListRundown(c *fiber.Ctx) error {
 	rows, err := h.DB.Query(`
-		SELECT id, day_label, block_name, start_time, end_time, duration_mins, title, public_title, pic_label, dress_code, is_public, sort_order, is_active
+		SELECT id, day_label, block_name, start_time, end_time, duration_mins, title, public_title, pic_label, dress_code, is_public, sort_order, is_active,
+		       exec_status, actual_start, actual_end, committee_note
 		FROM rundown_items ORDER BY sort_order ASC`)
 	if err != nil {
 		return errJSON(c, fiber.StatusInternalServerError, "gagal memuat rundown lengkap")
@@ -495,9 +504,13 @@ func (h *Handler) AdminListRundown(c *fiber.Ctx) error {
 		var it models.RundownItem
 		var isPub, isAct int
 		if err := rows.Scan(&it.ID, &it.DayLabel, &it.BlockName, &it.StartTime, &it.EndTime, &it.DurationMins,
-			&it.Title, &it.PublicTitle, &it.PICLabel, &it.DressCode, &isPub, &it.SortOrder, &isAct); err == nil {
+			&it.Title, &it.PublicTitle, &it.PICLabel, &it.DressCode, &isPub, &it.SortOrder, &isAct,
+			&it.ExecStatus, &it.ActualStart, &it.ActualEnd, &it.CommitteeNote); err == nil {
 			it.IsPublic = isPub == 1
 			it.IsActive = isAct == 1
+			if it.ExecStatus == "" {
+				it.ExecStatus = "PENDING"
+			}
 			list = append(list, it)
 		}
 	}
@@ -1333,6 +1346,22 @@ func (h *Handler) AdminDownloadTemplateXLSX(c *fiber.Ctx) error {
 			{"Pertanyaan", "Opsi A", "Opsi B", "Opsi C", "Opsi D", "Kunci", "Durasi (Detik)", "Poin"},
 			{"Apa tema besar Annual Meeting Elok 2027?", "Scale Up", "XPANSION", "Transformation", "Velocity", "B", "20", "500"},
 			{"Sebutkan nilai budaya kerja Elok!", "BRIGHT", "SMART", "FAST", "PRIME", "A", "20", "500"},
+		}
+	case "participants", "participants.xlsx", "peserta", "peserta.xlsx":
+		sheetName = "PesertaKamar"
+		fn = "template_peserta_elokhub.xlsx"
+		rows = [][]string{
+			{"Nama Lengkap", "Kategori", "Kedatangan", "Divisi", "Jabatan/Peran", "Meja", "Urut Kamar", "No Kamar Fisik", "Tipe Bed", "Jumlah Anak", "Catatan"},
+			{"Ariyanto", "TIM_ELOK", "PAGI", "FHC", "Koordinator Acara", "Meja Panitia / LO", "10", "305", "Twin + Extra Bed", "0", "Koordinator acara & ASTON"},
+			{"Yoga", "PENDAMPING", "PAGI", "Pendamping / Keluarga", "Pendamping M&S", "Meja M&S - 01", "13", "308", "Single Bed", "0", "Suami Kak Rohima"},
+		}
+	case "checklist", "checklist.xlsx":
+		sheetName = "ChecklistAcara"
+		fn = "template_checklist_acara_elokhub.xlsx"
+		rows = [][]string{
+			{"Kategori", "Item Checklist", "PIC", "Target Tanggal", "Catatan"},
+			{"Koordinasi ASTON", "Konfirmasi denah meja divisi & sound system", "Ariyanto", "19 Des 2026", "Pastikan mic wireless 3 unit"},
+			{"Perlengkapan Acara", "Siapkan 36 set ATK & Starter Pack", "Adinda", "31 Des 2026", "Taruh sesuai meja divisi"},
 		}
 	default:
 		return errJSON(c, fiber.StatusNotFound, "template tidak ditemukan")

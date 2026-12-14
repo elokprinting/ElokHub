@@ -36,6 +36,9 @@ func SeedInitialData(db *sql.DB) error {
 	if err := seedQuizQuestions(db); err != nil {
 		return err
 	}
+	if err := seedAcaraChecklists(db); err != nil {
+		return err
+	}
 	return nil
 }
 
@@ -354,6 +357,49 @@ func seedQuizQuestions(db *sql.DB) error {
 		)
 		if err != nil {
 			return fmt.Errorf("seed quiz question %d: %w", q.SortOrder, err)
+		}
+	}
+	return nil
+}
+
+func seedAcaraChecklists(db *sql.DB) error {
+	var count int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM acara_checklists`).Scan(&count); err != nil {
+		return err
+	}
+	if count > 0 {
+		return nil
+	}
+
+	items := []struct {
+		cat, title, pic, due, notes string
+	}{
+		{"Koordinasi ASTON", "Finalisasi denah ruangan, tata meja per divisi & waktu akses panitia", "Ariyanto", "19 Des 2026", "Pastikan akses persiapan pagi dan batas malam"},
+		{"Koordinasi ASTON", "Konfirmasi mekanisme coffee break, lokasi buffet & penanda nama Elok", "Ariyanto", "19 Des 2026", ""},
+		{"Koordinasi ASTON", "Konfirmasi waktu ambil 17 kunci kamar & lokasi penyimpanan barang", "Ariyanto & Kak Shakira", "19 Des 2026", ""},
+		{"Koordinasi ASTON", "Izin pasang stiker pada stand banner hotel & cek lokasi salat", "Ariyanto", "19 Des 2026", ""},
+		{"Keluarga & Kamar", "Finalisasi pasangan kamar (diupayakan jarang berinteraksi) & denah meja", "Ariyanto", "19 Des 2026", "Rahasiakan hingga pengumuman 17.00 WIB"},
+		{"Keluarga & Kamar", "Konfirmasi akhir kehadiran keluarga/pendamping & suami Kak Rohima", "Ariyanto", "26 Des 2026", ""},
+		{"Perlengkapan Acara", "Siapkan Bendera Elok, spanduk, stiker stand banner & penanda meja divisi", "Adinda & Tim", "26 Des 2026", "Target cetak selesai H-7"},
+		{"Perlengkapan Acara", "Siapkan 36 set ATK peserta & Starter Pack di tiap meja divisi", "Adinda & LO", "31 Des 2026", "Sudah siap sebelum hari H"},
+		{"Perlengkapan Acara", "Poster dress code, starter pack, & materi countdown H-3/H-2/H-1", "Adinda", "26 Des 2026", ""},
+		{"Wisuda & Awarding", "Konfirmasi konsep, toga/kostum wisuda LDP Batch 1, sertifikat & tabung", "Ariyanto", "19 Des 2026", ""},
+		{"Wisuda & Awarding", "Finalisasi nominasi awarding LDP/karyawan & hadiah awarding/games", "Ariyanto", "29 Des 2026", ""},
+		{"Wisuda & Awarding", "Konfirmasi video acara malam Bang Pandi & pendamping MC malam Widi", "Ariyanto & Bang Pandi", "26 Des 2026", ""},
+		{"Teknis & Gladi", "Konfirmasi booking, cakupan kerja & pelunasan fotografer Andra", "Adinda", "26 Des 2026", "ACC Rp500.000 foto + bonus video"},
+		{"Teknis & Gladi", "Pengecekan sound system, audio, proyektor, OBS & opsi HT panitia", "Zidhan", "29 Des 2026", ""},
+		{"Teknis & Gladi", "Pelaksanaan Gladi Petugas I (MC, Dirigen, Doa, Timekeeper, Operator)", "Ariyanto & Zidhan", "26 Des 2026", "Rentang 21–26 Desember"},
+		{"Teknis & Gladi", "Pelaksanaan Gladi Petugas II & verifikasi seluruh hasil cetak ready", "Semua Petugas", "31 Des 2026", "H-2 sebelum acara"},
+	}
+
+	for idx, it := range items {
+		_, err := db.Exec(`
+			INSERT INTO acara_checklists (category, title, pic_name, due_date, is_done, notes, sort_order)
+			VALUES (?, ?, ?, ?, 0, ?, ?)`,
+			it.cat, it.title, it.pic, it.due, it.notes, idx+1,
+		)
+		if err != nil {
+			return fmt.Errorf("seed acara checklist %d: %w", idx+1, err)
 		}
 	}
 	return nil

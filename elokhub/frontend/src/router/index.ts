@@ -16,6 +16,7 @@ const router = createRouter({
     { path: '/stage-quiz', component: () => import('../views/stage/StageQuizView.vue') },
     { path: '/admin/login', component: () => import('../views/admin/AdminLoginView.vue') },
     { path: '/admin', component: () => import('../views/admin/AdminDashboardView.vue') },
+    { path: '/acara', component: () => import('../views/acara/AcaraStudioView.vue') },
     { path: '/operator', component: () => import('../views/operator/OperatorConsoleView.vue') },
   ],
 })

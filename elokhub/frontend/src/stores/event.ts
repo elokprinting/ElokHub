@@ -28,7 +28,7 @@ export const useEventStore = defineStore('event', () => {
   const sseConnected = ref(false)
   let eventSource: EventSource | null = null
   let syncChannel: BroadcastChannel | null = null
-  let activeCallbacks: {
+  interface SSECallbacks {
     onQuizUpdated?: () => void
     onAttendanceUpdated?: () => void
     onWallUpdated?: () => void
@@ -36,7 +36,9 @@ export const useEventStore = defineStore('event', () => {
     onStageUpdated?: () => void
     onTimerUpdated?: () => void
     onPPTUpdated?: () => void
-  } = {}
+    onAcaraChecklistUpdated?: () => void
+  }
+  let activeCallbacks: SSECallbacks = {}
 
   const activeRundownItem = computed(() => {
     return info.value?.rundown.find((r) => r.is_active) || null
@@ -105,15 +107,7 @@ export const useEventStore = defineStore('event', () => {
     photos.value = res.data
   }
 
-  function connectSSE(callbacks?: {
-    onQuizUpdated?: () => void
-    onAttendanceUpdated?: () => void
-    onWallUpdated?: () => void
-    onSettingsUpdated?: () => void
-    onStageUpdated?: () => void
-    onTimerUpdated?: () => void
-    onPPTUpdated?: () => void
-  }) {
+  function connectSSE(callbacks?: SSECallbacks) {
     if (callbacks) {
       activeCallbacks = callbacks
     }
@@ -179,6 +173,10 @@ export const useEventStore = defineStore('event', () => {
 
     eventSource.addEventListener('ppt_updated', () => {
       activeCallbacks.onPPTUpdated?.()
+    })
+
+    eventSource.addEventListener('acara_checklist_updated', () => {
+      activeCallbacks.onAcaraChecklistUpdated?.()
     })
 
     eventSource.onerror = () => {

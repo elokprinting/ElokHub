@@ -61,19 +61,35 @@ type RoomHandover struct {
 }
 
 type RundownItem struct {
-	ID           int64  `json:"id"`
-	DayLabel     string `json:"day_label"`
-	BlockName    string `json:"block_name"`
-	StartTime    string `json:"start_time"`
-	EndTime      string `json:"end_time"`
-	DurationMins int    `json:"duration_mins"`
-	Title        string `json:"title"`
-	PublicTitle  string `json:"public_title"`
-	PICLabel     string `json:"pic_label"`
-	DressCode    string `json:"dress_code"`
-	IsPublic     bool   `json:"is_public"`
-	SortOrder    int    `json:"sort_order"`
-	IsActive     bool   `json:"is_active"`
+	ID            int64  `json:"id"`
+	DayLabel      string `json:"day_label"`
+	BlockName     string `json:"block_name"`
+	StartTime     string `json:"start_time"`
+	EndTime       string `json:"end_time"`
+	DurationMins  int    `json:"duration_mins"`
+	Title         string `json:"title"`
+	PublicTitle   string `json:"public_title"`
+	PICLabel      string `json:"pic_label"`
+	DressCode     string `json:"dress_code"`
+	IsPublic      bool   `json:"is_public"`
+	SortOrder     int    `json:"sort_order"`
+	IsActive      bool   `json:"is_active"`
+	ExecStatus    string `json:"exec_status"`
+	ActualStart   string `json:"actual_start"`
+	ActualEnd     string `json:"actual_end"`
+	CommitteeNote string `json:"committee_note"`
+}
+
+type AcaraChecklistItem struct {
+	ID        int64  `json:"id"`
+	Category  string `json:"category"`
+	Title     string `json:"title"`
+	PICName   string `json:"pic_name"`
+	DueDate   string `json:"due_date"`
+	IsDone    bool   `json:"is_done"`
+	Notes     string `json:"notes"`
+	SortOrder int    `json:"sort_order"`
+	UpdatedAt string `json:"updated_at"`
 }
 
 type Photo struct {
