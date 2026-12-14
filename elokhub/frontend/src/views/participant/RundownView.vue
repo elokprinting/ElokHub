@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
 import { useEventStore } from '../../stores/event'
-import MobileBottomDock from '../../components/MobileBottomDock.vue'
 import {
   PhCalendarStar,
   PhMapPin,
@@ -187,7 +186,5 @@ onMounted(async () => {
       </div>
       </Transition>
     </div>
-
-    <MobileBottomDock />
   </div>
 </template>

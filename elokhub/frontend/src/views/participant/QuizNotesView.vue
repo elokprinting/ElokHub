@@ -3,7 +3,6 @@ import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useParticipantStore } from '../../stores/participant'
 import { useEventStore } from '../../stores/event'
 import { apiRequest } from '../../api/client'
-import MobileBottomDock from '../../components/MobileBottomDock.vue'
 import type { QuizPayload } from '../../types/elok'
 import {
   Trophy,
@@ -314,7 +313,5 @@ onUnmounted(() => {
       </div>
       </Transition>
     </div>
-
-    <MobileBottomDock />
   </div>
 </template>

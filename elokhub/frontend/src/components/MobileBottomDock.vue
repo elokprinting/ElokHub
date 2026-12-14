@@ -13,9 +13,10 @@ const isActive = (path: string) => route.path === path
 </script>
 
 <template>
-  <nav
-    class="elok-card-in fixed bottom-dock-safe left-1/2 -translate-x-1/2 w-[calc(100%-1.25rem)] max-w-md z-40 rounded-full bg-white/95 backdrop-blur-md border border-[#DCDFF2] shadow-[0_12px_34px_rgba(43,9,66,0.14)] px-3 py-2 flex items-center justify-around"
-  >
+  <div class="fixed bottom-dock-safe inset-x-0 z-40 px-2.5 flex justify-center pointer-events-none">
+    <nav
+      class="pointer-events-auto w-full max-w-md rounded-full bg-white/95 backdrop-blur-md border border-[#DCDFF2] shadow-[0_12px_34px_rgba(43,9,66,0.14)] px-3 py-2 flex items-center justify-around"
+    >
     <RouterLink
       to="/"
       class="flex flex-col items-center gap-0.5 px-2.5 py-1 rounded-2xl transition-all duration-400 min-w-[54px]"
@@ -80,4 +81,5 @@ const isActive = (path: string) => route.path === path
       <span class="text-[11px] leading-none">Quiz</span>
     </RouterLink>
   </nav>
+  </div>
 </template>

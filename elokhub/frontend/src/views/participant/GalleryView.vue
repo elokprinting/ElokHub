@@ -8,7 +8,6 @@ import {
   type PhotoboothLayout,
   type PhotoboothTheme,
 } from '../../composables/usePhotobooth'
-import MobileBottomDock from '../../components/MobileBottomDock.vue'
 import type { ReactionCode } from '../../types/elok'
 import {
   Flame,
@@ -396,7 +395,5 @@ onMounted(async () => {
       </div>
       </Transition>
     </div>
-
-    <MobileBottomDock />
   </div>
 </template>

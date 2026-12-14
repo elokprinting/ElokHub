@@ -3,7 +3,6 @@ import { ref, computed, onMounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useParticipantStore } from '../../stores/participant'
 import { useEventStore } from '../../stores/event'
-import MobileBottomDock from '../../components/MobileBottomDock.vue'
 import {
   PhCheckCircle,
   PhMegaphone,
@@ -322,7 +321,5 @@ onMounted(async () => {
         </div>
       </div>
     </div>
-
-    <MobileBottomDock />
   </div>
 </template>
