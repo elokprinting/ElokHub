@@ -260,6 +260,36 @@ textarea:focus {
   box-shadow: 0 0 0 3px rgba(145, 28, 203, 0.14);
 }
 
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+@keyframes elokHeartPop {
+  0% {
+    opacity: 0;
+    transform: scale(0.35);
+  }
+  28% {
+    opacity: 1;
+    transform: scale(1.22);
+  }
+  58% {
+    opacity: 1;
+    transform: scale(0.96);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.12) translate3d(0, -14px, 0);
+  }
+}
+.elok-heart-pop {
+  animation: elokHeartPop 0.85s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;

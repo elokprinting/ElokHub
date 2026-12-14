@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { useEventStore } from '../../stores/event'
 import { useParticipantStore } from '../../stores/participant'
 import {
@@ -8,7 +9,7 @@ import {
   type PhotoboothLayout,
   type PhotoboothTheme,
 } from '../../composables/usePhotobooth'
-import type { ReactionCode } from '../../types/elok'
+import type { PhotoItem, ReactionCode } from '../../types/elok'
 import {
   Flame,
   Heart,
@@ -21,15 +22,30 @@ import {
   CheckCircle2,
   Plus,
   ExternalLink,
+  Camera,
+  LayoutGrid,
+  Search,
+  Calendar,
+  User,
+  BookmarkPlus,
+  BookmarkCheck,
+  Star,
+  X,
 } from 'lucide-vue-next'
 
+const route = useRoute()
+const router = useRouter()
 const eventStore = useEventStore()
 const participantStore = useParticipantStore()
 
-const viewMode = ref<'feed' | 'photobooth'>('feed')
+type ViewTab = 'feed' | 'bank' | 'photobooth'
+const initialTab = route.query.tab === 'bank' ? 'bank' : route.query.tab === 'photobooth' ? 'photobooth' : 'feed'
+const viewMode = ref<ViewTab>(initialTab)
+
 const activeCategory = ref('Semua')
-const categories = [
+const storyCategories = [
   'Semua',
+  'Sorotan',
   'Instan Momen',
   'Pembukaan',
   'Evaluasi & Launching',
@@ -38,6 +54,17 @@ const categories = [
   'Free-Q-Me Time',
   'Dokumentasi Panitia',
 ]
+
+// Feed Instagram Double-tap Heart Pop State
+const burstPhotoId = ref<number | null>(null)
+let lastTapTime = 0
+let lastTapId = 0
+
+// Bank Foto Filters & Lightbox
+const bankSearch = ref('')
+const bankSource = ref<'ALL' | 'OFFICIAL_FG' | 'INSTAN_CAMERA'>('ALL')
+const bankSort = ref<'NEWEST' | 'POPULAR'>('NEWEST')
+const activeLightboxPhoto = ref<PhotoItem | null>(null)
 
 // Photobooth State
 const selectedUrls = ref<string[]>([])
@@ -49,6 +76,134 @@ const pbRendering = ref(false)
 const pbError = ref('')
 
 const neededCount = computed(() => (pbLayout.value === 'strip3' ? 3 : 4))
+
+// Date & Avatar Helpers
+const MONTH_ID = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des']
+
+function formatPhotoDate(raw?: string): string {
+  if (!raw) return 'Hari Acara'
+  const parts = raw.trim().split(' ')
+  const dParts = (parts[0] || '').split('-')
+  const tParts = (parts[1] || '').split(':')
+  if (dParts.length === 3) {
+    const yr = dParts[0]
+    const moIdx = Math.max(0, Math.min(11, Number(dParts[1]) - 1))
+    const day = Number(dParts[2])
+    const timeStr = tParts.length >= 2 ? ` · ${tParts[0]}.${tParts[1]} WIB` : ''
+    return `${day} ${MONTH_ID[moIdx]} ${yr}${timeStr}`
+  }
+  return raw
+}
+
+function formatShortDate(raw?: string): string {
+  if (!raw) return ''
+  const parts = raw.trim().split(' ')
+  const dParts = (parts[0] || '').split('-')
+  const tParts = (parts[1] || '').split(':')
+  if (dParts.length === 3) {
+    const moIdx = Math.max(0, Math.min(11, Number(dParts[1]) - 1))
+    const day = Number(dParts[2])
+    const timeStr = tParts.length >= 2 ? ` ${tParts[0]}.${tParts[1]}` : ''
+    return `${day} ${MONTH_ID[moIdx]}${timeStr}`
+  }
+  return raw
+}
+
+function getInitials(name?: string): string {
+  if (!name) return 'EL'
+  const words = name.trim().split(/\s+/)
+  if (words.length >= 2) {
+    return `${words[0][0]}${words[1][0]}`.toUpperCase()
+  }
+  return name.slice(0, 2).toUpperCase()
+}
+
+function totalReactions(ph: PhotoItem): number {
+  const r = ph.reactions || { FIRE: 0, HEART: 0, CLAP: 0, SPARKLE: 0 }
+  return (r.FIRE || 0) + (r.HEART || 0) + (r.CLAP || 0) + (r.SPARKLE || 0)
+}
+
+function storyThumb(cat: string): string | null {
+  if (cat === 'Semua') return eventStore.photos[0]?.url || null
+  if (cat === 'Sorotan') return eventStore.photos.find((p) => p.is_featured)?.url || null
+  return eventStore.photos.find((p) => p.category === cat)?.url || null
+}
+
+const feedPhotos = computed(() => {
+  if (activeCategory.value === 'Semua') return eventStore.photos
+  if (activeCategory.value === 'Sorotan') return eventStore.photos.filter((p) => p.is_featured)
+  return eventStore.photos.filter((p) => p.category === activeCategory.value)
+})
+
+const bankPhotos = computed(() => {
+  const q = bankSearch.value.trim().toLowerCase()
+  const filtered = eventStore.photos.filter((ph) => {
+    if (bankSource.value !== 'ALL' && ph.source_type !== bankSource.value) return false
+    if (activeCategory.value === 'Sorotan' && !ph.is_featured) return false
+    if (activeCategory.value !== 'Semua' && activeCategory.value !== 'Sorotan' && ph.category !== activeCategory.value) {
+      return false
+    }
+    if (q) {
+      const hay = `${ph.uploader_name} ${ph.uploader_division} ${ph.caption} ${ph.category} ${ph.created_at}`.toLowerCase()
+      if (!hay.includes(q)) return false
+    }
+    return true
+  })
+  if (bankSort.value === 'POPULAR') {
+    return [...filtered].sort((a, b) => totalReactions(b) - totalReactions(a) || b.id - a.id)
+  }
+  return [...filtered].sort((a, b) => b.id - a.id)
+})
+
+const bankStats = computed(() => {
+  const total = eventStore.photos.length
+  const official = eventStore.photos.filter((p) => p.source_type === 'OFFICIAL_FG').length
+  const instan = total - official
+  return { total, official, instan }
+})
+
+// Interactions
+async function sendReaction(photoId: number, emoji: ReactionCode) {
+  try {
+    await participantStore.reactPhoto(photoId, emoji)
+    await eventStore.fetchPhotos('Semua', participantStore.token)
+    if (activeLightboxPhoto.value?.id === photoId) {
+      activeLightboxPhoto.value = eventStore.photos.find((p) => p.id === photoId) || null
+    }
+  } catch {
+    // ignore if guest
+  }
+}
+
+function handlePhotoTap(ph: PhotoItem) {
+  const now = Date.now()
+  if (lastTapId === ph.id && now - lastTapTime < 320) {
+    // Instagram-style double-tap Heart burst
+    burstPhotoId.value = ph.id
+    window.setTimeout(() => {
+      if (burstPhotoId.value === ph.id) burstPhotoId.value = null
+    }, 880)
+    sendReaction(ph.id, 'HEART')
+    lastTapTime = 0
+    return
+  }
+  lastTapId = ph.id
+  lastTapTime = now
+  window.setTimeout(() => {
+    if (lastTapId === ph.id && lastTapTime === now) {
+      activeLightboxPhoto.value = ph
+    }
+  }, 330)
+}
+
+function downloadSinglePhoto(ph: PhotoItem) {
+  const a = document.createElement('a')
+  a.href = ph.url
+  a.download = `Elok2027_${ph.uploader_name.replace(/\s+/g, '_')}_${ph.id}.jpg`
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+}
 
 function togglePhotoSelection(url: string) {
   const idx = selectedUrls.value.indexOf(url)
@@ -114,24 +269,11 @@ async function sharePhotoboothPNG() {
       })
       return
     } catch {
-      // user cancelled or unsupported -> fallback download
+      // fallback download
     }
   }
   downloadPhotoboothPNG()
 }
-
-async function sendReaction(photoId: number, emoji: ReactionCode) {
-  try {
-    await participantStore.reactPhoto(photoId, emoji)
-    await eventStore.fetchPhotos(activeCategory.value, participantStore.token)
-  } catch {
-    // ignore if guest
-  }
-}
-
-watch(activeCategory, (cat) => {
-  eventStore.fetchPhotos(cat, participantStore.token)
-})
 
 watch([selectedUrls, pbLayout, pbTheme, pbLabel], () => {
   if (viewMode.value === 'photobooth' && selectedUrls.value.length >= neededCount.value) {
@@ -141,7 +283,7 @@ watch([selectedUrls, pbLayout, pbTheme, pbLabel], () => {
 
 watch(viewMode, (m) => {
   if (m === 'photobooth' && selectedUrls.value.length >= neededCount.value) {
-    setTimeout(generatePhotobooth, 50)
+    setTimeout(generatePhotobooth, 80)
   }
 })
 
@@ -150,134 +292,405 @@ onMounted(async () => {
     eventStore.fetchEventInfo(),
     eventStore.fetchPhotos('Semua', participantStore.token),
   ])
-  eventStore.connectSSE()
+  eventStore.connectSSE({
+    onWallUpdated: () => eventStore.fetchPhotos('Semua', participantStore.token),
+  })
 })
 </script>
 
 <template>
-  <div class="min-h-[100dvh] elok-grid-bg text-[#2B0942] px-4 pt-4 pb-safe-dock">
-    <div class="max-w-md mx-auto space-y-4">
-      <!-- Header & Mode Switch -->
-      <div class="flex items-center justify-between gap-2">
+  <div class="min-h-[100dvh] elok-grid-bg text-[#2B0942] px-3.5 pt-4 pb-safe-dock">
+    <div class="max-w-md mx-auto space-y-3.5">
+      <!-- Instagram-Style Sticky Top App Header -->
+      <header class="flex items-center justify-between gap-2 px-1">
         <div class="min-w-0">
-          <div class="text-[11px] font-extrabold tracking-wider uppercase text-[#911CCB]">GALERI &amp; PHOTOBOOTH</div>
-          <h1 class="text-lg font-extrabold text-[#2B0942] truncate">Momen Annual Meeting</h1>
+          <div class="text-[10px] font-extrabold tracking-[0.18em] uppercase text-[#911CCB]">ELOK 2027 · MOMENTS</div>
+          <h1 class="text-xl font-black tracking-tight text-[#2B0942] truncate">Galeri &amp; Bank Foto</h1>
         </div>
-        <a
-          v-if="eventStore.info?.gdrive_documentation_url"
-          :href="eventStore.info.gdrive_documentation_url"
-          target="_blank"
-          class="px-2.5 py-1.5 rounded-xl bg-white border border-[#DCDFF2] text-xs font-bold text-[#661190] flex items-center gap-1 shrink-0"
-        >
-          <ExternalLink class="w-3.5 h-3.5" /> Drive
-        </a>
-      </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button
+            @click="router.push('/instan')"
+            class="px-3 py-2 rounded-xl elok-purple-grad text-white text-xs font-bold flex items-center gap-1.5 shadow-xs"
+            title="Posting Foto Instan"
+          >
+            <Camera class="w-4 h-4" /> Posting
+          </button>
+          <a
+            v-if="eventStore.info?.gdrive_documentation_url"
+            :href="eventStore.info.gdrive_documentation_url"
+            target="_blank"
+            class="px-2.5 py-2 rounded-xl bg-white border border-[#DCDFF2] text-xs font-bold text-[#661190] flex items-center gap-1 shadow-xs"
+            title="Folder Google Drive Utama"
+          >
+            <ExternalLink class="w-3.5 h-3.5" /> Drive
+          </a>
+        </div>
+      </header>
 
-      <div class="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-white border border-[#DCDFF2]">
+      <!-- 3 Mode Tabs (Feed IG · Bank Foto · Photobooth) -->
+      <div class="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-white border border-[#DCDFF2] shadow-xs">
         <button
           @click="viewMode = 'feed'"
-          class="py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all"
+          class="py-2.5 px-2 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 transition-all"
           :class="viewMode === 'feed' ? 'elok-purple-grad text-white shadow-xs' : 'text-[#6B5B7B]'"
         >
-          <Images class="w-4 h-4" /> Feed Instan ({{ eventStore.photos.length }})
+          <Images class="w-4 h-4 shrink-0" />
+          <span>Feed IG</span>
+        </button>
+        <button
+          @click="viewMode = 'bank'"
+          class="py-2.5 px-2 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 transition-all"
+          :class="viewMode === 'bank' ? 'elok-purple-grad text-white shadow-xs' : 'text-[#6B5B7B]'"
+        >
+          <LayoutGrid class="w-4 h-4 shrink-0" />
+          <span>Bank Foto</span>
         </button>
         <button
           @click="viewMode = 'photobooth'"
-          class="py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all"
+          class="py-2.5 px-2 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 transition-all"
           :class="viewMode === 'photobooth' ? 'elok-purple-grad text-white shadow-xs' : 'text-[#6B5B7B]'"
         >
-          <Film class="w-4 h-4" /> Photobooth Strip
+          <Film class="w-4 h-4 shrink-0" />
+          <span>Photobooth</span>
         </button>
       </div>
 
-      <!-- FEED INSTAN -->
+      <!-- ==================== TAB 1: INSTAGRAM FEED ==================== -->
       <Transition name="elok-tab" mode="out-in">
-      <div v-if="viewMode === 'feed'" key="gal-feed" class="space-y-3">
-        <div class="flex gap-1.5 overflow-x-auto whitespace-nowrap pb-1">
+      <div v-if="viewMode === 'feed'" key="ig-feed" class="space-y-3.5">
+        <!-- Instagram Stories / Highlights Ring Bar -->
+        <div class="bg-white rounded-3xl border border-[#DCDFF2] px-3 py-3 shadow-xs">
+          <div class="flex items-start gap-3 overflow-x-auto no-scrollbar">
+            <button
+              v-for="cat in storyCategories"
+              :key="cat"
+              @click="activeCategory = cat"
+              class="flex flex-col items-center gap-1.5 shrink-0 w-16 group"
+            >
+              <div
+                class="w-14 h-14 rounded-full p-[2.5px] transition-all"
+                :class="
+                  activeCategory === cat
+                    ? 'bg-gradient-to-tr from-[#661190] via-[#911CCB] to-[#F5CB5C] shadow-md scale-105'
+                    : 'bg-[#DCDFF2]'
+                "
+              >
+                <div class="w-full h-full rounded-full bg-white p-[2px] overflow-hidden flex items-center justify-center">
+                  <img
+                    v-if="storyThumb(cat)"
+                    :src="storyThumb(cat)!"
+                    class="w-full h-full object-cover rounded-full"
+                    loading="lazy"
+                  />
+                  <div
+                    v-else
+                    class="w-full h-full rounded-full bg-[#F4F2FA] text-[#661190] flex items-center justify-center"
+                  >
+                    <Star v-if="cat === 'Sorotan'" class="w-5 h-5" />
+                    <Sparkles v-else class="w-5 h-5" />
+                  </div>
+                </div>
+              </div>
+              <span
+                class="text-[10px] leading-tight text-center truncate w-full"
+                :class="activeCategory === cat ? 'font-extrabold text-[#661190]' : 'font-semibold text-[#6B5B7B]'"
+              >
+                {{ cat }}
+              </span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Empty State -->
+        <div
+          v-if="feedPhotos.length === 0"
+          class="p-8 rounded-3xl bg-white border border-[#DCDFF2] text-center space-y-3 text-xs text-[#6B5B7B] elok-card-in"
+        >
+          <Camera class="w-8 h-8 text-[#911CCB] mx-auto" />
+          <p>
+            Belum ada foto pada momen <strong>{{ activeCategory }}</strong>. Jadilah yang pertama memotret momen!
+          </p>
           <button
-            v-for="cat in categories"
-            :key="cat"
-            @click="activeCategory = cat"
-            class="px-3 py-1.5 rounded-full text-xs font-semibold border transition-all"
-            :class="activeCategory === cat ? 'bg-[#661190] text-white border-[#661190]' : 'bg-white text-[#6B5B7B] border-[#DCDFF2]'"
+            @click="router.push('/instan')"
+            class="px-4 py-2.5 rounded-xl elok-purple-grad text-white font-bold inline-flex items-center gap-1.5"
           >
-            {{ cat }}
+            <Camera class="w-4 h-4" /> Buka Kamera Instan
           </button>
         </div>
 
-        <div v-if="eventStore.photos.length === 0" class="p-8 rounded-2xl bg-white border border-[#DCDFF2] text-center text-xs text-[#6B5B7B]">
-          Belum ada foto di kategori ini. Tekan tombol <strong>Instan</strong> di tengah bawah untuk memotret momen pertama!
-        </div>
-
-        <div
-          v-for="(ph, idx) in eventStore.photos"
+        <!-- Instagram Post Feed Stream -->
+        <article
+          v-for="(ph, idx) in feedPhotos"
           :key="ph.id"
-          :style="{ '--d': `${Math.min(idx * 45, 360)}ms` }"
+          :style="{ '--d': `${Math.min(idx * 55, 360)}ms` }"
           class="elok-card-in rounded-3xl bg-white border border-[#DCDFF2] overflow-hidden shadow-xs"
         >
-          <div class="px-4 py-2.5 flex items-center justify-between text-xs">
-            <div class="min-w-0 truncate">
-              <span class="font-bold text-[#2B0942]">{{ ph.uploader_name }}</span>
-              <span class="text-[#6B5B7B]"> · {{ ph.uploader_division }}</span>
+          <!-- IG Post Header -->
+          <div class="px-3.5 py-2.5 flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <div
+                class="w-9 h-9 rounded-full p-[2px] shrink-0"
+                :class="
+                  ph.source_type === 'OFFICIAL_FG'
+                    ? 'bg-gradient-to-tr from-[#661190] to-[#F5CB5C]'
+                    : 'bg-gradient-to-tr from-[#911CCB] to-[#AF6CDA]'
+                "
+              >
+                <div class="w-full h-full rounded-full bg-[#2B0942] text-[#FDE68A] flex items-center justify-center text-[11px] font-black">
+                  {{ getInitials(ph.uploader_name) }}
+                </div>
+              </div>
+              <div class="min-w-0">
+                <div class="flex items-center gap-1.5">
+                  <span class="text-xs font-extrabold text-[#2B0942] truncate">{{ ph.uploader_name }}</span>
+                  <span
+                    v-if="ph.source_type === 'OFFICIAL_FG'"
+                    class="px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-900 text-[9px] font-black shrink-0"
+                  >
+                    FG RESMI
+                  </span>
+                </div>
+                <div class="text-[10px] text-[#6B5B7B] truncate">
+                  {{ ph.uploader_division }} · {{ formatPhotoDate(ph.created_at) }}
+                </div>
+              </div>
             </div>
-            <span class="px-2 py-0.5 rounded-full bg-[#F4F2FA] text-[#661190] text-[10px] font-bold shrink-0">
-              {{ ph.category }}
+
+            <span class="px-2.5 py-1 rounded-full bg-[#F4F2FA] text-[#661190] text-[10px] font-bold shrink-0">
+              #{{ ph.category }}
             </span>
           </div>
 
-          <img :src="ph.url" class="w-full aspect-square object-cover bg-[#EDEAF5]" loading="lazy" alt="Momen Elok" />
+          <!-- IG Media Container (Double-tap for Heart Burst, Tap for Detail Lightbox) -->
+          <div
+            @click="handlePhotoTap(ph)"
+            class="relative w-full aspect-[4/5] bg-[#EDEAF5] overflow-hidden cursor-pointer select-none"
+          >
+            <img
+              :src="ph.url"
+              class="w-full h-full object-cover transition-transform duration-500 hover:scale-[1.015]"
+              loading="lazy"
+              :alt="ph.caption || 'Momen Elok 2027'"
+            />
 
-          <div class="p-3.5 space-y-2.5">
-            <p v-if="ph.caption" class="text-xs text-[#2B0942] font-medium">{{ ph.caption }}</p>
+            <!-- Featured Star Pill -->
+            <div
+              v-if="ph.is_featured"
+              class="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-[#2B0942]/80 backdrop-blur-xs text-[#FDE68A] text-[10px] font-extrabold flex items-center gap-1"
+            >
+              <Star class="w-3 h-3 fill-current" /> Sorotan Acara
+            </div>
 
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <!-- Phosphor Duotone Vector Reactions (Zero Unicode Emoji) -->
-              <div class="flex items-center gap-1.5">
+            <!-- Double-tap Floating Heart Burst -->
+            <div
+              v-if="burstPhotoId === ph.id"
+              class="pointer-events-none absolute inset-0 flex items-center justify-center"
+            >
+              <Heart class="w-24 h-24 text-white fill-rose-500 drop-shadow-2xl elok-heart-pop" />
+            </div>
+          </div>
+
+          <!-- IG Action Bar & Caption -->
+          <div class="p-3.5 space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <button
+                  @click="sendReaction(ph.id, 'HEART')"
+                  class="px-2.5 py-1.5 rounded-full border text-xs font-bold flex items-center gap-1"
+                  :class="ph.my_reaction === 'HEART' ? 'bg-rose-500 text-white border-rose-500 shadow-xs' : 'bg-[#F4F2FA] text-[#661190] border-[#DCDFF2]'"
+                >
+                  <Heart class="w-3.5 h-3.5" :class="ph.my_reaction === 'HEART' ? 'fill-current' : ''" />
+                  {{ ph.reactions?.HEART || 0 }}
+                </button>
                 <button
                   @click="sendReaction(ph.id, 'FIRE')"
-                  class="px-2.5 py-1.5 rounded-full border text-xs font-bold flex items-center gap-1 transition-all"
+                  class="px-2.5 py-1.5 rounded-full border text-xs font-bold flex items-center gap-1"
                   :class="ph.my_reaction === 'FIRE' ? 'bg-[#661190] text-white border-[#661190]' : 'bg-[#F4F2FA] text-[#661190] border-[#DCDFF2]'"
                 >
                   <Flame class="w-3.5 h-3.5" /> {{ ph.reactions?.FIRE || 0 }}
                 </button>
                 <button
-                  @click="sendReaction(ph.id, 'HEART')"
-                  class="px-2.5 py-1.5 rounded-full border text-xs font-bold flex items-center gap-1 transition-all"
-                  :class="ph.my_reaction === 'HEART' ? 'bg-[#661190] text-white border-[#661190]' : 'bg-[#F4F2FA] text-[#661190] border-[#DCDFF2]'"
-                >
-                  <Heart class="w-3.5 h-3.5" /> {{ ph.reactions?.HEART || 0 }}
-                </button>
-                <button
                   @click="sendReaction(ph.id, 'CLAP')"
-                  class="px-2.5 py-1.5 rounded-full border text-xs font-bold flex items-center gap-1 transition-all"
+                  class="px-2.5 py-1.5 rounded-full border text-xs font-bold flex items-center gap-1"
                   :class="ph.my_reaction === 'CLAP' ? 'bg-[#661190] text-white border-[#661190]' : 'bg-[#F4F2FA] text-[#661190] border-[#DCDFF2]'"
                 >
                   <ThumbsUp class="w-3.5 h-3.5" /> {{ ph.reactions?.CLAP || 0 }}
                 </button>
                 <button
                   @click="sendReaction(ph.id, 'SPARKLE')"
-                  class="px-2.5 py-1.5 rounded-full border text-xs font-bold flex items-center gap-1 transition-all"
+                  class="px-2.5 py-1.5 rounded-full border text-xs font-bold flex items-center gap-1"
                   :class="ph.my_reaction === 'SPARKLE' ? 'bg-[#661190] text-white border-[#661190]' : 'bg-[#F4F2FA] text-[#661190] border-[#DCDFF2]'"
                 >
                   <Sparkles class="w-3.5 h-3.5" /> {{ ph.reactions?.SPARKLE || 0 }}
                 </button>
               </div>
 
-              <button
-                @click="togglePhotoSelection(ph.url); viewMode = 'photobooth'"
-                class="px-2.5 py-1.5 rounded-xl bg-[#F3E8FF] text-[#661190] text-[11px] font-bold"
-              >
-                + Photobooth
-              </button>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <button
+                  @click="downloadSinglePhoto(ph)"
+                  class="p-2 rounded-xl bg-[#F4F2FA] text-[#661190] hover:bg-[#E9D5FF]"
+                  title="Unduh Foto Asli"
+                >
+                  <Download class="w-4 h-4" />
+                </button>
+                <button
+                  @click="togglePhotoSelection(ph.url); viewMode = 'photobooth'"
+                  class="px-2.5 py-1.5 rounded-xl bg-[#F3E8FF] text-[#661190] text-[11px] font-extrabold flex items-center gap-1"
+                  title="Masukkan ke Photobooth Strip"
+                >
+                  <BookmarkCheck v-if="selectedUrls.includes(ph.url)" class="w-3.5 h-3.5" />
+                  <BookmarkPlus v-else class="w-3.5 h-3.5" />
+                  Strip
+                </button>
+              </div>
+            </div>
+
+            <div class="text-[11px] font-extrabold text-[#2B0942]">
+              {{ totalReactions(ph) }} apresiasi peserta
+            </div>
+
+            <p v-if="ph.caption" class="text-xs text-[#2B0942] leading-snug">
+              <span class="font-extrabold mr-1.5">{{ ph.uploader_name }}</span>{{ ph.caption }}
+            </p>
+
+            <div class="text-[10px] text-[#6B5B7B] font-medium">
+              Ketuk 2x foto untuk memberi tanda suka · {{ formatPhotoDate(ph.created_at) }}
             </div>
           </div>
+        </article>
+      </div>
+
+      <!-- ==================== TAB 2: BANK FOTO TERHUBUNG (SEMUA PESERTA) ==================== -->
+      <div v-else-if="viewMode === 'bank'" key="ig-bank" class="space-y-3.5">
+        <!-- Bank Foto Header Summary -->
+        <div class="p-4 rounded-3xl elok-deep-grad text-white space-y-3 shadow-md">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <div class="text-[10px] font-bold uppercase tracking-widest text-[#FDE68A]">BANK FOTO TERPUSAT</div>
+              <h2 class="text-base font-extrabold mt-0.5">Arsip Momen Tim &amp; FG Andra</h2>
+              <p class="text-[11px] text-[#E9D5FF] mt-0.5">
+                Semua foto resmi &amp; foto instan peserta lengkap dengan nama pengunggah dan tanggal otomatis masuk ke sini.
+              </p>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-3 gap-2 text-center">
+            <div class="p-2 rounded-2xl bg-white/10">
+              <div class="text-lg font-black text-white tabular-nums">{{ bankStats.total }}</div>
+              <div class="text-[10px] text-[#E9D5FF]">Total Foto</div>
+            </div>
+            <div class="p-2 rounded-2xl bg-white/10">
+              <div class="text-lg font-black text-[#FDE68A] tabular-nums">{{ bankStats.official }}</div>
+              <div class="text-[10px] text-[#E9D5FF]">FG Resmi</div>
+            </div>
+            <div class="p-2 rounded-2xl bg-white/10">
+              <div class="text-lg font-black text-emerald-300 tabular-nums">{{ bankStats.instan }}</div>
+              <div class="text-[10px] text-[#E9D5FF]">Instan Tim</div>
+            </div>
+          </div>
+
+          <a
+            v-if="eventStore.info?.gdrive_documentation_url"
+            :href="eventStore.info.gdrive_documentation_url"
+            target="_blank"
+            class="w-full py-2.5 rounded-xl bg-[#F5CB5C] text-[#2B0942] text-xs font-extrabold flex items-center justify-center gap-1.5"
+          >
+            <ExternalLink class="w-4 h-4" /> Buka Folder Google Drive Resolusi Asli
+          </a>
+        </div>
+
+        <!-- Bank Foto Search & Filters -->
+        <div class="bg-white rounded-3xl border border-[#DCDFF2] p-3.5 space-y-2.5 shadow-xs">
+          <div class="relative">
+            <Search class="w-4 h-4 text-[#6B5B7B] absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              v-model="bankSearch"
+              type="text"
+              placeholder="Cari nama orang yang foto, divisi, atau momen..."
+              class="w-full pl-9 pr-3 py-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2] text-xs focus:outline-none focus:border-[#911CCB]"
+            />
+          </div>
+
+          <div class="flex items-center justify-between gap-2 text-[11px]">
+            <div class="flex gap-1.5 overflow-x-auto no-scrollbar">
+              <button
+                v-for="src in [
+                  { id: 'ALL', label: 'Semua' },
+                  { id: 'OFFICIAL_FG', label: 'FG Resmi' },
+                  { id: 'INSTAN_CAMERA', label: 'Instan' },
+                ]"
+                :key="src.id"
+                @click="bankSource = src.id as any"
+                class="px-3 py-1.5 rounded-full font-bold border whitespace-nowrap"
+                :class="bankSource === src.id ? 'bg-[#661190] text-white border-[#661190]' : 'bg-[#F4F2FA] text-[#6B5B7B] border-[#DCDFF2]'"
+              >
+                {{ src.label }}
+              </button>
+            </div>
+
+            <button
+              @click="bankSort = bankSort === 'NEWEST' ? 'POPULAR' : 'NEWEST'"
+              class="px-3 py-1.5 rounded-full bg-[#F3E8FF] text-[#661190] font-extrabold shrink-0"
+            >
+              {{ bankSort === 'NEWEST' ? 'Terbaru' : 'Terfavorit' }}
+            </button>
+          </div>
+        </div>
+
+        <!-- Empty State -->
+        <div
+          v-if="bankPhotos.length === 0"
+          class="p-8 rounded-3xl bg-white border border-[#DCDFF2] text-center text-xs text-[#6B5B7B]"
+        >
+          Belum ada foto yang cocok dengan pencarian Anda.
+        </div>
+
+        <!-- 3-Column Connected Photo Bank Grid -->
+        <div v-else class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+          <button
+            v-for="(ph, idx) in bankPhotos"
+            :key="ph.id"
+            :style="{ '--d': `${Math.min(idx * 30, 320)}ms` }"
+            @click="activeLightboxPhoto = ph"
+            class="elok-card-in group relative rounded-2xl overflow-hidden bg-white border border-[#DCDFF2] shadow-xs text-left"
+          >
+            <div class="relative aspect-square bg-[#EDEAF5] overflow-hidden">
+              <img
+                :src="ph.url"
+                class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                loading="lazy"
+              />
+              <span
+                class="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-md text-[9px] font-extrabold"
+                :class="ph.source_type === 'OFFICIAL_FG' ? 'bg-[#2B0942]/85 text-[#FDE68A]' : 'bg-white/90 text-[#661190]'"
+              >
+                {{ ph.source_type === 'OFFICIAL_FG' ? 'FG' : ph.category }}
+              </span>
+              <span
+                v-if="totalReactions(ph) > 0"
+                class="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded-md bg-black/60 text-white text-[9px] font-bold flex items-center gap-0.5"
+              >
+                <Heart class="w-2.5 h-2.5 fill-rose-400 text-rose-400" /> {{ totalReactions(ph) }}
+              </span>
+            </div>
+
+            <div class="p-2 bg-white space-y-0.5">
+              <div class="text-[11px] font-extrabold text-[#2B0942] truncate flex items-center gap-1">
+                <User class="w-3 h-3 text-[#911CCB] shrink-0" />
+                <span class="truncate">{{ ph.uploader_name }}</span>
+              </div>
+              <div class="text-[9px] text-[#6B5B7B] truncate flex items-center gap-1">
+                <Calendar class="w-2.5 h-2.5 shrink-0" />
+                <span class="truncate">{{ formatShortDate(ph.created_at) }}</span>
+              </div>
+            </div>
+          </button>
         </div>
       </div>
 
-      <!-- PHOTOBOOTH STRIP BUILDER -->
+      <!-- ==================== TAB 3: PHOTOBOOTH STRIP BUILDER ==================== -->
       <div v-else-if="viewMode === 'photobooth'" key="gal-pb" class="space-y-4">
-        <!-- Step 1: Select Photos -->
-        <div class="p-4 rounded-2xl bg-white border border-[#DCDFF2] space-y-3 text-xs">
+        <div class="p-4 rounded-3xl bg-white border border-[#DCDFF2] space-y-3 text-xs shadow-xs">
           <div class="flex items-center justify-between gap-2">
             <span class="font-bold text-sm">1. Pilih {{ neededCount }} Foto Terbaik ({{ selectedUrls.length }}/{{ neededCount }})</span>
             <label class="px-3 py-1.5 rounded-xl bg-[#F3E8FF] text-[#661190] font-bold cursor-pointer flex items-center gap-1 shrink-0">
@@ -304,7 +717,6 @@ onMounted(async () => {
             </button>
           </div>
 
-          <!-- Step 2: Layout Selector -->
           <div class="pt-2 border-t border-[#DCDFF2] space-y-1.5">
             <label class="font-bold text-[#2B0942] block">2. Tata Letak Strip</label>
             <div class="grid grid-cols-3 gap-2">
@@ -324,7 +736,6 @@ onMounted(async () => {
             </div>
           </div>
 
-          <!-- Step 3: 4 Visual ELOK 2027 XPANSION Themes -->
           <div class="pt-2 border-t border-[#DCDFF2] space-y-2">
             <label class="font-bold text-[#2B0942] block">3. Pilih Tema Frame ELOK 2027 XPANSION (4 Tema)</label>
             <div class="grid grid-cols-2 gap-2">
@@ -360,8 +771,7 @@ onMounted(async () => {
           </div>
         </div>
 
-        <!-- Canvas Preview & Export -->
-        <div class="p-4 rounded-2xl bg-white border border-[#DCDFF2] flex flex-col items-center space-y-3">
+        <div class="p-4 rounded-3xl bg-white border border-[#DCDFF2] flex flex-col items-center space-y-3 shadow-xs">
           <div v-if="selectedUrls.length < neededCount" class="py-8 text-center text-xs text-[#6B5B7B] leading-relaxed">
             Pilih <strong>{{ neededCount - selectedUrls.length }} foto lagi</strong> dari galeri di atas atau tekan <strong>+ Dari HP</strong> untuk merender Photobooth Strip.
           </div>
@@ -395,5 +805,104 @@ onMounted(async () => {
       </div>
       </Transition>
     </div>
+
+    <!-- ==================== DETAIL LIGHTBOX MODAL (BANK FOTO & FEED) ==================== -->
+    <Transition name="elok-modal">
+      <div
+        v-if="activeLightboxPhoto"
+        @click.self="activeLightboxPhoto = null"
+        class="fixed inset-0 z-50 bg-[#0B0910]/85 backdrop-blur-sm flex items-center justify-center p-4"
+      >
+        <div class="w-full max-w-md rounded-3xl bg-white overflow-hidden shadow-2xl border border-[#DCDFF2] text-xs">
+          <!-- Lightbox Header -->
+          <div class="px-4 py-3 flex items-center justify-between border-b border-[#DCDFF2]">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <div class="w-8 h-8 rounded-full elok-purple-grad text-white flex items-center justify-center font-black text-[11px] shrink-0">
+                {{ getInitials(activeLightboxPhoto.uploader_name) }}
+              </div>
+              <div class="min-w-0">
+                <div class="font-extrabold text-[#2B0942] truncate">{{ activeLightboxPhoto.uploader_name }}</div>
+                <div class="text-[10px] text-[#6B5B7B] truncate">
+                  {{ activeLightboxPhoto.uploader_division }} · {{ formatPhotoDate(activeLightboxPhoto.created_at) }}
+                </div>
+              </div>
+            </div>
+            <button @click="activeLightboxPhoto = null" class="p-1.5 rounded-xl bg-[#F4F2FA] text-[#2B0942]">
+              <X class="w-4 h-4" />
+            </button>
+          </div>
+
+          <!-- Full Image -->
+          <div class="bg-[#0B0910] max-h-[55dvh] flex items-center justify-center overflow-hidden">
+            <img :src="activeLightboxPhoto.url" class="w-full max-h-[55dvh] object-contain" />
+          </div>
+
+          <!-- Metadata, Tanggal, Pengunggah & Actions -->
+          <div class="p-4 space-y-3">
+            <div class="flex flex-wrap items-center gap-1.5 text-[10px]">
+              <span class="px-2 py-0.5 rounded-full bg-[#F3E8FF] text-[#661190] font-extrabold">
+                #{{ activeLightboxPhoto.category }}
+              </span>
+              <span class="px-2 py-0.5 rounded-full bg-[#F4F2FA] text-[#2B0942] font-bold flex items-center gap-1">
+                <Calendar class="w-3 h-3 text-[#911CCB]" /> {{ formatPhotoDate(activeLightboxPhoto.created_at) }}
+              </span>
+              <span class="px-2 py-0.5 rounded-full bg-[#F4F2FA] text-[#2B0942] font-bold flex items-center gap-1">
+                <User class="w-3 h-3 text-[#911CCB]" /> {{ activeLightboxPhoto.source_type === 'OFFICIAL_FG' ? 'Dokumentasi Resmi' : 'Kamera Instan' }}
+              </span>
+            </div>
+
+            <p v-if="activeLightboxPhoto.caption" class="text-xs text-[#2B0942] leading-relaxed">
+              <strong class="mr-1">{{ activeLightboxPhoto.uploader_name }}:</strong>{{ activeLightboxPhoto.caption }}
+            </p>
+
+            <div class="flex items-center gap-1.5">
+              <button
+                @click="sendReaction(activeLightboxPhoto.id, 'HEART')"
+                class="px-2.5 py-1.5 rounded-full border font-bold flex items-center gap-1"
+                :class="activeLightboxPhoto.my_reaction === 'HEART' ? 'bg-rose-500 text-white border-rose-500' : 'bg-[#F4F2FA] text-[#661190] border-[#DCDFF2]'"
+              >
+                <Heart class="w-3.5 h-3.5" /> {{ activeLightboxPhoto.reactions?.HEART || 0 }}
+              </button>
+              <button
+                @click="sendReaction(activeLightboxPhoto.id, 'FIRE')"
+                class="px-2.5 py-1.5 rounded-full border font-bold flex items-center gap-1"
+                :class="activeLightboxPhoto.my_reaction === 'FIRE' ? 'bg-[#661190] text-white border-[#661190]' : 'bg-[#F4F2FA] text-[#661190] border-[#DCDFF2]'"
+              >
+                <Flame class="w-3.5 h-3.5" /> {{ activeLightboxPhoto.reactions?.FIRE || 0 }}
+              </button>
+              <button
+                @click="sendReaction(activeLightboxPhoto.id, 'CLAP')"
+                class="px-2.5 py-1.5 rounded-full border font-bold flex items-center gap-1"
+                :class="activeLightboxPhoto.my_reaction === 'CLAP' ? 'bg-[#661190] text-white border-[#661190]' : 'bg-[#F4F2FA] text-[#661190] border-[#DCDFF2]'"
+              >
+                <ThumbsUp class="w-3.5 h-3.5" /> {{ activeLightboxPhoto.reactions?.CLAP || 0 }}
+              </button>
+              <button
+                @click="sendReaction(activeLightboxPhoto.id, 'SPARKLE')"
+                class="px-2.5 py-1.5 rounded-full border font-bold flex items-center gap-1"
+                :class="activeLightboxPhoto.my_reaction === 'SPARKLE' ? 'bg-[#661190] text-white border-[#661190]' : 'bg-[#F4F2FA] text-[#661190] border-[#DCDFF2]'"
+              >
+                <Sparkles class="w-3.5 h-3.5" /> {{ activeLightboxPhoto.reactions?.SPARKLE || 0 }}
+              </button>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2 pt-1">
+              <button
+                @click="downloadSinglePhoto(activeLightboxPhoto)"
+                class="py-2.5 rounded-xl bg-[#F4F2FA] text-[#661190] font-extrabold flex items-center justify-center gap-1.5"
+              >
+                <Download class="w-4 h-4" /> Unduh Foto
+              </button>
+              <button
+                @click="togglePhotoSelection(activeLightboxPhoto.url); activeLightboxPhoto = null; viewMode = 'photobooth'"
+                class="py-2.5 rounded-xl elok-purple-grad text-white font-extrabold flex items-center justify-center gap-1.5"
+              >
+                <BookmarkPlus class="w-4 h-4" /> Pilih ke Photobooth
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </Transition>
   </div>
 </template>

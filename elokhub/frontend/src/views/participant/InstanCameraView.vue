@@ -6,15 +6,17 @@ import { useEventStore } from '../../stores/event'
 import { useInstanCamera } from '../../composables/useInstanCamera'
 import { apiRequest } from '../../api/client'
 import {
-  PhX,
-  PhSquaresFour,
-  PhTimer,
-  PhArrowsClockwise,
-  PhUsersThree,
-  PhImage,
-  PhPaperPlaneTilt,
-  PhTrash,
-} from '@phosphor-icons/vue'
+  X,
+  LayoutGrid,
+  Images,
+  Timer,
+  RefreshCw,
+  Send,
+  Trash2,
+  Sparkles,
+  ImagePlus,
+  Camera,
+} from 'lucide-vue-next'
 
 const router = useRouter()
 const participantStore = useParticipantStore()
@@ -27,12 +29,24 @@ const caption = ref('')
 const category = ref('Instan Momen')
 const uploading = ref(false)
 const errMsg = ref('')
+const shutterFlash = ref(false)
 const fileInputEl = ref<HTMLInputElement | null>(null)
 
-const categories = ['Instan Momen', 'Pembukaan', 'Evaluasi & Launching', 'Acara Malam']
+const categories = [
+  'Instan Momen',
+  'Pembukaan',
+  'Evaluasi & Launching',
+  'Wisuda LDP',
+  'Awarding & Malam',
+  'Free-Q-Me Time',
+]
 
 async function handleShutter() {
   errMsg.value = ''
+  shutterFlash.value = true
+  window.setTimeout(() => {
+    shutterFlash.value = false
+  }, 260)
   try {
     const res = await cam.captureSquircleBlob()
     capturedBlob.value = res.blob
@@ -96,36 +110,45 @@ onMounted(async () => {
     router.replace('/checkin')
     return
   }
+  eventStore.connectSSE()
   await Promise.all([eventStore.fetchPhotos(), cam.startCamera()])
 })
 </script>
 
 <template>
-  <div class="min-h-[100dvh] bg-[#0B0910] text-white flex flex-col justify-between px-4 pt-4 pb-6 select-none" style="padding-bottom: max(1.5rem, env(safe-area-inset-bottom, 1.5rem))">
+  <div
+    class="min-h-[100dvh] bg-[#0B0910] text-white flex flex-col justify-between px-4 pt-4 pb-6 select-none"
+    style="padding-bottom: max(1.5rem, env(safe-area-inset-bottom, 1.5rem))"
+  >
     <!-- Top Bar -->
     <div class="max-w-md w-full mx-auto flex items-center justify-between">
       <button
         @click="router.push('/')"
         class="w-10 h-10 rounded-full bg-white/10 flex items-center justify-center hover:bg-white/20"
+        title="Kembali ke Pass"
       >
-        <PhX :size="20" weight="bold" />
+        <X class="w-5 h-5" />
       </button>
 
-      <h1 class="text-base font-bold tracking-wide">Instan baru</h1>
+      <div class="text-center">
+        <div class="text-[10px] font-bold uppercase tracking-[0.2em] text-[#AF6CDA]">ELOK INSTAN</div>
+        <h1 class="text-sm font-extrabold tracking-wide">Bagikan Momen</h1>
+      </div>
 
-      <div class="flex items-center gap-2.5">
+      <div class="flex items-center gap-2">
         <button
-          @click="router.push('/galeri')"
+          @click="router.push('/galeri?tab=bank')"
           class="w-10 h-10 rounded-xl bg-white/10 flex items-center justify-center hover:bg-white/20"
-          title="Galeri & Photobooth"
+          title="Bank Foto Semua Peserta"
         >
-          <PhSquaresFour :size="20" weight="duotone" />
+          <LayoutGrid class="w-5 h-5" />
         </button>
         <button
           @click="router.push('/galeri')"
           class="relative w-10 h-10 rounded-full elok-purple-grad flex items-center justify-center shadow-md"
+          title="Feed Instagram & Galeri"
         >
-          <PhImage :size="18" weight="duotone" />
+          <Images class="w-4 h-4" />
           <span
             class="absolute -top-1.5 -right-1.5 px-1.5 py-0.5 rounded-full bg-[#FB4E6B] text-[10px] font-extrabold leading-none"
           >
@@ -136,30 +159,40 @@ onMounted(async () => {
     </div>
 
     <!-- Center Squircle Viewfinder / Preview -->
-    <div class="max-w-md w-full mx-auto flex flex-col items-center justify-center my-4 space-y-3">
+    <div class="max-w-md w-full mx-auto flex flex-col items-center justify-center my-3 space-y-3">
       <div
-        class="relative w-72 h-72 sm:w-80 sm:h-80 rounded-[56px] overflow-hidden border-2 border-[#AF6CDA]/50 bg-[#171222] shadow-[0_0_50px_rgba(145,28,203,0.25)] flex items-center justify-center"
+        class="relative w-72 h-72 sm:w-80 sm:h-80 rounded-[48px] overflow-hidden border-2 border-[#AF6CDA]/55 bg-[#171222] shadow-[0_0_55px_rgba(145,28,203,0.3)] flex items-center justify-center"
       >
-        <img
-          v-if="capturedUrl"
-          :src="capturedUrl"
-          class="w-full h-full object-cover"
-          alt="Preview Instan"
-        />
-        <video
-          v-else
-          :ref="(el) => (cam.videoEl.value = el as HTMLVideoElement | null)"
-          autoplay
-          playsinline
-          muted
-          class="w-full h-full object-cover"
-          :class="cam.facingMode.value === 'user' ? '-scale-x-100' : ''"
-        ></video>
+        <Transition name="elok-tab" mode="out-in">
+          <img
+            v-if="capturedUrl"
+            key="captured-img"
+            :src="capturedUrl"
+            class="w-full h-full object-cover"
+            alt="Preview Instan"
+          />
+          <video
+            v-else
+            key="live-cam"
+            :ref="(el) => (cam.videoEl.value = el as HTMLVideoElement | null)"
+            autoplay
+            playsinline
+            muted
+            class="w-full h-full object-cover"
+            :class="cam.facingMode.value === 'user' ? '-scale-x-100' : ''"
+          ></video>
+        </Transition>
+
+        <!-- Shutter Flash -->
+        <div
+          v-if="shutterFlash"
+          class="pointer-events-none absolute inset-0 bg-white/80 transition-opacity duration-200"
+        ></div>
 
         <!-- Countdown Overlay -->
         <div
           v-if="cam.countdownSec.value > 0"
-          class="absolute inset-0 bg-black/45 flex items-center justify-center text-6xl font-extrabold text-[#FDE68A]"
+          class="absolute inset-0 bg-black/50 backdrop-blur-xs flex items-center justify-center text-6xl font-black text-[#FDE68A]"
         >
           {{ cam.countdownSec.value }}
         </div>
@@ -167,14 +200,15 @@ onMounted(async () => {
         <!-- Fallback notice if camera blocked -->
         <div
           v-if="!capturedUrl && cam.cameraError.value"
-          class="absolute inset-0 p-6 flex flex-col items-center justify-center text-center bg-[#171222]/90 space-y-3"
+          class="absolute inset-0 p-6 flex flex-col items-center justify-center text-center bg-[#171222]/95 space-y-3"
         >
+          <Camera class="w-8 h-8 text-[#AF6CDA]" />
           <p class="text-xs text-[#E9D5FF] leading-relaxed">{{ cam.cameraError.value }}</p>
           <button
             @click="fileInputEl?.click()"
-            class="px-4 py-2 rounded-xl elok-purple-grad text-xs font-bold"
+            class="px-4 py-2.5 rounded-xl elok-purple-grad text-xs font-bold flex items-center gap-1.5"
           >
-            Pilih Foto dari Galeri HP
+            <ImagePlus class="w-4 h-4" /> Pilih Foto dari Galeri HP
           </button>
         </div>
       </div>
@@ -184,48 +218,50 @@ onMounted(async () => {
       </div>
 
       <!-- Caption Input after capture -->
-      <div v-if="capturedUrl" class="w-full max-w-xs space-y-2.5">
-        <input
-          v-model="caption"
-          maxlength="80"
-          type="text"
-          placeholder="Tulis caption singkat (maks. 80 karakter)..."
-          class="w-full px-3.5 py-2.5 rounded-2xl bg-white/10 border border-white/15 text-xs text-white placeholder-white/50 focus:outline-none focus:border-[#AF6CDA]"
-        />
-        <div class="flex gap-2">
-          <button
-            @click="discardCapture"
-            class="px-4 py-2.5 rounded-2xl bg-white/10 text-xs font-bold flex items-center gap-1.5"
-          >
-            <PhTrash :size="16" weight="duotone" /> Ulangi
-          </button>
-          <button
-            @click="uploadInstan"
-            :disabled="uploading"
-            class="flex-1 py-2.5 px-4 rounded-2xl elok-purple-grad text-xs font-bold flex items-center justify-center gap-1.5 shadow-lg disabled:opacity-60"
-          >
-            <PhPaperPlaneTilt :size="16" weight="duotone" />
-            {{ uploading ? 'Mengirim...' : 'Bagikan ke Dinding Acara' }}
-          </button>
+      <Transition name="elok-tab">
+        <div v-if="capturedUrl" class="w-full max-w-xs space-y-2.5 elok-card-in">
+          <input
+            v-model="caption"
+            maxlength="80"
+            type="text"
+            placeholder="Tulis caption momen untuk Feed Instagram..."
+            class="w-full px-3.5 py-2.5 rounded-2xl bg-white/10 border border-white/15 text-xs text-white placeholder-white/50 focus:outline-none focus:border-[#AF6CDA]"
+          />
+          <div class="flex gap-2">
+            <button
+              @click="discardCapture"
+              class="px-4 py-2.5 rounded-2xl bg-white/10 hover:bg-white/20 text-xs font-bold flex items-center gap-1.5"
+            >
+              <Trash2 class="w-4 h-4" /> Ulangi
+            </button>
+            <button
+              @click="uploadInstan"
+              :disabled="uploading"
+              class="flex-1 py-2.5 px-4 rounded-2xl elok-purple-grad text-xs font-bold flex items-center justify-center gap-1.5 shadow-lg disabled:opacity-60"
+            >
+              <Send class="w-4 h-4" />
+              {{ uploading ? 'Mengirim...' : 'Posting ke Feed' }}
+            </button>
+          </div>
         </div>
-      </div>
+      </Transition>
     </div>
 
-    <!-- Bottom Controls -->
+    <!-- Bottom Controls + Horizontal Instagram-Style Tag Strip (No Native Dropdown) -->
     <div class="max-w-md w-full mx-auto flex flex-col items-center space-y-4">
-      <div v-if="!capturedUrl" class="flex items-center justify-center gap-7">
+      <div v-if="!capturedUrl" class="flex items-center justify-center gap-6">
         <button
           @click="cam.timerEnabled.value = !cam.timerEnabled.value"
           class="w-11 h-11 rounded-full flex items-center justify-center transition-colors"
-          :class="cam.timerEnabled.value ? 'bg-[#911CCB] text-white' : 'bg-white/10 text-white/80'"
+          :class="cam.timerEnabled.value ? 'bg-[#911CCB] text-white shadow-md' : 'bg-white/10 text-white/80'"
           title="Timer 3 Detik"
         >
-          <PhTimer :size="20" weight="duotone" />
+          <Timer class="w-5 h-5" />
         </button>
 
         <button
           @click="handleShutter"
-          class="w-18 h-18 rounded-full p-1 border-4 border-[#AF6CDA] active:scale-95 transition-transform"
+          class="w-18 h-18 rounded-full p-1 border-4 border-[#AF6CDA] active:scale-90 transition-transform shadow-[0_0_25px_rgba(175,108,218,0.45)]"
           title="Ambil Foto Instan"
         >
           <div class="w-full h-full rounded-full bg-white"></div>
@@ -236,11 +272,10 @@ onMounted(async () => {
           class="w-11 h-11 rounded-full bg-white/10 flex items-center justify-center text-white/90 hover:bg-white/20"
           title="Putar Kamera"
         >
-          <PhArrowsClockwise :size="20" weight="duotone" />
+          <RefreshCw class="w-5 h-5" />
         </button>
       </div>
 
-      <!-- Hidden File Input & Category Pill -->
       <input
         ref="fileInputEl"
         type="file"
@@ -249,21 +284,35 @@ onMounted(async () => {
         @change="handlePickFile"
       />
 
-      <div class="flex items-center gap-2">
-        <button
-          v-if="!capturedUrl"
-          @click="fileInputEl?.click()"
-          class="px-3 py-1.5 rounded-full bg-white/10 text-[11px] font-semibold text-[#E9D5FF] flex items-center gap-1"
-        >
-          <PhImage :size="14" weight="duotone" /> Dari Galeri HP
-        </button>
-        <div class="px-3.5 py-1.5 rounded-full bg-white/10 text-[11px] font-semibold text-[#E9D5FF] flex items-center gap-1.5">
-          <PhUsersThree :size="14" weight="duotone" />
-          <select v-model="category" class="bg-transparent focus:outline-none text-[#E9D5FF]">
-            <option v-for="cat in categories" :key="cat" :value="cat" class="text-[#2B0942]">
-              {{ cat }}
-            </option>
-          </select>
+      <!-- Instagram-Style Scrollable Tag Pills & Galeri HP Shortcut -->
+      <div class="w-full space-y-2">
+        <div class="flex items-center justify-between px-1 text-[11px] text-white/65">
+          <span class="flex items-center gap-1 font-semibold">
+            <Sparkles class="w-3.5 h-3.5 text-[#FDE68A]" /> Tag Momen Posting
+          </span>
+          <button
+            v-if="!capturedUrl"
+            @click="fileInputEl?.click()"
+            class="text-[#E9D5FF] font-bold flex items-center gap-1 hover:text-white"
+          >
+            <ImagePlus class="w-3.5 h-3.5" /> Ambil dari Galeri HP
+          </button>
+        </div>
+
+        <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
+          <button
+            v-for="cat in categories"
+            :key="cat"
+            @click="category = cat"
+            class="px-3.5 py-2 rounded-full text-xs font-bold whitespace-nowrap transition-all border shrink-0"
+            :class="
+              category === cat
+                ? 'elok-purple-grad text-white border-transparent shadow-md'
+                : 'bg-white/10 text-white/80 border-white/10 hover:bg-white/15'
+            "
+          >
+            #{{ cat }}
+          </button>
         </div>
       </div>
     </div>
