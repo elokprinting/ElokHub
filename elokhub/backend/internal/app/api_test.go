@@ -988,4 +988,72 @@ func TestFunctionalFixesAndEdgeCases(t *testing.T) {
 			}
 		}
 	}
+
+	// 5. Dynamic event_dates, contacts_json validation & reflection, participant children sync, and note edit/delete
+	code, _ = doJSONReq(t, fiberApp, "PUT", "/api/admin/settings", adminJWT, map[string]string{
+		"contacts_json": "not-json",
+	})
+	if code != http.StatusBadRequest {
+		t.Errorf("expected 400 for invalid contacts_json, got %d", code)
+	}
+	code, _ = doJSONReq(t, fiberApp, "PUT", "/api/admin/settings", adminJWT, map[string]string{
+		"event_dates":   "Sabtu–Minggu, 9–10 Januari 2027",
+		"contacts_json": `[{"name":"Rina","role":"LO Utama","phone":"628123456789"}]`,
+	})
+	if code != http.StatusOK {
+		t.Fatalf("update dynamic settings failed: %d", code)
+	}
+	code, infoRes := doJSONReq(t, fiberApp, "GET", "/api/public/event-info", "", nil)
+	if code != http.StatusOK {
+		t.Fatalf("get event-info failed: %d", code)
+	}
+	infoData := infoRes["data"].(map[string]interface{})
+	if infoData["event_dates"] != "Sabtu–Minggu, 9–10 Januari 2027" {
+		t.Errorf("expected updated event_dates, got %v", infoData["event_dates"])
+	}
+	contactsList := infoData["contacts"].([]interface{})
+	if len(contactsList) != 1 || contactsList[0].(map[string]interface{})["name"] != "Rina" {
+		t.Errorf("expected updated LO contact Rina, got %v", contactsList)
+	}
+
+	// Create participant with children_count and save/edit/delete personal session note
+	code, cpRes := doJSONReq(t, fiberApp, "POST", "/api/admin/participants", adminJWT, map[string]interface{}{
+		"full_name":      "Tamu Uji Keluarga",
+		"room_number":    "17",
+		"children_count": 2,
+		"is_staying":     true,
+	})
+	if code != http.StatusOK {
+		t.Fatalf("create participant failed: %d", code)
+	}
+	qrTok := cpRes["data"].(map[string]interface{})["qr_token"].(string)
+
+	code, noteCreate := doJSONReq(t, fiberApp, "POST", "/api/public/notes/"+qrTok, "", map[string]interface{}{
+		"note_type":   "SESSION_NOTE",
+		"session_ref": "Evaluasi 2026",
+		"content":     "Target awal 20%",
+	})
+	if code != http.StatusOK {
+		t.Fatalf("create note failed: %d", code)
+	}
+	noteID := int64(noteCreate["data"].(map[string]interface{})["id"].(float64))
+
+	code, noteUpdate := doJSONReq(t, fiberApp, "POST", "/api/public/notes/"+qrTok, "", map[string]interface{}{
+		"id":          noteID,
+		"note_type":   "SESSION_NOTE",
+		"session_ref": "Evaluasi 2026",
+		"content":     "Target direvisi menjadi 25%",
+	})
+	if code != http.StatusOK || noteUpdate["data"].(map[string]interface{})["content"] != "Target direvisi menjadi 25%" {
+		t.Fatalf("update note failed: code=%d res=%v", code, noteUpdate)
+	}
+
+	code, _ = doJSONReq(t, fiberApp, "DELETE", fmt.Sprintf("/api/public/notes/%s/%d", qrTok, noteID), "", nil)
+	if code != http.StatusOK {
+		t.Fatalf("delete note failed: %d", code)
+	}
+	code, _ = doJSONReq(t, fiberApp, "DELETE", fmt.Sprintf("/api/public/notes/%s/%d", qrTok, noteID), "", nil)
+	if code != http.StatusNotFound {
+		t.Errorf("expected 404 deleting non-existent note, got %d", code)
+	}
 }

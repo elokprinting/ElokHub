@@ -80,7 +80,10 @@ const stageMode = ref('PPT_SLIDE')
 
 // Overview & Live Settings
 const settingsDraft = ref<Record<string, string>>({})
+const contactsDraft = ref<{ name: string; role: string; phone: string }[]>([])
 const qrPosterDataUrl = ref('')
+const qrPreviewParticipant = ref<any>(null)
+const qrPreviewDataUrl = ref('')
 const searchParticipant = ref('')
 const attendanceFilter = ref<'ALL' | 'UNCHECKED_MORNING' | 'UNCHECKED_NIGHT'>('ALL')
 const statusMsg = ref('')
@@ -114,7 +117,12 @@ const participantForm = ref<any>({
   role_title: '',
   committee_notes: '',
   table_label: '',
+  hall_name: '',
+  hall_floor: '',
   room_number: '',
+  room_floor: '',
+  room_notes: '',
+  children_count: 0,
   is_staying: true,
 })
 
@@ -205,6 +213,15 @@ async function loadAll() {
     dresscode_night: s.dresscode_night || '',
     yel_yel_lyrics: s.yel_yel_lyrics || '',
     gdrive_documentation_url: s.gdrive_documentation_url || '',
+    event_dates: s.event_dates || '',
+  }
+  try {
+    const parsed = JSON.parse(s.contacts_json || '[]')
+    contactsDraft.value = Array.isArray(parsed)
+      ? parsed.map((c: any) => ({ name: String(c.name || ''), role: String(c.role || ''), phone: String(c.phone || '') }))
+      : []
+  } catch {
+    contactsDraft.value = []
   }
   if (eventStore.stage) {
     stageMode.value = eventStore.stage.mode
@@ -257,9 +274,33 @@ async function toggleSetting(key: string, currentVal: string) {
   }
 }
 
+function addLOContact() {
+  contactsDraft.value.push({ name: '', role: 'LO Acara', phone: '' })
+}
+
+function removeLOContact(idx: number) {
+  contactsDraft.value.splice(idx, 1)
+}
+
+async function openParticipantQR(p: any) {
+  qrPreviewParticipant.value = p
+  const url = `${window.location.origin}/p/${p.qr_token}`
+  qrPreviewDataUrl.value = await QRCode.toDataURL(url, {
+    width: 320,
+    margin: 2,
+    color: { dark: '#2B0942', light: '#FFFFFF' },
+  })
+}
+
 async function saveQuickSettings() {
   try {
-    await adminStore.updateSettings(settingsDraft.value)
+    const cleanedContacts = contactsDraft.value
+      .filter((c) => c.name.trim() || c.phone.trim())
+      .map((c) => ({ name: c.name.trim(), role: c.role.trim(), phone: c.phone.trim() }))
+    await adminStore.updateSettings({
+      ...settingsDraft.value,
+      contacts_json: JSON.stringify(cleanedContacts),
+    })
     notify('Seluruh pengaturan & info acara berhasil disimpan & disiarkan!')
   } catch (e: any) {
     notify(e.message || 'Gagal menyimpan pengaturan', true)
@@ -285,7 +326,12 @@ function openAddParticipant() {
     role_title: '',
     committee_notes: '',
     table_label: '',
+    hall_name: '',
+    hall_floor: '',
     room_number: '',
+    room_floor: '',
+    room_notes: '',
+    children_count: 0,
     is_staying: true,
   }
   showParticipantModal.value = true
@@ -758,6 +804,38 @@ onUnmounted(() => {
             <div class="font-bold text-[#6B5B7B] mb-2">Tayangkan Layar Operasional Khusus ke /stage:</div>
             <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
               <button
+                @click="setStageMode('WELCOME')"
+                class="p-3 rounded-2xl border text-left transition-all"
+                :class="stageMode === 'WELCOME' ? 'elok-purple-grad text-white border-transparent shadow-md' : 'bg-[#F4F2FA] border-[#DCDFF2] hover:border-[#911CCB]'"
+              >
+                <div class="font-extrabold text-sm">Welcome</div>
+                <div class="text-[11px] mt-0.5" :class="stageMode === 'WELCOME' ? 'text-[#E9D5FF]' : 'text-[#6B5B7B]'">Sambutan &amp; Live Pax</div>
+              </button>
+              <button
+                @click="setStageMode('RUNDOWN_DAY1')"
+                class="p-3 rounded-2xl border text-left transition-all"
+                :class="stageMode === 'RUNDOWN_DAY1' ? 'elok-purple-grad text-white border-transparent shadow-md' : 'bg-[#F4F2FA] border-[#DCDFF2] hover:border-[#911CCB]'"
+              >
+                <div class="font-extrabold text-sm">Rundown H1</div>
+                <div class="text-[11px] mt-0.5" :class="stageMode === 'RUNDOWN_DAY1' ? 'text-[#E9D5FF]' : 'text-[#6B5B7B]'">Jadwal Hari Pertama</div>
+              </button>
+              <button
+                @click="setStageMode('RUNDOWN_DAY2')"
+                class="p-3 rounded-2xl border text-left transition-all"
+                :class="stageMode === 'RUNDOWN_DAY2' ? 'elok-purple-grad text-white border-transparent shadow-md' : 'bg-[#F4F2FA] border-[#DCDFF2] hover:border-[#911CCB]'"
+              >
+                <div class="font-extrabold text-sm">Rundown H2</div>
+                <div class="text-[11px] mt-0.5" :class="stageMode === 'RUNDOWN_DAY2' ? 'text-[#E9D5FF]' : 'text-[#6B5B7B]'">Jadwal Hari Kedua</div>
+              </button>
+              <button
+                @click="setStageMode('LIVE_AGENDA')"
+                class="p-3 rounded-2xl border text-left transition-all"
+                :class="stageMode === 'LIVE_AGENDA' ? 'elok-purple-grad text-white border-transparent shadow-md' : 'bg-[#F4F2FA] border-[#DCDFF2] hover:border-[#911CCB]'"
+              >
+                <div class="font-extrabold text-sm">Agenda Aktif</div>
+                <div class="text-[11px] mt-0.5" :class="stageMode === 'LIVE_AGENDA' ? 'text-[#E9D5FF]' : 'text-[#6B5B7B]'">Sesi &amp; Next Up</div>
+              </button>
+              <button
                 @click="setStageMode('PPT_SLIDE')"
                 class="p-3 rounded-2xl border text-left transition-all"
                 :class="stageMode === 'PPT_SLIDE' ? 'elok-purple-grad text-white border-transparent shadow-md' : 'bg-[#F4F2FA] border-[#DCDFF2] hover:border-[#911CCB]'"
@@ -899,6 +977,14 @@ onUnmounted(() => {
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <div>
+                <label class="font-bold block mb-1">Tanggal Acara</label>
+                <input v-model="settingsDraft.event_dates" type="text" placeholder="Sabtu–Minggu, 2–3 Januari 2027" class="w-full p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
+              </div>
+              <div>
+                <label class="font-bold block mb-1">Info Check-Out Minggu</label>
+                <input v-model="settingsDraft.checkout_info" type="text" class="w-full p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
+              </div>
+              <div>
                 <label class="font-bold block mb-1">Lokasi Makan / Buffet</label>
                 <input v-model="settingsDraft.dining_location" type="text" class="w-full p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
               </div>
@@ -906,15 +992,42 @@ onUnmounted(() => {
                 <label class="font-bold block mb-1">Lokasi Salat</label>
                 <input v-model="settingsDraft.prayer_location" type="text" class="w-full p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
               </div>
-              <div>
+              <div class="sm:col-span-2">
                 <label class="font-bold block mb-1">Penitipan Barang</label>
                 <input v-model="settingsDraft.luggage_location" type="text" class="w-full p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
               </div>
-              <div>
-                <label class="font-bold block mb-1">Info Check-Out Minggu</label>
-                <input v-model="settingsDraft.checkout_info" type="text" class="w-full p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
+            </div>
+
+            <!-- Kontak LO Dinamis -->
+            <div class="pt-2 border-t border-[#DCDFF2] space-y-2">
+              <div class="flex items-center justify-between">
+                <label class="font-bold text-[#2B0942]">Kontak Darurat &amp; LO Panitia (WhatsApp)</label>
+                <button
+                  type="button"
+                  @click="addLOContact"
+                  class="px-2.5 py-1 rounded-lg bg-[#F3E8FF] text-[#661190] font-bold flex items-center gap-1"
+                >
+                  <PhPlus :size="13" weight="bold" /> Tambah LO
+                </button>
+              </div>
+              <div v-if="contactsDraft.length === 0" class="text-[11px] text-[#6B5B7B] italic">
+                Belum ada kontak LO. Klik "Tambah LO" untuk menambahkan narahubung.
+              </div>
+              <div v-for="(c, idx) in contactsDraft" :key="idx" class="grid grid-cols-1 sm:grid-cols-12 gap-1.5 items-center">
+                <input v-model="c.name" placeholder="Nama LO" class="sm:col-span-4 p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
+                <input v-model="c.role" placeholder="Peran (mis. LO Acara)" class="sm:col-span-4 p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
+                <input v-model="c.phone" placeholder="62812..." class="sm:col-span-3 p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
+                <button
+                  type="button"
+                  @click="removeLOContact(idx)"
+                  class="sm:col-span-1 p-2 rounded-xl text-rose-600 hover:bg-rose-50 flex items-center justify-center"
+                  title="Hapus LO"
+                >
+                  <PhTrash :size="15" weight="duotone" />
+                </button>
               </div>
             </div>
+
             <button @click="saveQuickSettings" class="px-4 py-2.5 rounded-xl elok-purple-grad text-white font-bold">
               Simpan &amp; Siarkan Live
             </button>
@@ -1032,6 +1145,9 @@ onUnmounted(() => {
                   </button>
                 </td>
                 <td class="py-2.5 text-right whitespace-nowrap">
+                  <button @click="openParticipantQR(p)" class="p-1.5 rounded-lg text-[#661190] hover:bg-[#F3E8FF]" title="Kartu QR Pass Unik">
+                    <PhQrCode :size="15" weight="duotone" />
+                  </button>
                   <button @click="openEditParticipant(p)" class="p-1.5 rounded-lg text-[#661190] hover:bg-[#F3E8FF]" title="Edit">
                     <PhPencilSimple :size="15" weight="duotone" />
                   </button>
@@ -1068,11 +1184,27 @@ onUnmounted(() => {
               placeholder="No. Kamar Fisik ASTON"
               class="p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]"
             />
+            <select v-model="rm.bed_type" class="p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]">
+              <option value="TWIN">TWIN</option>
+              <option value="KING">KING</option>
+              <option value="KING + EXTRA BED">KING + EXTRA BED</option>
+              <option value="SUITE">SUITE</option>
+            </select>
             <select v-model="rm.picked_up_by_name" class="p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]">
               <option value="">-- Pengambil Kunci --</option>
               <option v-for="o in rm.occupants" :key="o.id" :value="o.full_name">{{ o.full_name }}</option>
             </select>
+            <select v-model="rm.returned_by_name" class="p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]">
+              <option value="">-- Pengembali Kunci --</option>
+              <option v-for="o in rm.occupants" :key="o.id" :value="o.full_name">{{ o.full_name }}</option>
+            </select>
           </div>
+          <input
+            v-model="rm.notes"
+            type="text"
+            placeholder="Catatan kamar / extra bed / kunci..."
+            class="w-full p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]"
+          />
 
           <div class="flex gap-2">
             <button @click="saveRoom(rm, 'HANDED_OVER')" class="flex-1 py-2 rounded-xl bg-emerald-600 text-white font-bold">
@@ -1383,7 +1515,7 @@ onUnmounted(() => {
     <!-- Modal Tambah/Edit Peserta -->
     <Transition name="elok-modal">
     <div v-if="showParticipantModal" class="fixed inset-0 z-50 bg-[#2B0942]/50 backdrop-blur-xs flex items-center justify-center p-4">
-      <div class="w-full max-w-md rounded-3xl bg-white p-5 space-y-3 text-xs border border-[#DCDFF2] shadow-xl">
+      <div class="w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-3xl bg-white p-5 space-y-3 text-xs border border-[#DCDFF2] shadow-xl">
         <div class="flex items-center justify-between">
           <h3 class="text-sm font-extrabold">{{ participantForm.id ? 'Edit Peserta' : 'Tambah Peserta Baru' }}</h3>
           <button @click="showParticipantModal = false" class="p-1 rounded-lg bg-[#F4F2FA]"><PhX :size="16" /></button>
@@ -1406,12 +1538,53 @@ onUnmounted(() => {
         </div>
         <div class="grid grid-cols-2 gap-2">
           <input v-model="participantForm.table_label" placeholder="Meja (mis. Meja FHC - 01)" class="p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
-          <input v-model="participantForm.room_number" placeholder="Urut Kamar (01–17)" class="p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
+          <input v-model.number="participantForm.children_count" type="number" min="0" placeholder="Jumlah Anak" class="p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
         </div>
+        <div class="grid grid-cols-2 gap-2">
+          <input v-model="participantForm.hall_name" placeholder="Ruang Meeting (opsional)" class="p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
+          <input v-model="participantForm.hall_floor" placeholder="Lantai Meeting (opsional)" class="p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <input v-model="participantForm.room_number" placeholder="Urut Kamar (01–17)" class="p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
+          <input v-model="participantForm.room_floor" placeholder="Lantai Kamar" class="p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
+        </div>
+        <input v-model="participantForm.room_notes" placeholder="Catatan Kamar (extra bed / khusus)" class="w-full p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
         <input v-model="participantForm.committee_notes" placeholder="Catatan khusus petugas (opsional)" class="w-full p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
+        <label class="flex items-center gap-2 font-bold text-[#2B0942]">
+          <input v-model="participantForm.is_staying" type="checkbox" class="accent-[#661190]" />
+          Peserta Menginap di Hotel
+        </label>
         <button @click="submitParticipant" class="w-full py-3 rounded-xl elok-purple-grad text-white font-bold">
           Simpan Peserta
         </button>
+      </div>
+    </div>
+    </Transition>
+
+    <!-- Modal Kartu QR Pass Unik Peserta -->
+    <Transition name="elok-modal">
+    <div v-if="qrPreviewParticipant" class="fixed inset-0 z-50 bg-[#2B0942]/50 backdrop-blur-xs flex items-center justify-center p-4">
+      <div class="w-full max-w-sm rounded-3xl bg-white p-5 space-y-3 text-xs border border-[#DCDFF2] shadow-xl text-center">
+        <div class="flex items-center justify-between text-left">
+          <h3 class="text-sm font-extrabold text-[#2B0942]">Kartu QR E-Pass Unik</h3>
+          <button @click="qrPreviewParticipant = null" class="p-1 rounded-lg bg-[#F4F2FA]"><PhX :size="16" /></button>
+        </div>
+        <div class="font-extrabold text-base text-[#661190]">{{ qrPreviewParticipant.full_name }}</div>
+        <div class="text-[11px] text-[#6B5B7B]">
+          {{ qrPreviewParticipant.division }} · Kamar {{ qrPreviewParticipant.room_number || '-' }}
+        </div>
+        <img v-if="qrPreviewDataUrl" :src="qrPreviewDataUrl" class="w-48 h-48 mx-auto rounded-2xl border border-[#DCDFF2] p-2 bg-white" />
+        <div class="p-2 rounded-xl bg-[#F4F2FA] text-[10px] break-all font-mono text-[#661190]">
+          /p/{{ qrPreviewParticipant.qr_token }}
+        </div>
+        <a
+          v-if="qrPreviewDataUrl"
+          :href="qrPreviewDataUrl"
+          :download="`QR_Pass_${qrPreviewParticipant.full_name.replace(/\\s+/g, '_')}.png`"
+          class="w-full py-2.5 rounded-xl elok-purple-grad text-white font-bold flex items-center justify-center gap-1.5"
+        >
+          <PhDownloadSimple :size="15" weight="duotone" /> Unduh PNG QR Pass
+        </a>
       </div>
     </div>
     </Transition>

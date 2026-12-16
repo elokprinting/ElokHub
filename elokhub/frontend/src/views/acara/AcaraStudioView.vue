@@ -60,7 +60,10 @@ function notify(msg: string, isErr = false) {
 
 // QR & Live Settings
 const qrPosterDataUrl = ref('')
+const qrPreviewParticipant = ref<any>(null)
+const qrPreviewDataUrl = ref('')
 const settingsDraft = ref<Record<string, string>>({})
+const contactsDraft = ref<{ name: string; role: string; phone: string }[]>([])
 const savingSettings = ref(false)
 
 const quickBroadcastPresets = [
@@ -81,7 +84,34 @@ function syncSettingsDraft() {
     prayer_location: s.prayer_location || '',
     luggage_location: s.luggage_location || '',
     checkout_info: s.checkout_info || '',
+    event_dates: s.event_dates || '',
   }
+  try {
+    const parsed = JSON.parse(s.contacts_json || '[]')
+    contactsDraft.value = Array.isArray(parsed)
+      ? parsed.map((c: any) => ({ name: String(c.name || ''), role: String(c.role || ''), phone: String(c.phone || '') }))
+      : []
+  } catch {
+    contactsDraft.value = []
+  }
+}
+
+function addLOContact() {
+  contactsDraft.value.push({ name: '', role: 'LO Acara', phone: '' })
+}
+
+function removeLOContact(idx: number) {
+  contactsDraft.value.splice(idx, 1)
+}
+
+async function openParticipantQR(p: any) {
+  qrPreviewParticipant.value = p
+  const url = `${window.location.origin}/p/${p.qr_token}`
+  qrPreviewDataUrl.value = await QRCode.toDataURL(url, {
+    width: 320,
+    margin: 2,
+    color: { dark: '#2B0942', light: '#FFFFFF' },
+  })
 }
 
 async function generateQRPoster() {
@@ -117,7 +147,13 @@ async function switchCheckinSession(sess: 'MORNING' | 'NIGHT') {
 async function saveVenueSettings(msg = 'Informasi acara & banner berhasil disiarkan live!') {
   savingSettings.value = true
   try {
-    await adminStore.updateSettings({ ...settingsDraft.value })
+    const cleanedContacts = contactsDraft.value
+      .filter((c) => c.name.trim() || c.phone.trim())
+      .map((c) => ({ name: c.name.trim(), role: c.role.trim(), phone: c.phone.trim() }))
+    await adminStore.updateSettings({
+      ...settingsDraft.value,
+      contacts_json: JSON.stringify(cleanedContacts),
+    })
     notify(msg)
   } catch (e: any) {
     notify(e.message || 'Gagal menyimpan pengaturan', true)
@@ -164,7 +200,11 @@ const participantForm = ref<any>({
   role_title: '',
   committee_notes: '',
   table_label: '',
+  hall_name: '',
+  hall_floor: '',
   room_number: '',
+  room_floor: '',
+  room_notes: '',
   children_count: 0,
   is_staying: true,
 })
@@ -197,7 +237,11 @@ function openAddParticipant() {
     role_title: '',
     committee_notes: '',
     table_label: '',
+    hall_name: '',
+    hall_floor: '',
     room_number: '',
+    room_floor: '',
+    room_notes: '',
     children_count: 0,
     is_staying: true,
   }
@@ -540,6 +584,7 @@ async function saveRoom(rm: any, status: 'WAITING' | 'HANDED_OVER' | 'RETURNED')
   try {
     await adminStore.updateRoomHandover(rm.room_number, {
       physical_room_number: rm.physical_room_number,
+      bed_type: rm.bed_type,
       status,
       picked_up_by_name: rm.picked_up_by_name,
       returned_by_name: rm.returned_by_name || rm.picked_up_by_name,
@@ -1208,6 +1253,9 @@ onUnmounted(() => {
                       </button>
                     </td>
                     <td class="py-2.5 pl-2 text-right whitespace-nowrap">
+                      <button @click="openParticipantQR(p)" class="p-1.5 rounded-lg text-[#661190] hover:bg-[#F3E8FF]" title="Kartu QR Unik">
+                        <QrCode class="w-4 h-4" />
+                      </button>
                       <button @click="openEditParticipant(p)" class="p-1.5 rounded-lg text-[#661190] hover:bg-[#F3E8FF]" title="Edit">
                         <Pencil class="w-4 h-4" />
                       </button>
@@ -1522,15 +1570,39 @@ onUnmounted(() => {
               <input v-model="settingsDraft.luggage_location" type="text" class="w-full p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
             </div>
             <div>
+              <label class="font-bold block mb-1">Tanggal Acara</label>
+              <input v-model="settingsDraft.event_dates" type="text" placeholder="Sabtu–Minggu, 2–3 Januari 2027" class="w-full p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
+            </div>
+            <div>
               <label class="font-bold block mb-1">Info Check-Out Minggu</label>
               <input v-model="settingsDraft.checkout_info" type="text" class="w-full p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
             </div>
           </div>
+          <div class="pt-2 border-t border-[#DCDFF2] space-y-2">
+            <div class="flex items-center justify-between">
+              <label class="font-bold text-[#2B0942]">Kontak Darurat &amp; LO Panitia (WhatsApp)</label>
+              <button
+                type="button"
+                @click="addLOContact"
+                class="px-2.5 py-1 rounded-lg bg-[#F3E8FF] text-[#661190] font-bold flex items-center gap-1"
+              >
+                <Plus class="w-3.5 h-3.5" /> Tambah LO
+              </button>
+            </div>
+            <div v-for="(c, idx) in contactsDraft" :key="idx" class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
+              <input v-model="c.name" placeholder="Nama LO" class="sm:col-span-4 p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
+              <input v-model="c.role" placeholder="Peran LO" class="sm:col-span-4 p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
+              <input v-model="c.phone" placeholder="62812..." class="sm:col-span-3 p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
+              <button type="button" @click="removeLOContact(idx)" class="sm:col-span-1 p-2 rounded-xl text-rose-600 hover:bg-rose-50 flex justify-center">
+                <Trash2 class="w-4 h-4" />
+              </button>
+            </div>
+          </div>
           <button
-            @click="saveVenueSettings('Info lokasi ruang & fasilitas ASTON disimpan!')"
+            @click="saveVenueSettings('Info lokasi ruang & kontak LO disimpan!')"
             class="px-5 py-2.5 rounded-xl elok-purple-grad text-white font-bold shadow-xs"
           >
-            Simpan Info Lokasi ASTON
+            Simpan Info Lokasi ASTON &amp; LO
           </button>
         </div>
       </div>
@@ -1599,11 +1671,27 @@ onUnmounted(() => {
                 placeholder="No. Kamar Fisik"
                 class="p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]"
               />
+              <select v-model="rm.bed_type" class="p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]">
+                <option value="TWIN">TWIN</option>
+                <option value="KING">KING</option>
+                <option value="KING + EXTRA BED">KING + EXTRA BED</option>
+                <option value="SUITE">SUITE</option>
+              </select>
               <select v-model="rm.picked_up_by_name" class="p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]">
                 <option value="">-- Pengambil Kunci --</option>
                 <option v-for="o in rm.occupants" :key="o.id" :value="o.full_name">{{ o.full_name }}</option>
               </select>
+              <select v-model="rm.returned_by_name" class="p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]">
+                <option value="">-- Pengembali Kunci --</option>
+                <option v-for="o in rm.occupants" :key="o.id" :value="o.full_name">{{ o.full_name }}</option>
+              </select>
             </div>
+            <input
+              v-model="rm.notes"
+              type="text"
+              placeholder="Catatan kamar (extra bed / pesan khusus)..."
+              class="w-full p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]"
+            />
 
             <div class="flex gap-2">
               <button
@@ -1736,7 +1824,7 @@ onUnmounted(() => {
       <!-- MODAL TAMBAH / EDIT PESERTA -->
       <Transition name="elok-modal">
       <div v-if="showParticipantModal" class="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-        <div class="w-full max-w-md bg-white rounded-3xl p-5 space-y-3 text-xs shadow-2xl">
+        <div class="w-full max-w-md max-h-[90dvh] overflow-y-auto bg-white rounded-3xl p-5 space-y-3 text-xs shadow-2xl">
           <div class="flex items-center justify-between">
             <h3 class="font-extrabold text-sm">{{ participantForm.id ? 'Edit Data Peserta' : 'Tambah Peserta / Pendamping' }}</h3>
             <button @click="showParticipantModal = false" class="p-1 rounded-lg bg-[#F4F2FA]">
@@ -1761,13 +1849,56 @@ onUnmounted(() => {
           </div>
           <div class="grid grid-cols-2 gap-2">
             <input v-model="participantForm.table_label" type="text" placeholder="Meja (mis. Meja Ops - 01)..." class="p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
-            <input v-model="participantForm.room_number" type="text" placeholder="Urut Kamar (01-17)..." class="p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
+            <input v-model.number="participantForm.children_count" type="number" min="0" placeholder="Jumlah anak..." class="p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
           </div>
+          <div class="grid grid-cols-2 gap-2">
+            <input v-model="participantForm.hall_name" type="text" placeholder="Ruang Meeting (opsional)..." class="p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
+            <input v-model="participantForm.hall_floor" type="text" placeholder="Lantai Meeting (opsional)..." class="p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <input v-model="participantForm.room_number" type="text" placeholder="Urut Kamar (01-17)..." class="p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
+            <input v-model="participantForm.room_floor" type="text" placeholder="Lantai Kamar..." class="p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
+          </div>
+          <input v-model="participantForm.room_notes" type="text" placeholder="Catatan kamar peserta (opsional)..." class="w-full p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
           <input v-model="participantForm.committee_notes" type="text" placeholder="Catatan panitia (opsional)..." class="w-full p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
+          <label class="flex items-center gap-2 font-bold text-[#2B0942]">
+            <input v-model="participantForm.is_staying" type="checkbox" class="accent-[#661190]" />
+            Peserta Menginap di Hotel
+          </label>
           <div class="flex justify-end gap-2 pt-2">
             <button @click="showParticipantModal = false" class="px-4 py-2 rounded-xl bg-[#F4F2FA] font-bold">Batal</button>
             <button @click="submitParticipant" class="px-4 py-2 rounded-xl elok-purple-grad text-white font-bold">Simpan</button>
           </div>
+        </div>
+      </div>
+      </Transition>
+
+      <!-- MODAL KARTU QR UNIK PESERTA -->
+      <Transition name="elok-modal">
+      <div v-if="qrPreviewParticipant" class="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+        <div class="w-full max-w-sm bg-white rounded-3xl p-5 space-y-3 text-xs shadow-2xl text-center">
+          <div class="flex items-center justify-between text-left">
+            <h3 class="font-extrabold text-sm text-[#2B0942]">Kartu QR E-Pass Unik</h3>
+            <button @click="qrPreviewParticipant = null" class="p-1 rounded-lg bg-[#F4F2FA]">
+              <X class="w-4 h-4" />
+            </button>
+          </div>
+          <div class="font-extrabold text-base text-[#661190]">{{ qrPreviewParticipant.full_name }}</div>
+          <div class="text-[11px] text-[#6B5B7B]">
+            {{ qrPreviewParticipant.division }} · Kamar {{ qrPreviewParticipant.room_number || '-' }}
+          </div>
+          <img v-if="qrPreviewDataUrl" :src="qrPreviewDataUrl" class="w-48 h-48 mx-auto rounded-2xl border border-[#DCDFF2] p-2 bg-white" />
+          <div class="p-2 rounded-xl bg-[#F4F2FA] text-[10px] break-all font-mono text-[#661190]">
+            /p/{{ qrPreviewParticipant.qr_token }}
+          </div>
+          <a
+            v-if="qrPreviewDataUrl"
+            :href="qrPreviewDataUrl"
+            :download="`QR_Pass_${qrPreviewParticipant.full_name.replace(/\\s+/g, '_')}.png`"
+            class="w-full py-2.5 rounded-xl elok-purple-grad text-white font-bold flex items-center justify-center gap-1.5"
+          >
+            <Download class="w-4 h-4" /> Unduh PNG QR Pass
+          </a>
         </div>
       </div>
       </Transition>

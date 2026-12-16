@@ -83,6 +83,14 @@ export const useParticipantStore = defineStore('participant', () => {
     await fetchNotes()
   }
 
+  async function deleteNote(noteId: number) {
+    if (!token.value) throw new Error('Silakan pilih nama peserta terlebih dahulu')
+    await apiRequest(`/api/public/notes/${encodeURIComponent(token.value)}/${noteId}`, {
+      method: 'DELETE',
+    })
+    await fetchNotes()
+  }
+
   async function reactPhoto(photoId: number, emoji: ReactionCode) {
     if (!token.value) throw new Error('Silakan absen terlebih dahulu untuk memberi apresiasi')
     return apiRequest(`/api/public/photos/${photoId}/react`, {
@@ -110,6 +118,7 @@ export const useParticipantStore = defineStore('participant', () => {
     refreshPass,
     fetchNotes,
     saveNote,
+    deleteNote,
     reactPhoto,
     clearSession,
   }

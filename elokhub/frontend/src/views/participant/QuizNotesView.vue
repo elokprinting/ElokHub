@@ -11,6 +11,10 @@ import {
   CheckCircle2,
   Timer,
   Send,
+  Pencil,
+  Trash2,
+  Download,
+  X,
 } from 'lucide-vue-next'
 
 const participantStore = useParticipantStore()
@@ -30,6 +34,7 @@ const resolutionContent = ref('')
 const savingNote = ref(false)
 const noteMsg = ref('')
 const noteIsError = ref(false)
+const editingNoteId = ref<number | null>(null)
 
 const remainingSec = computed(() => {
   const st = quizData.value?.state
@@ -78,19 +83,78 @@ async function submitSessionNote() {
   noteMsg.value = ''
   noteIsError.value = false
   try {
+    const isEdit = editingNoteId.value !== null
     await participantStore.saveNote({
+      id: editingNoteId.value ?? undefined,
       note_type: 'SESSION_NOTE',
       session_ref: sessionRef.value,
       content: noteContent.value,
     })
+    editingNoteId.value = null
     noteContent.value = ''
-    noteMsg.value = 'Catatan sesi tersimpan!'
+    noteMsg.value = isEdit ? 'Catatan sesi diperbarui!' : 'Catatan sesi tersimpan!'
   } catch (e: any) {
     noteIsError.value = true
     noteMsg.value = e.message || 'Gagal menyimpan catatan sesi'
   } finally {
     savingNote.value = false
   }
+}
+
+function startEditNote(n: { id: number; session_ref: string; content: string }) {
+  editingNoteId.value = n.id
+  sessionRef.value = n.session_ref || 'Evaluasi 2026'
+  noteContent.value = n.content
+  noteMsg.value = ''
+}
+
+function cancelEditNote() {
+  editingNoteId.value = null
+  noteContent.value = ''
+}
+
+async function removeNote(id: number) {
+  if (!window.confirm('Hapus catatan sesi ini?')) return
+  noteMsg.value = ''
+  noteIsError.value = false
+  try {
+    await participantStore.deleteNote(id)
+    if (editingNoteId.value === id) {
+      cancelEditNote()
+    }
+    noteMsg.value = 'Catatan sesi dihapus.'
+  } catch (e: any) {
+    noteIsError.value = true
+    noteMsg.value = e.message || 'Gagal menghapus catatan'
+  }
+}
+
+function downloadNotesTxt() {
+  const lines: string[] = [
+    'ELOKHUB — CATATAN & RESOLUSI ANNUAL MEETING 2027',
+    `Peserta: ${participantStore.pass?.full_name || 'Peserta Elok'}`,
+    '',
+  ]
+  if (resolutionContent.value.trim()) {
+    lines.push('=== KARTU RESOLUSI & KOMITMEN 2027 ===')
+    lines.push(resolutionContent.value.trim())
+    lines.push('')
+  }
+  lines.push('=== CATATAN POIN SESI ===')
+  for (const n of sessionNotesList.value) {
+    lines.push(`[${n.session_ref}]`)
+    lines.push(n.content)
+    lines.push('')
+  }
+  const blob = new Blob([lines.join('\n')], { type: 'text/plain;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = 'catatan-elokhub-2027.txt'
+  document.body.appendChild(a)
+  a.click()
+  document.body.removeChild(a)
+  URL.revokeObjectURL(url)
 }
 
 async function submitResolution() {
@@ -307,7 +371,17 @@ onUnmounted(() => {
 
         <!-- Personal Recall Notes -->
         <div class="md:col-span-7 p-4 sm:p-5 rounded-2xl bg-white border border-[#DCDFF2] space-y-3 text-xs shadow-xs">
-          <h2 class="text-sm font-bold text-[#2B0942]">Catatan Poin Sesi (Bekal Quiz Recall)</h2>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 class="text-sm font-bold text-[#2B0942]">Catatan Poin Sesi (Bekal Quiz Recall)</h2>
+            <button
+              v-if="sessionNotesList.length || resolutionContent.trim()"
+              type="button"
+              @click="downloadNotesTxt"
+              class="px-2.5 py-1.5 rounded-lg bg-[#F3E8FF] text-[#661190] font-bold flex items-center gap-1 text-[11px]"
+            >
+              <Download class="w-3.5 h-3.5" /> Unduh .TXT
+            </button>
+          </div>
           <select v-model="sessionRef" class="w-full p-2.5 rounded-xl border border-[#DCDFF2] bg-[#F4F2FA] font-semibold">
             <option>Evaluasi 2026</option>
             <option>Grand Launching 2027</option>
@@ -321,18 +395,48 @@ onUnmounted(() => {
             placeholder="Catat poin angka atau keputusan penting sesi ini..."
             class="w-full p-3 rounded-xl border border-[#DCDFF2] bg-[#F4F2FA] focus:outline-none focus:border-[#911CCB]"
           ></textarea>
-          <button
-            @click="submitSessionNote"
-            :disabled="savingNote"
-            class="w-full py-2.5 rounded-xl elok-purple-grad text-white font-bold"
-          >
-            Simpan Catatan Pribadi
-          </button>
+          <div class="flex gap-2">
+            <button
+              @click="submitSessionNote"
+              :disabled="savingNote"
+              class="flex-1 py-2.5 rounded-xl elok-purple-grad text-white font-bold"
+            >
+              {{ editingNoteId !== null ? 'Perbarui Catatan' : 'Simpan Catatan Pribadi' }}
+            </button>
+            <button
+              v-if="editingNoteId !== null"
+              type="button"
+              @click="cancelEditNote"
+              class="px-3.5 py-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2] text-[#6B5B7B] font-bold flex items-center gap-1"
+            >
+              <X class="w-3.5 h-3.5" /> Batal
+            </button>
+          </div>
 
           <div v-if="sessionNotesList.length" class="pt-2 space-y-2 border-t border-[#DCDFF2]">
-            <div v-for="n in sessionNotesList" :key="n.id" class="p-2.5 rounded-xl bg-[#F4F2FA]">
-              <div class="font-bold text-[#661190]">{{ n.session_ref }}</div>
-              <p class="mt-0.5 text-[#2B0942]">{{ n.content }}</p>
+            <div v-for="n in sessionNotesList" :key="n.id" class="p-2.5 rounded-xl bg-[#F4F2FA] flex items-start justify-between gap-2">
+              <div class="min-w-0 flex-1">
+                <div class="font-bold text-[#661190]">{{ n.session_ref }}</div>
+                <p class="mt-0.5 text-[#2B0942] whitespace-pre-line">{{ n.content }}</p>
+              </div>
+              <div class="flex items-center gap-1 shrink-0">
+                <button
+                  type="button"
+                  @click="startEditNote(n)"
+                  class="p-1.5 rounded-lg text-[#661190] hover:bg-white"
+                  title="Edit catatan"
+                >
+                  <Pencil class="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  @click="removeNote(n.id)"
+                  class="p-1.5 rounded-lg text-rose-600 hover:bg-white"
+                  title="Hapus catatan"
+                >
+                  <Trash2 class="w-3.5 h-3.5" />
+                </button>
+              </div>
             </div>
           </div>
         </div>

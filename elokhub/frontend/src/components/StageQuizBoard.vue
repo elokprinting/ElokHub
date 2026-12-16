@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed } from 'vue'
-import { Trophy, Sparkles, CheckCircle2, Users, Award } from 'lucide-vue-next'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { Trophy, Sparkles, CheckCircle2, Users, Award, Timer } from 'lucide-vue-next'
 import type { QuizPayload } from '../types/elok'
 import xpansionHeroImg from '../assets/brand/xpansion_hero.png'
 
@@ -8,6 +8,27 @@ const props = defineProps<{
   quizData: QuizPayload | null
   titleLabel?: string
 }>()
+
+const nowMs = ref(Date.now())
+let quizTick: number | null = null
+
+const remainingSec = computed(() => {
+  const st = props.quizData?.state
+  if (!st || st.status !== 'QUESTION_OPEN' || !st.ends_at_unix_ms) return 0
+  return Math.max(0, Math.ceil((st.ends_at_unix_ms - nowMs.value) / 1000))
+})
+
+onMounted(() => {
+  quizTick = window.setInterval(() => {
+    if (props.quizData?.state.status === 'QUESTION_OPEN') {
+      nowMs.value = Date.now()
+    }
+  }, 250)
+})
+
+onUnmounted(() => {
+  if (quizTick) clearInterval(quizTick)
+})
 
 const optionColors: Record<'A' | 'B' | 'C' | 'D', string> = {
   A: 'from-violet-500 to-purple-700 text-white',
@@ -82,6 +103,19 @@ const restBoard = computed(() => (props.quizData?.leaderboard || []).slice(3, 10
             :class="quizData.state.status === 'QUESTION_OPEN' ? 'bg-emerald-400 animate-ping' : 'bg-[#F5CB5C]'"
           ></span>
           {{ quizData.state.status === 'QUESTION_OPEN' ? 'PERTANYAAN DIBUKA' : 'KUNCI JAWABAN TERBUKA' }}
+        </div>
+
+        <div
+          v-if="quizData.state.status === 'QUESTION_OPEN'"
+          class="inline-flex items-center gap-2 px-5 py-1.5 rounded-full border text-sm font-black tabular-nums shadow-md transition-colors"
+          :class="
+            remainingSec <= 5
+              ? 'bg-rose-500/35 border-rose-300 text-rose-100 animate-pulse'
+              : 'bg-[#F5CB5C]/25 border-[#F5CB5C] text-[#FFF6C6]'
+          "
+        >
+          <Timer class="w-4 h-4" />
+          <span>{{ remainingSec }} dtk</span>
         </div>
 
         <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#090D30]/85 border border-[#F5CB5C]/60 text-xs font-bold text-[#FDE68A] tabular-nums">

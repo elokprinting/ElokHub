@@ -1008,3 +1008,27 @@ func (h *Handler) SaveParticipantNote(c *fiber.Ctx) error {
 	}
 	return okJSON(c, "Catatan tersimpan", fiber.Map{"id": newID, "content": content})
 }
+
+func (h *Handler) DeleteParticipantNote(c *fiber.Ctx) error {
+	token := strings.TrimSpace(c.Params("qr_token"))
+	noteID := c.Params("id")
+	var pID int64
+	if err := h.DB.QueryRow(`SELECT id FROM participants WHERE qr_token = ?`, token).Scan(&pID); err != nil {
+		return errJSON(c, fiber.StatusUnauthorized, "sesi peserta tidak valid")
+	}
+
+	var noteType string
+	_ = h.DB.QueryRow(`SELECT note_type FROM participant_notes WHERE id = ? AND participant_id = ?`, noteID, pID).Scan(&noteType)
+
+	res, err := h.DB.Exec(`DELETE FROM participant_notes WHERE id = ? AND participant_id = ?`, noteID, pID)
+	if err != nil {
+		return errJSON(c, fiber.StatusInternalServerError, "gagal menghapus catatan")
+	}
+	if aff, _ := res.RowsAffected(); aff == 0 {
+		return errJSON(c, fiber.StatusNotFound, "catatan tidak ditemukan")
+	}
+	if noteType == "RESOLUTION_2027" {
+		h.Hub.Broadcast("wall_updated", fiber.Map{"resolution_deleted": noteID})
+	}
+	return okJSON(c, "Catatan dihapus", nil)
+}

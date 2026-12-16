@@ -112,6 +112,7 @@ func NewFiberApp(db *sql.DB, cfg *config.Config, hub *realtime.Hub) *fiber.App {
 	pub.Post("/quiz/answer", h.SubmitQuizAnswer)
 	pub.Get("/notes/:qr_token", h.GetParticipantNotes)
 	pub.Post("/notes/:qr_token", h.SaveParticipantNote)
+	pub.Delete("/notes/:qr_token/:id", h.DeleteParticipantNote)
 
 	// Admin Auth (Rate-Limited)
 	loginLimiter := middleware.NewRateLimiter(5, 1*time.Minute, "Terlalu banyak percobaan kode panitia. Coba lagi dalam 1 menit.")

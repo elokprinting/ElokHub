@@ -129,12 +129,47 @@ const editingPhoto = ref<any>(null)
 // Checklist Momen Dokumentasi (from acaraChecklists category === 'Dokumentasi & Foto')
 const showNewCheckModal = ref(false)
 const newCheckForm = ref({
+  id: 0,
   category: 'Dokumentasi & Foto',
   title: '',
   pic_name: 'FG Andra',
   due_date: '2 Jan 2027',
   notes: '',
 })
+
+function openNewDocCheck() {
+  newCheckForm.value = {
+    id: 0,
+    category: 'Dokumentasi & Foto',
+    title: '',
+    pic_name: 'FG Andra',
+    due_date: '2 Jan 2027',
+    notes: '',
+  }
+  showNewCheckModal.value = true
+}
+
+function openEditDocCheck(it: any) {
+  newCheckForm.value = {
+    id: it.id,
+    category: it.category || 'Dokumentasi & Foto',
+    title: it.title || '',
+    pic_name: it.pic_name || 'FG Andra',
+    due_date: it.due_date || '',
+    notes: it.notes || '',
+  }
+  showNewCheckModal.value = true
+}
+
+async function deleteDocCheck(it: any) {
+  if (!window.confirm(`Hapus target momen "${it.title}"?`)) return
+  try {
+    await adminStore.deleteAcaraChecklist(it.id)
+    notify('Target momen dokumentasi dihapus')
+  } catch (e: any) {
+    notify(e.message || 'Gagal menghapus target momen', true)
+  }
+}
 
 // Resolutions Search
 const searchResolution = ref('')
@@ -370,13 +405,15 @@ async function submitNewDocCheck() {
     return
   }
   try {
+    const isEdit = newCheckForm.value.id > 0
     await adminStore.saveAcaraChecklist(newCheckForm.value)
+    newCheckForm.value.id = 0
     newCheckForm.value.title = ''
     newCheckForm.value.notes = ''
     showNewCheckModal.value = false
-    notify('Target momen dokumentasi ditambahkan')
+    notify(isEdit ? 'Target momen dokumentasi diperbarui' : 'Target momen dokumentasi ditambahkan')
   } catch (e: any) {
-    notify(e.message || 'Gagal menambah momen dokumentasi', true)
+    notify(e.message || 'Gagal menyimpan momen dokumentasi', true)
   }
 }
 
@@ -1022,7 +1059,7 @@ onUnmounted(() => {
             </p>
           </div>
           <button
-            @click="showNewCheckModal = true"
+            @click="openNewDocCheck"
             class="px-3.5 py-2 rounded-xl elok-purple-grad text-white font-bold flex items-center gap-1.5"
           >
             <Plus class="w-4 h-4" /> Tambah Target Momen
@@ -1055,6 +1092,24 @@ onUnmounted(() => {
                 <div v-if="it.notes" class="text-[11px] text-[#6B5B7B]">{{ it.notes }}</div>
               </div>
             </button>
+            <div class="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                @click="openEditDocCheck(it)"
+                class="p-1.5 rounded-lg text-[#661190] hover:bg-[#F3E8FF]"
+                title="Edit Target"
+              >
+                <Pencil class="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                @click="deleteDocCheck(it)"
+                class="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50"
+                title="Hapus Target"
+              >
+                <Trash2 class="w-4 h-4" />
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -1104,7 +1159,9 @@ onUnmounted(() => {
       <div v-if="showNewCheckModal" class="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
         <div class="w-full max-w-md bg-white rounded-3xl p-5 space-y-3 text-xs shadow-2xl">
           <div class="flex items-center justify-between">
-            <h3 class="font-extrabold text-sm">Tambah Target Momen Dokumentasi</h3>
+            <h3 class="font-extrabold text-sm">
+              {{ newCheckForm.id ? 'Edit Target Momen Dokumentasi' : 'Tambah Target Momen Dokumentasi' }}
+            </h3>
             <button @click="showNewCheckModal = false" class="p-1 rounded-lg bg-[#F4F2FA]">
               <X class="w-4 h-4" />
             </button>

@@ -1268,10 +1268,23 @@ onUnmounted(() => {
                     </div>
                   </template>
 
+                  <template v-else-if="stageMode === 'RUNDOWN_DAY1' || stageMode === 'RUNDOWN_DAY2'">
+                    <div class="text-center space-y-1 px-2">
+                      <div class="font-ppt-serif text-lg font-bold text-[#F5CB5C]">
+                        {{ stageMode === 'RUNDOWN_DAY1' ? 'Rundown Hari Pertama' : 'Rundown Hari Kedua' }}
+                      </div>
+                      <div class="text-xs text-[#E8EEFF]">
+                        Menampilkan jadwal {{ stageMode === 'RUNDOWN_DAY1' ? 'Sabtu, 2 Jan 2027' : 'Minggu, 3 Jan 2027' }} di layar panggung
+                      </div>
+                    </div>
+                  </template>
+
                   <template v-else>
                     <div class="text-center space-y-1.5">
                       <img :src="xpansionHeroImg" alt="ELOK 2027 XPANSION" class="h-14 w-auto object-contain mx-auto" />
-                      <div class="font-ppt-serif text-xs font-bold text-[#FDE68A] truncate px-3">{{ activeSessionLabel }}</div>
+                      <div class="font-ppt-serif text-xs font-bold text-[#FDE68A] truncate px-3">
+                        {{ stageMode === 'WELCOME' ? 'Selamat Datang · ELOK 2027' : activeSessionLabel }}
+                      </div>
                     </div>
                   </template>
                 </div>
@@ -1314,8 +1327,29 @@ onUnmounted(() => {
               </button>
             </div>
 
-            <!-- Quick 5-Mode Stage Switcher -->
-            <div class="pt-2 border-t border-[#DCDFF2] grid grid-cols-5 gap-1.5">
+            <!-- Quick 8-Mode Stage Switcher -->
+            <div class="pt-2 border-t border-[#DCDFF2] grid grid-cols-4 gap-1.5">
+              <button
+                @click="switchMode('WELCOME')"
+                class="py-1.5 px-1.5 rounded-lg font-bold border text-center text-[11px]"
+                :class="stageMode === 'WELCOME' ? 'bg-[#2B0942] text-[#FDE68A] border-transparent' : 'bg-[#F4F2FA] text-[#661190] border-[#DCDFF2]'"
+              >
+                Welcome
+              </button>
+              <button
+                @click="switchMode('RUNDOWN_DAY1')"
+                class="py-1.5 px-1.5 rounded-lg font-bold border text-center text-[11px]"
+                :class="stageMode === 'RUNDOWN_DAY1' ? 'bg-[#2B0942] text-[#FDE68A] border-transparent' : 'bg-[#F4F2FA] text-[#661190] border-[#DCDFF2]'"
+              >
+                Rundown H1
+              </button>
+              <button
+                @click="switchMode('RUNDOWN_DAY2')"
+                class="py-1.5 px-1.5 rounded-lg font-bold border text-center text-[11px]"
+                :class="stageMode === 'RUNDOWN_DAY2' ? 'bg-[#2B0942] text-[#FDE68A] border-transparent' : 'bg-[#F4F2FA] text-[#661190] border-[#DCDFF2]'"
+              >
+                Rundown H2
+              </button>
               <button
                 @click="activePPTDeckId ? showPPTSlide(activePPTDeckId, activePPTSlideNum) : switchMode('PPT_SLIDE')"
                 class="py-1.5 px-1.5 rounded-lg font-bold border text-center text-[11px]"

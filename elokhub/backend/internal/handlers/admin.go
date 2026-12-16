@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"database/sql"
 	"encoding/csv"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -229,6 +230,7 @@ func (h *Handler) AdminCreateParticipant(c *fiber.Ctx) error {
 	}
 	if body.RoomNumber != "" {
 		_, _ = h.DB.Exec(`INSERT OR IGNORE INTO room_handovers (room_number, status) VALUES (?, 'WAITING')`, body.RoomNumber)
+		_, _ = h.DB.Exec(`UPDATE room_handovers SET children_count = COALESCE((SELECT SUM(children_count) FROM participants WHERE room_number = ?), 0) WHERE room_number = ?`, body.RoomNumber, body.RoomNumber)
 	}
 	id, _ := res.LastInsertId()
 	return okJSON(c, "Peserta ditambahkan", fiber.Map{"id": id, "qr_token": tok})
@@ -236,6 +238,9 @@ func (h *Handler) AdminCreateParticipant(c *fiber.Ctx) error {
 
 func (h *Handler) AdminUpdateParticipant(c *fiber.Ctx) error {
 	id := c.Params("id")
+	var prevRoom string
+	_ = h.DB.QueryRow(`SELECT room_number FROM participants WHERE id = ?`, id).Scan(&prevRoom)
+
 	var body models.Participant
 	if err := c.BodyParser(&body); err != nil {
 		return errJSON(c, fiber.StatusBadRequest, "format data tidak valid")
@@ -258,8 +263,12 @@ func (h *Handler) AdminUpdateParticipant(c *fiber.Ctx) error {
 	if err != nil {
 		return errJSON(c, fiber.StatusInternalServerError, "gagal memperbarui peserta")
 	}
+	if prevRoom != "" && prevRoom != body.RoomNumber {
+		_, _ = h.DB.Exec(`UPDATE room_handovers SET children_count = COALESCE((SELECT SUM(children_count) FROM participants WHERE room_number = ?), 0) WHERE room_number = ?`, prevRoom, prevRoom)
+	}
 	if body.RoomNumber != "" {
 		_, _ = h.DB.Exec(`INSERT OR IGNORE INTO room_handovers (room_number, status) VALUES (?, 'WAITING')`, body.RoomNumber)
+		_, _ = h.DB.Exec(`UPDATE room_handovers SET children_count = COALESCE((SELECT SUM(children_count) FROM participants WHERE room_number = ?), 0) WHERE room_number = ?`, body.RoomNumber, body.RoomNumber)
 	}
 	return okJSON(c, "Data peserta diperbarui", nil)
 }
@@ -876,11 +885,20 @@ func (h *Handler) AdminUpdateSettings(c *fiber.Ctx) error {
 		"wall_grid_limit":                true,
 		"live_announcement":              true,
 		"gdrive_documentation_url":       true,
+		"event_dates":                    true,
+		"contacts_json":                  true,
 	}
 
 	for k, v := range body {
 		if allowed[k] {
-			if err := h.setSetting(k, strings.TrimSpace(v)); err != nil {
+			val := strings.TrimSpace(v)
+			if k == "contacts_json" {
+				var parsed []map[string]string
+				if err := json.Unmarshal([]byte(val), &parsed); err != nil {
+					return errJSON(c, fiber.StatusBadRequest, "format daftar kontak LO harus berupa JSON array yang valid")
+				}
+			}
+			if err := h.setSetting(k, val); err != nil {
 				return errJSON(c, fiber.StatusInternalServerError, "gagal menyimpan pengaturan "+k)
 			}
 		}
