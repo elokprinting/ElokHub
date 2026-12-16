@@ -43,12 +43,13 @@ const categories = [
 
 async function handleShutter() {
   errMsg.value = ''
-  shutterFlash.value = true
-  window.setTimeout(() => {
-    shutterFlash.value = false
-  }, 260)
   try {
-    const res = await cam.captureSquircleBlob()
+    const res = await cam.captureSquircleBlob(() => {
+      shutterFlash.value = true
+      window.setTimeout(() => {
+        shutterFlash.value = false
+      }, 260)
+    })
     capturedBlob.value = res.blob
     capturedUrl.value = res.previewUrl
   } catch (e: any) {

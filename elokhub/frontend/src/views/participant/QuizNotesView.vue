@@ -29,6 +29,7 @@ const noteContent = ref('')
 const resolutionContent = ref('')
 const savingNote = ref(false)
 const noteMsg = ref('')
+const noteIsError = ref(false)
 
 const remainingSec = computed(() => {
   const st = quizData.value?.state
@@ -47,7 +48,11 @@ async function fetchQuiz() {
 }
 
 async function sendQuizAnswer(opt: 'A' | 'B' | 'C' | 'D') {
-  if (!quizData.value?.active_question || !participantStore.token) return
+  if (!quizData.value?.active_question) return
+  if (!participantStore.token) {
+    ansMsg.value = 'Silakan check-in atau buka E-Pass Anda terlebih dahulu untuk ikut menjawab Quiz.'
+    return
+  }
   submittingAns.value = true
   ansMsg.value = ''
   try {
@@ -71,6 +76,7 @@ async function submitSessionNote() {
   if (!noteContent.value.trim()) return
   savingNote.value = true
   noteMsg.value = ''
+  noteIsError.value = false
   try {
     await participantStore.saveNote({
       note_type: 'SESSION_NOTE',
@@ -80,7 +86,8 @@ async function submitSessionNote() {
     noteContent.value = ''
     noteMsg.value = 'Catatan sesi tersimpan!'
   } catch (e: any) {
-    noteMsg.value = e.message
+    noteIsError.value = true
+    noteMsg.value = e.message || 'Gagal menyimpan catatan sesi'
   } finally {
     savingNote.value = false
   }
@@ -90,6 +97,7 @@ async function submitResolution() {
   if (!resolutionContent.value.trim()) return
   savingNote.value = true
   noteMsg.value = ''
+  noteIsError.value = false
   try {
     await participantStore.saveNote({
       note_type: 'RESOLUTION_2027',
@@ -98,7 +106,8 @@ async function submitResolution() {
     })
     noteMsg.value = 'Kartu Resolusi 2027 Anda terkirim ke Dinding Acara!'
   } catch (e: any) {
-    noteMsg.value = e.message
+    noteIsError.value = true
+    noteMsg.value = e.message || 'Gagal mengirim resolusi'
   } finally {
     savingNote.value = false
   }
@@ -253,11 +262,23 @@ onUnmounted(() => {
             <span class="font-extrabold text-[#661190]">{{ row.total_score }} pts</span>
           </div>
         </div>
+        <div
+          v-else-if="quizData.state.status === 'LEADERBOARD'"
+          class="md:col-span-5 p-5 rounded-2xl bg-white border border-[#DCDFF2] text-center text-xs text-[#6B5B7B] shadow-xs"
+        >
+          <Trophy class="w-6 h-6 text-[#911CCB] mx-auto mb-1.5 opacity-60" />
+          <div class="font-bold text-[#2B0942]">Klasemen Sementara</div>
+          <p class="mt-1">Belum ada skor jawaban yang tercatat untuk sesi kuis ini.</p>
+        </div>
       </div>
 
       <!-- NOTES & RESOLUTION TAB -->
       <div v-else-if="activeTab === 'notes'" key="qz-notes" class="space-y-4">
-        <div v-if="noteMsg" class="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold">
+        <div
+          v-if="noteMsg"
+          class="p-3 rounded-xl border text-xs font-bold"
+          :class="noteIsError ? 'bg-rose-50 border-rose-200 text-rose-800' : 'bg-emerald-50 border-emerald-200 text-emerald-800'"
+        >
           {{ noteMsg }}
         </div>
 

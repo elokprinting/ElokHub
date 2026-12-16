@@ -3,7 +3,6 @@ package handlers
 import (
 	"database/sql"
 	"encoding/json"
-	"html"
 	"strings"
 	"time"
 
@@ -49,7 +48,6 @@ func errJSON(c *fiber.Ctx, status int, msg string) error {
 
 func sanitizeText(s string, maxLen int) string {
 	s = strings.TrimSpace(s)
-	s = html.EscapeString(s)
 	runes := []rune(s)
 	if maxLen > 0 && len(runes) > maxLen {
 		return string(runes[:maxLen])
@@ -154,6 +152,9 @@ func (h *Handler) getStageState() models.StageState {
 		if err := h.DB.QueryRow(`SELECT id FROM ppt_decks WHERE id = ?`, st.PPTDeckID).Scan(&exists); err != nil {
 			st.PPTDeckID = 0
 			st.PPTSlideNumber = 1
+			if st.Mode == "PPT_SLIDE" {
+				st.Mode = "WELCOME"
+			}
 			_ = h.saveStageState(st)
 		}
 	}

@@ -141,7 +141,7 @@ const uploadingPhoto = ref(false)
 
 // New Quiz Question
 const newQ = ref({
-  sort_order: 4,
+  sort_order: 0,
   question_text: '',
   option_a: '',
   option_b: '',
@@ -188,7 +188,7 @@ async function loadAll() {
     adminStore.fetchQuizQuestions(),
     adminStore.fetchMaterials(),
     adminStore.fetchPPTDecks(),
-    eventStore.fetchPhotos(),
+    adminStore.fetchAdminPhotos(),
     eventStore.fetchEventInfo(),
     refreshQuizLiveState(),
   ])
@@ -383,15 +383,43 @@ async function handleMaterialSubmit() {
     await Promise.all([adminStore.fetchMaterials(), adminStore.fetchDashboard()])
     notify('Materi/bahan berhasil ditambahkan!')
   } catch (e: any) {
-    notify(e.message)
+    notify(e.message || 'Gagal mengunggah materi', true)
   } finally {
     uploadingMat.value = false
   }
 }
 
 async function deleteMaterial(id: number) {
-  await apiRequest(`/api/admin/materials/${id}`, { method: 'DELETE' }, adminStore.token)
-  await Promise.all([adminStore.fetchMaterials(), adminStore.fetchDashboard()])
+  if (!window.confirm('Hapus materi/bahan ini?')) return
+  try {
+    await apiRequest(`/api/admin/materials/${id}`, { method: 'DELETE' }, adminStore.token)
+    await Promise.all([adminStore.fetchMaterials(), adminStore.fetchDashboard()])
+    notify('Materi dihapus.')
+  } catch (e: any) {
+    notify(e.message || 'Gagal menghapus materi', true)
+  }
+}
+
+async function exportAttendanceCSV() {
+  try {
+    const res = await fetch('/api/admin/attendance/export', {
+      headers: { Authorization: `Bearer ${adminStore.token}` },
+    })
+    if (!res.ok) {
+      throw new Error('Gagal mengunduh CSV presensi')
+    }
+    const blob = await res.blob()
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = 'presensi-elokhub.csv'
+    document.body.appendChild(a)
+    a.click()
+    document.body.removeChild(a)
+    URL.revokeObjectURL(url)
+  } catch (e: any) {
+    notify(e.message || 'Gagal mengunduh CSV', true)
+  }
 }
 
 async function handleOfficialPhotoUpload() {
@@ -406,42 +434,57 @@ async function handleOfficialPhotoUpload() {
     await apiRequest('/api/admin/photos', { method: 'POST', body: fd }, adminStore.token)
     officialPhotoFile.value = null
     officialPhotoCaption.value = ''
-    await Promise.all([eventStore.fetchPhotos(), adminStore.fetchDashboard()])
+    await Promise.all([adminStore.fetchAdminPhotos(), eventStore.fetchPhotos(), adminStore.fetchDashboard()])
     notify('Foto resmi diunggah ke Galeri & /stage!')
   } catch (e: any) {
-    notify(e.message)
+    notify(e.message || 'Gagal mengunggah foto resmi', true)
   } finally {
     uploadingPhoto.value = false
   }
 }
 
 async function saveQuizQuestion() {
-  await apiRequest(
-    '/api/admin/quiz/questions',
-    { method: 'POST', body: JSON.stringify(newQ.value) },
-    adminStore.token
-  )
-  newQ.value.question_text = ''
-  newQ.value.option_a = ''
-  newQ.value.option_b = ''
-  newQ.value.option_c = ''
-  newQ.value.option_d = ''
-  await adminStore.fetchQuizQuestions()
-  notify('Soal quiz ditambahkan!')
+  try {
+    await apiRequest(
+      '/api/admin/quiz/questions',
+      { method: 'POST', body: JSON.stringify(newQ.value) },
+      adminStore.token
+    )
+    newQ.value.question_text = ''
+    newQ.value.option_a = ''
+    newQ.value.option_b = ''
+    newQ.value.option_c = ''
+    newQ.value.option_d = ''
+    await adminStore.fetchQuizQuestions()
+    notify('Soal quiz ditambahkan!')
+  } catch (e: any) {
+    notify(e.message || 'Gagal menambahkan soal quiz', true)
+  }
 }
 
 async function togglePhotoApprove(ph: any) {
-  await apiRequest(
-    `/api/admin/photos/${ph.id}/visibility`,
-    { method: 'PUT', body: JSON.stringify({ is_approved: !ph.is_approved }) },
-    adminStore.token
-  )
-  await eventStore.fetchPhotos()
+  try {
+    await apiRequest(
+      `/api/admin/photos/${ph.id}/visibility`,
+      { method: 'PUT', body: JSON.stringify({ is_approved: !ph.is_approved }) },
+      adminStore.token
+    )
+    await Promise.all([adminStore.fetchAdminPhotos(), eventStore.fetchPhotos()])
+    notify(ph.is_approved ? 'Foto disembunyikan dari publik.' : 'Foto ditampilkan kembali.')
+  } catch (e: any) {
+    notify(e.message || 'Gagal mengubah visibilitas foto', true)
+  }
 }
 
 async function deletePhoto(id: number) {
-  await apiRequest(`/api/admin/photos/${id}`, { method: 'DELETE' }, adminStore.token)
-  await Promise.all([eventStore.fetchPhotos(), adminStore.fetchDashboard()])
+  if (!window.confirm('Hapus foto ini secara permanen?')) return
+  try {
+    await apiRequest(`/api/admin/photos/${id}`, { method: 'DELETE' }, adminStore.token)
+    await Promise.all([adminStore.fetchAdminPhotos(), eventStore.fetchPhotos(), adminStore.fetchDashboard()])
+    notify('Foto dihapus.')
+  } catch (e: any) {
+    notify(e.message || 'Gagal menghapus foto', true)
+  }
 }
 
 async function handleLogout() {
@@ -469,15 +512,17 @@ onMounted(async () => {
         }
       },
       onQuizUpdated: refreshQuizLiveState,
-      onWallUpdated: () => adminStore.fetchDashboard(),
+      onWallUpdated: () => {
+        adminStore.fetchAdminPhotos()
+        adminStore.fetchDashboard()
+      },
       onAttendanceUpdated: () => adminStore.fetchDashboard(),
     })
     adminTicker = window.setInterval(() => {
       nowMs.value = Date.now()
     }, 500)
-  } catch {
-    await adminStore.logout()
-    router.replace('/admin/login')
+  } catch (e: any) {
+    notify(e?.message || 'Sebagian data gagal dimuat, silakan muat ulang', true)
   }
 })
 
@@ -568,7 +613,7 @@ onUnmounted(() => {
         <div class="bg-white p-4 rounded-2xl border border-[#DCDFF2] shadow-xs">
           <div class="text-xs text-[#6B5B7B] font-semibold">Presensi Pagi</div>
           <div class="text-2xl font-extrabold text-[#661190] mt-1">
-            {{ adminStore.dashboard.morning_count }} / {{ adminStore.dashboard.total_participants }}
+            {{ adminStore.dashboard.morning_count }} / {{ adminStore.dashboard.tim_elok_count || adminStore.dashboard.total_participants }}
           </div>
           <div class="text-[11px] text-[#6B5B7B] mt-1">
             Tim Elok: {{ adminStore.dashboard.tim_elok_count }} · Pendamping: {{ adminStore.dashboard.pendamping_count }}
@@ -577,7 +622,7 @@ onUnmounted(() => {
         <div class="bg-white p-4 rounded-2xl border border-[#DCDFF2] shadow-xs">
           <div class="text-xs text-[#6B5B7B] font-semibold">Presensi Malam</div>
           <div class="text-2xl font-extrabold text-[#911CCB] mt-1">
-            {{ adminStore.dashboard.night_count }} / {{ adminStore.dashboard.total_participants }}
+            {{ adminStore.dashboard.night_count }} / {{ adminStore.dashboard.tim_elok_count || adminStore.dashboard.total_participants }}
           </div>
           <div class="text-[11px] text-[#6B5B7B] mt-1">Sesi aktif: {{ adminStore.dashboard.settings?.active_checkin_session }}</div>
         </div>
@@ -919,12 +964,13 @@ onUnmounted(() => {
             >
               <PhPlus :size="15" weight="bold" /> Tambah Peserta
             </button>
-            <a
-              :href="`/api/admin/attendance/export`"
+            <button
+              type="button"
+              @click="exportAttendanceCSV"
               class="px-3.5 py-2 rounded-xl bg-[#F3E8FF] text-[#661190] font-bold flex items-center gap-1.5"
             >
               <PhDownloadSimple :size="16" weight="duotone" /> Export CSV
-            </a>
+            </button>
           </div>
         </div>
 
@@ -954,7 +1000,14 @@ onUnmounted(() => {
                 </td>
                 <td class="py-2.5 pr-3 font-bold text-[#661190]">Kamar {{ p.room_number }}</td>
                 <td class="py-2.5 pr-3 text-center">
+                  <span
+                    v-if="p.participant_type === 'PENDAMPING'"
+                    class="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 text-[11px] font-bold"
+                  >
+                    Bebas Absen
+                  </span>
                   <button
+                    v-else
                     @click="adminStore.toggleAttendance(p.id, 'MORNING', !p.morning_checked_in)"
                     class="px-3 py-1 rounded-lg font-bold"
                     :class="p.morning_checked_in ? 'bg-emerald-100 text-emerald-800' : 'bg-[#F4F2FA] text-[#6B5B7B]'"
@@ -963,7 +1016,14 @@ onUnmounted(() => {
                   </button>
                 </td>
                 <td class="py-2.5 pr-3 text-center">
+                  <span
+                    v-if="p.participant_type === 'PENDAMPING'"
+                    class="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 text-[11px] font-bold"
+                  >
+                    Bebas Absen
+                  </span>
                   <button
+                    v-else
                     @click="adminStore.toggleAttendance(p.id, 'NIGHT', !p.night_checked_in)"
                     class="px-3 py-1 rounded-lg font-bold"
                     :class="p.night_checked_in ? 'bg-[#F3E8FF] text-[#661190]' : 'bg-[#F4F2FA] text-[#6B5B7B]'"
@@ -1020,6 +1080,14 @@ onUnmounted(() => {
             </button>
             <button @click="saveRoom(rm, 'RETURNED')" class="flex-1 py-2 rounded-xl bg-[#661190] text-white font-bold">
               Kembali (Check-Out)
+            </button>
+            <button
+              v-if="rm.status !== 'WAITING'"
+              @click="saveRoom(rm, 'WAITING')"
+              class="px-3 py-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2] text-[#6B5B7B] font-bold"
+              title="Reset status kamar ke Menunggu"
+            >
+              Reset
             </button>
           </div>
         </div>
@@ -1257,7 +1325,7 @@ onUnmounted(() => {
                     <option>Dokumentasi Panitia</option>
                     <option>Pembukaan</option>
                     <option>Evaluasi &amp; Launching</option>
-                    <option>Acara Malam</option>
+                    <option>Awarding &amp; Malam</option>
                   </select>
                 </div>
                 <button @click="handleOfficialPhotoUpload" :disabled="uploadingPhoto" class="w-full py-2.5 rounded-xl elok-purple-grad text-white font-bold">
@@ -1277,13 +1345,21 @@ onUnmounted(() => {
           </div>
 
           <div class="lg:col-span-7 bg-white rounded-2xl border border-[#DCDFF2] p-5 space-y-3">
-            <h2 class="text-sm font-extrabold">Moderasi Galeri &amp; Foto Instan ({{ eventStore.photos.length }} Foto)</h2>
-            <div v-if="eventStore.photos.length === 0" class="p-8 rounded-2xl bg-[#F4F2FA] text-center text-[#6B5B7B]">
+            <h2 class="text-sm font-extrabold">Moderasi Galeri &amp; Foto Instan ({{ adminStore.adminPhotos.length }} Foto)</h2>
+            <div v-if="adminStore.adminPhotos.length === 0" class="p-8 rounded-2xl bg-[#F4F2FA] text-center text-[#6B5B7B]">
               Belum ada foto terunggah. Unggah foto FG Andra atau foto Instan peserta akan muncul di sini.
             </div>
             <div v-else class="grid grid-cols-2 sm:grid-cols-3 gap-2.5 max-h-[500px] overflow-y-auto">
-              <div v-for="ph in eventStore.photos" :key="ph.id" class="rounded-xl border border-[#DCDFF2] overflow-hidden">
-                <img :src="ph.url" class="w-full aspect-square object-cover" />
+              <div v-for="ph in adminStore.adminPhotos" :key="ph.id" class="rounded-xl border border-[#DCDFF2] overflow-hidden">
+                <div class="relative">
+                  <img :src="ph.url" class="w-full aspect-square object-cover" :class="{ 'opacity-45 grayscale': !ph.is_approved }" />
+                  <span
+                    v-if="!ph.is_approved"
+                    class="absolute top-1.5 left-1.5 px-2 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-bold"
+                  >
+                    Tersembunyi
+                  </span>
+                </div>
                 <div class="p-2 flex items-center justify-between bg-[#F4F2FA]">
                   <span class="truncate font-semibold text-[11px] max-w-[90px]">{{ ph.uploader_name }}</span>
                   <div class="flex items-center gap-1">

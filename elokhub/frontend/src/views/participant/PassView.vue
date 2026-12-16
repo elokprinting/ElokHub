@@ -34,6 +34,7 @@ const starterPack = ref<{ key: string; label: string; checked: boolean }[]>([
 
 const showYelYel = ref(false)
 const confirmingSession = ref(false)
+const actionErr = ref('')
 
 const pass = computed(() => participantStore.pass)
 const activeRundown = computed(() => eventStore.activeRundownItem)
@@ -63,8 +64,11 @@ function toggleChecklist(key: string) {
 
 async function handleQuickSessionCheckIn(sess: 'MORNING' | 'NIGHT') {
   confirmingSession.value = true
+  actionErr.value = ''
   try {
     await participantStore.confirmSession(sess)
+  } catch (e: any) {
+    actionErr.value = e?.message || 'Gagal mencatat presensi sesi. Silakan coba lagi.'
   } finally {
     confirmingSession.value = false
   }
@@ -221,6 +225,9 @@ onMounted(async () => {
         <div v-if="pass.committee_notes" class="rounded-xl bg-white/10 px-3 py-2 text-xs text-[#FDE68A] flex items-start gap-2">
           <PhSparkle :size="15" weight="duotone" class="shrink-0 mt-0.5" />
           <span>{{ pass.committee_notes }}</span>
+        </div>
+        <div v-if="actionErr" class="rounded-xl bg-rose-500/20 border border-rose-300/40 px-3 py-2 text-xs text-rose-100 font-semibold">
+          {{ actionErr }}
         </div>
       </div>
 

@@ -811,3 +811,181 @@ func TestCriticalSecurityAndRundownFixes(t *testing.T) {
 		t.Fatalf("hidden rundown item leaked in public event-info!")
 	}
 }
+
+func TestFunctionalFixesAndEdgeCases(t *testing.T) {
+	fiberApp, cleanup := setupTestApp(t)
+	defer cleanup()
+
+	// Admin login
+	code, loginRes := doJSONReq(t, fiberApp, "POST", "/api/admin/login", "", map[string]string{
+		"passcode": "ELOK2027",
+	})
+	if code != http.StatusOK {
+		t.Fatalf("admin login failed: status=%d", code)
+	}
+	adminJWT := loginRes["data"].(map[string]interface{})["token"].(string)
+
+	// 1. sanitizeText must preserve '&' without double-escaping to '&amp;'
+	code, rdRes := doJSONReq(t, fiberApp, "POST", "/api/admin/rundown", adminJWT, map[string]interface{}{
+		"day_label":     "Sabtu, 2 Januari 2027",
+		"title":         "Sesi Evaluasi & Tanya Jawab",
+		"public_title":  "Evaluasi & Diskusi",
+		"is_public":     true,
+		"duration_mins": 15,
+	})
+	if code != http.StatusOK {
+		t.Fatalf("create rundown failed: %d", code)
+	}
+	createdTitle := rdRes["data"].(map[string]interface{})["title"].(string)
+	if createdTitle != "Sesi Evaluasi & Tanya Jawab" || strings.Contains(createdTitle, "&amp;") {
+		t.Fatalf("expected raw '&' without &amp;, got %q", createdTitle)
+	}
+
+	// 2. AdminListRooms includes occupant division, and WAITING clears handover timestamps & names
+	code, roomsRes := doJSONReq(t, fiberApp, "GET", "/api/admin/rooms", adminJWT, nil)
+	if code != http.StatusOK {
+		t.Fatalf("list rooms status=%d", code)
+	}
+	rooms := roomsRes["data"].([]interface{})
+	if len(rooms) == 0 {
+		t.Fatalf("expected seeded rooms")
+	}
+	firstRoom := rooms[0].(map[string]interface{})
+	roomNum := firstRoom["room_number"].(string)
+	occupants := firstRoom["occupants"].([]interface{})
+	if len(occupants) > 0 {
+		if _, hasDiv := occupants[0].(map[string]interface{})["division"]; !hasDiv {
+			t.Errorf("expected room occupant to contain division field")
+		}
+	}
+
+	// Hand over and return, then reset to WAITING
+	code, _ = doJSONReq(t, fiberApp, "PUT", "/api/admin/rooms/"+roomNum+"/handover", adminJWT, map[string]interface{}{
+		"status":            "RETURNED",
+		"picked_up_by_name": "Budi",
+		"returned_by_name":  "Budi",
+	})
+	if code != http.StatusOK {
+		t.Fatalf("room RETURNED update failed: %d", code)
+	}
+	code, _ = doJSONReq(t, fiberApp, "PUT", "/api/admin/rooms/"+roomNum+"/handover", adminJWT, map[string]interface{}{
+		"status":            "WAITING",
+		"picked_up_by_name": "Budi",
+		"returned_by_name":  "Budi",
+	})
+	if code != http.StatusOK {
+		t.Fatalf("room WAITING reset failed: %d", code)
+	}
+	code, roomsAfterRes := doJSONReq(t, fiberApp, "GET", "/api/admin/rooms", adminJWT, nil)
+	if code != http.StatusOK {
+		t.Fatalf("list rooms after reset failed: %d", code)
+	}
+	waitRoom := roomsAfterRes["data"].([]interface{})[0].(map[string]interface{})
+	if (waitRoom["picked_up_at"] != nil && waitRoom["picked_up_at"] != "") || (waitRoom["returned_at"] != nil && waitRoom["returned_at"] != "") {
+		t.Errorf("expected timestamps empty/nil after WAITING reset, got picked_up_at=%v returned_at=%v", waitRoom["picked_up_at"], waitRoom["returned_at"])
+	}
+	if waitRoom["picked_up_by_name"] != "" || waitRoom["returned_by_name"] != "" {
+		t.Errorf("expected picked_up_by_name and returned_by_name cleared on WAITING, got %v / %v", waitRoom["picked_up_by_name"], waitRoom["returned_by_name"])
+	}
+
+	// 3. AdminStageControl clearing custom_subtitle with "" and GetStageState returns tim_elok_count
+	code, stCtrl := doJSONReq(t, fiberApp, "POST", "/api/admin/stage/control", adminJWT, map[string]interface{}{
+		"mode":            "CUSTOM_SLIDE",
+		"custom_title":    "Halo Elok",
+		"custom_subtitle": "",
+	})
+	if code != http.StatusOK {
+		t.Fatalf("stage control clear subtitle status=%d", code)
+	}
+	if stCtrl["data"].(map[string]interface{})["custom_subtitle"] != "" {
+		t.Errorf("expected empty custom_subtitle, got %v", stCtrl["data"].(map[string]interface{})["custom_subtitle"])
+	}
+
+	code, pubStage := doJSONReq(t, fiberApp, "GET", "/api/public/stage", "", nil)
+	if code != http.StatusOK {
+		t.Fatalf("public stage status=%d", code)
+	}
+	pubStageData := pubStage["data"].(map[string]interface{})
+	if _, ok := pubStageData["tim_elok_count"]; !ok {
+		t.Errorf("expected tim_elok_count in /api/public/stage response")
+	}
+
+	// Upload a PPT image deck, set stage to PPT_SLIDE, delete the deck, verify stage falls back to WELCOME
+	var pngBuf bytes.Buffer
+	_ = png.Encode(&pngBuf, image.NewRGBA(image.Rect(0, 0, 2, 2)))
+	var pptBuf bytes.Buffer
+	mw := multipart.NewWriter(&pptBuf)
+	_ = mw.WriteField("title", "Temp Deck")
+	fw, _ := mw.CreateFormFile("files", "s1.png")
+	_, _ = fw.Write(pngBuf.Bytes())
+	_ = mw.Close()
+	reqPPT := httptest.NewRequest("POST", "/api/admin/ppt/import-images", &pptBuf)
+	reqPPT.Header.Set("Content-Type", mw.FormDataContentType())
+	reqPPT.Header.Set("Authorization", "Bearer "+adminJWT)
+	respPPT, err := fiberApp.Test(reqPPT, -1)
+	if err != nil || respPPT.StatusCode != http.StatusOK {
+		t.Fatalf("upload ppt failed: err=%v status=%d", err, respPPT.StatusCode)
+	}
+	var pptRes map[string]interface{}
+	_ = json.NewDecoder(respPPT.Body).Decode(&pptRes)
+	_ = respPPT.Body.Close()
+	deckID := int(pptRes["data"].(map[string]interface{})["deck"].(map[string]interface{})["id"].(float64))
+
+	code, _ = doJSONReq(t, fiberApp, "POST", "/api/admin/stage/control", adminJWT, map[string]interface{}{
+		"mode":             "PPT_SLIDE",
+		"ppt_deck_id":      deckID,
+		"ppt_slide_number": 1,
+	})
+	if code != http.StatusOK {
+		t.Fatalf("stage control PPT_SLIDE failed: %d", code)
+	}
+	code, _ = doJSONReq(t, fiberApp, "DELETE", fmt.Sprintf("/api/admin/ppt/decks/%d", deckID), adminJWT, nil)
+	if code != http.StatusOK {
+		t.Fatalf("delete ppt deck failed: %d", code)
+	}
+	code, pubStageAfterDel := doJSONReq(t, fiberApp, "GET", "/api/public/stage", "", nil)
+	if code != http.StatusOK {
+		t.Fatalf("public stage after deck delete failed: %d", code)
+	}
+	stageObj := pubStageAfterDel["data"].(map[string]interface{})["stage"].(map[string]interface{})
+	if stageObj["mode"] != "WELCOME" {
+		t.Errorf("expected stage mode fallback to WELCOME after active PPT deck deletion, got %v", stageObj["mode"])
+	}
+
+	// 4. Quiz reveal_answer with question_id switches active_question_id, and set_idle hides correct_option
+	code, qList := doJSONReq(t, fiberApp, "GET", "/api/admin/quiz/questions", adminJWT, nil)
+	if code != http.StatusOK {
+		t.Fatalf("list quiz questions failed: %d", code)
+	}
+	qs := qList["data"].([]interface{})
+	if len(qs) >= 2 {
+		q2ID := int(qs[1].(map[string]interface{})["id"].(float64))
+		code, revRes := doJSONReq(t, fiberApp, "POST", "/api/admin/quiz/control", adminJWT, map[string]interface{}{
+			"action":      "reveal_answer",
+			"question_id": q2ID,
+		})
+		if code != http.StatusOK {
+			t.Fatalf("reveal_answer with question_id failed: %d", code)
+		}
+		if int(revRes["data"].(map[string]interface{})["active_question_id"].(float64)) != q2ID {
+			t.Errorf("expected active_question_id=%d after reveal_answer", q2ID)
+		}
+
+		// When set_idle or show_leaderboard, public quiz state must hide correct_option
+		code, _ = doJSONReq(t, fiberApp, "POST", "/api/admin/quiz/control", adminJWT, map[string]interface{}{
+			"action": "set_idle",
+		})
+		if code != http.StatusOK {
+			t.Fatalf("set_idle failed: %d", code)
+		}
+		code, pubQuiz := doJSONReq(t, fiberApp, "GET", "/api/public/quiz/state", "", nil)
+		if code != http.StatusOK {
+			t.Fatalf("public quiz state failed: %d", code)
+		}
+		if aq, ok := pubQuiz["data"].(map[string]interface{})["active_question"].(map[string]interface{}); ok && aq != nil {
+			if co, exists := aq["correct_option"]; exists && co != "" {
+				t.Errorf("expected correct_option hidden in IDLE state, got %v", co)
+			}
+		}
+	}
+}

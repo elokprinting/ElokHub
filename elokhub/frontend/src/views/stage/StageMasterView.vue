@@ -18,7 +18,7 @@ import {
 
 const eventStore = useEventStore()
 const nowMs = ref(Date.now())
-const stageStats = ref({ total_pax: 36, morning_count: 0, night_count: 0 })
+const stageStats = ref({ total_pax: 36, tim_elok_count: 28, morning_count: 0, night_count: 0 })
 const wallData = ref<{ photos: any[]; resolutions: any[]; config?: WallConfig }>({ photos: [], resolutions: [] })
 const wallSpotlight = ref<WallSpotlightPayload | null>(null)
 let wallSpotlightTimer: number | null = null
@@ -26,6 +26,7 @@ const quizData = ref<QuizPayload | null>(null)
 const activePPTDeck = ref<PPTDeck | null>(null)
 const activePPTSlide = ref<PPTSlide | null>(null)
 const resIdx = ref(0)
+const day1Page = ref(0)
 const sweepKey = ref(0)
 
 let tickTimer: number | null = null
@@ -53,9 +54,15 @@ const timerProgressPct = computed(() => {
   return Math.min(100, Math.max(0, (remSec.value / total) * 100))
 })
 
-const day1Items = computed(() =>
-  (eventStore.info?.rundown || []).filter((r) => r.day_label.includes('Sabtu')).slice(0, 10)
+const day1AllItems = computed(() =>
+  (eventStore.info?.rundown || []).filter((r) => r.day_label.includes('Sabtu'))
 )
+const day1TotalPages = computed(() => Math.max(1, Math.ceil(day1AllItems.value.length / 10)))
+const day1Items = computed(() => {
+  const safePage = day1Page.value % day1TotalPages.value
+  const start = safePage * 10
+  return day1AllItems.value.slice(start, start + 10)
+})
 const day1Left = computed(() => day1Items.value.slice(0, 5))
 const day1Right = computed(() => day1Items.value.slice(5, 10))
 
@@ -104,6 +111,7 @@ async function refreshStageExtra(includeInfo = false) {
     const [stRes, wRes, qRes] = await Promise.all(reqs)
     stageStats.value = {
       total_pax: stRes.data.total_pax,
+      tim_elok_count: stRes.data.tim_elok_count || stRes.data.total_pax,
       morning_count: stRes.data.morning_count,
       night_count: stRes.data.night_count,
     }
@@ -147,7 +155,10 @@ onMounted(async () => {
     if (stage.value.mode === 'PHOTO_WALL' && wallData.value.resolutions.length > 0) {
       resIdx.value = (resIdx.value + 1) % wallData.value.resolutions.length
     }
-  }, 6000)
+    if (stage.value.mode === 'RUNDOWN_DAY1' && day1TotalPages.value > 1) {
+      day1Page.value = (day1Page.value + 1) % day1TotalPages.value
+    }
+  }, 7000)
   // Safety-net sync every 15s (primary updates arrive instantly via SSE)
   syncTimer = window.setInterval(() => {
     refreshStageExtra(false)
@@ -294,7 +305,7 @@ onUnmounted(() => {
                   Kehadiran Live
                 </div>
                 <div class="font-ppt-num text-lg font-extrabold text-white">
-                  {{ eventStore.info?.active_checkin_session === 'NIGHT' ? stageStats.night_count : stageStats.morning_count }} / {{ stageStats.total_pax }} Hadir
+                  {{ eventStore.info?.active_checkin_session === 'NIGHT' ? stageStats.night_count : stageStats.morning_count }} / {{ stageStats.tim_elok_count || stageStats.total_pax }} Hadir
                 </div>
               </div>
             </div>
@@ -310,6 +321,9 @@ onUnmounted(() => {
             <div class="lux-line h-0.5 w-52 mx-auto bg-gradient-to-r from-transparent via-[#F5CB5C] to-transparent" style="--d: 440ms"></div>
             <p class="lux-rise text-sm text-[#F6D268] tracking-widest uppercase font-semibold" style="--d: 560ms">
               Sabtu, 2 Januari 2027 · {{ eventStore.info?.venue_name }}
+              <span v-if="day1TotalPages > 1" class="ml-2 text-[#B6C0EA]">
+                · Hal. {{ (day1Page % day1TotalPages) + 1 }}/{{ day1TotalPages }}
+              </span>
             </p>
           </div>
           <div class="grid grid-cols-1 md:grid-cols-2 gap-5">

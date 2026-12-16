@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"elokhub/backend/internal/models"
@@ -342,11 +343,15 @@ func (h *Handler) AdminDeleteResolution(c *fiber.Ctx) error {
 }
 
 func (h *Handler) AdminSpotlightPhoto(c *fiber.Ctx) error {
-	id := c.Params("id")
+	idStr := c.Params("id")
+	photoID, parseErr := strconv.ParseInt(idStr, 10, 64)
+	if parseErr != nil || photoID <= 0 {
+		return errJSON(c, fiber.StatusBadRequest, "ID foto tidak valid")
+	}
 	var fn, upName, upDiv, capTxt, cat, catAt string
 	err := h.DB.QueryRow(`
 		SELECT file_name, uploader_name, uploader_division, caption, category, created_at
-		FROM photos WHERE id = ?`, id).
+		FROM photos WHERE id = ?`, photoID).
 		Scan(&fn, &upName, &upDiv, &capTxt, &cat, &catAt)
 	if err != nil {
 		return errJSON(c, fiber.StatusNotFound, "foto tidak ditemukan")
@@ -354,7 +359,7 @@ func (h *Handler) AdminSpotlightPhoto(c *fiber.Ctx) error {
 
 	payload := fiber.Map{
 		"photo": fiber.Map{
-			"id":                id,
+			"id":                photoID,
 			"url":               "/uploads/photos/" + fn,
 			"uploader_name":     upName,
 			"uploader_division": upDiv,

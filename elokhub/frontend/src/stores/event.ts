@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import { apiRequest } from '../api/client'
+import { useParticipantStore } from './participant'
 import type { EventInfo, MaterialItem, PhotoItem, StageState, TimerState } from '../types/elok'
 
 export const useEventStore = defineStore('event', () => {
@@ -59,7 +60,7 @@ export const useEventStore = defineStore('event', () => {
       } else if (type === 'quiz_updated') {
         activeCallbacks.onQuizUpdated?.()
       } else if (type === 'wall_updated') {
-        await fetchPhotos()
+        await fetchPhotos('Semua', useParticipantStore().token)
         activeCallbacks.onWallUpdated?.()
       } else if (type === 'wall_spotlight') {
         activeCallbacks.onWallSpotlight?.(payload)
@@ -153,12 +154,12 @@ export const useEventStore = defineStore('event', () => {
     })
 
     eventSource.addEventListener('photo_added', async () => {
-      await fetchPhotos()
+      await fetchPhotos('Semua', useParticipantStore().token)
       activeCallbacks.onWallUpdated?.()
     })
 
     eventSource.addEventListener('photo_moderated', async () => {
-      await fetchPhotos()
+      await fetchPhotos('Semua', useParticipantStore().token)
       activeCallbacks.onWallUpdated?.()
     })
 

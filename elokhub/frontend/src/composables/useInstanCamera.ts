@@ -46,7 +46,7 @@ export function useInstanCamera() {
     await startCamera()
   }
 
-  async function captureSquircleBlob(): Promise<{ blob: Blob; previewUrl: string }> {
+  async function captureSquircleBlob(onSnap?: () => void): Promise<{ blob: Blob; previewUrl: string }> {
     if (timerEnabled.value) {
       for (let s = 3; s >= 1; s--) {
         countdownSec.value = s
@@ -54,6 +54,7 @@ export function useInstanCamera() {
       }
       countdownSec.value = 0
     }
+    onSnap?.()
 
     const v = videoEl.value
     if (!v || !streamActive.value || v.videoWidth === 0) {

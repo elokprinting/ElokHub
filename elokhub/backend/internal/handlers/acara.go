@@ -261,17 +261,28 @@ func (h *Handler) AdminImportParticipantsFile(c *fiber.Ctx) error {
 	}
 
 	mode := strings.ToLower(strings.TrimSpace(c.FormValue("mode")))
+	tx, err := h.DB.Begin()
+	if err != nil {
+		return errJSON(c, fiber.StatusInternalServerError, "gagal memulai transaksi import peserta")
+	}
+	defer func() { _ = tx.Rollback() }()
+
 	if mode == "replace" {
-		_, _ = h.DB.Exec(`DELETE FROM attendances`)
-		_, _ = h.DB.Exec(`DELETE FROM participants`)
+		if _, err := tx.Exec(`DELETE FROM attendances`); err != nil {
+			return errJSON(c, fiber.StatusInternalServerError, "gagal mereset presensi sebelum replace")
+		}
+		if _, err := tx.Exec(`DELETE FROM participants`); err != nil {
+			return errJSON(c, fiber.StatusInternalServerError, "gagal mereset daftar peserta sebelum replace")
+		}
 	}
 
 	inserted, updated := 0, 0
+	touchedRooms := map[string]bool{}
 	for _, p := range parsed {
 		var existingID int64
-		err := h.DB.QueryRow(`SELECT id FROM participants WHERE LOWER(TRIM(full_name)) = LOWER(?) LIMIT 1`, p.FullName).Scan(&existingID)
+		err := tx.QueryRow(`SELECT id FROM participants WHERE LOWER(TRIM(full_name)) = LOWER(?) LIMIT 1`, p.FullName).Scan(&existingID)
 		if err == nil && existingID > 0 {
-			_, err = h.DB.Exec(`
+			_, err = tx.Exec(`
 				UPDATE participants
 				SET participant_type = ?, arrival_slot = ?, division = ?, role_title = ?, table_label = ?, room_number = ?,
 				    committee_notes = CASE WHEN ? != '' THEN ? ELSE committee_notes END,
@@ -280,32 +291,35 @@ func (h *Handler) AdminImportParticipantsFile(c *fiber.Ctx) error {
 				p.Type, p.Arrival, p.Division, p.RoleTitle, p.TableLabel, p.RoomNum,
 				p.Notes, p.Notes, p.Children, nowWIBString(), existingID,
 			)
-			if err == nil {
-				updated++
+			if err != nil {
+				return errJSON(c, fiber.StatusInternalServerError, "gagal memperbarui peserta saat import")
 			}
+			updated++
 		} else {
 			tok, tErr := database.GenerateSecureToken(20)
 			if tErr != nil {
 				continue
 			}
-			_, err = h.DB.Exec(`
+			_, err = tx.Exec(`
 				INSERT INTO participants (qr_token, full_name, participant_type, arrival_slot, division, role_title, committee_notes, table_label, room_number, children_count, is_staying)
 				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
 				tok, p.FullName, p.Type, p.Arrival, p.Division, p.RoleTitle, p.Notes, p.TableLabel, p.RoomNum, p.Children,
 			)
-			if err == nil {
-				inserted++
+			if err != nil {
+				return errJSON(c, fiber.StatusInternalServerError, "gagal menambah peserta saat import")
 			}
+			inserted++
 		}
 
 		if p.RoomNum != "" {
+			touchedRooms[p.RoomNum] = true
 			bed := p.BedType
 			if bed == "" {
 				bed = "Twin Bed"
 			}
-			_, _ = h.DB.Exec(`INSERT OR IGNORE INTO room_handovers (room_number, bed_type, status) VALUES (?, ?, 'WAITING')`, p.RoomNum, bed)
+			_, _ = tx.Exec(`INSERT OR IGNORE INTO room_handovers (room_number, bed_type, status) VALUES (?, ?, 'WAITING')`, p.RoomNum, bed)
 			if p.PhysicalRoom != "" || p.BedType != "" {
-				_, _ = h.DB.Exec(`
+				_, _ = tx.Exec(`
 					UPDATE room_handovers
 					SET physical_room_number = CASE WHEN ? != '' THEN ? ELSE physical_room_number END,
 					    bed_type = CASE WHEN ? != '' THEN ? ELSE bed_type END
@@ -314,6 +328,19 @@ func (h *Handler) AdminImportParticipantsFile(c *fiber.Ctx) error {
 				)
 			}
 		}
+	}
+
+	for rm := range touchedRooms {
+		_, _ = tx.Exec(`
+			UPDATE room_handovers
+			SET children_count = COALESCE((SELECT SUM(children_count) FROM participants WHERE room_number = ?), 0)
+			WHERE room_number = ?`,
+			rm, rm,
+		)
+	}
+
+	if err := tx.Commit(); err != nil {
+		return errJSON(c, fiber.StatusInternalServerError, "gagal menyelesaikan transaksi import peserta")
 	}
 
 	h.Hub.Broadcast("attendance_updated", fiber.Map{"imported": inserted + updated})

@@ -478,6 +478,7 @@ const seatingGroups = computed(() => {
       tableLabel: string
       divisions: Set<string>
       members: any[]
+      timElokCount: number
       morningCount: number
       atkCount: number
     }
@@ -492,6 +493,7 @@ const seatingGroups = computed(() => {
         tableLabel: lbl,
         divisions: new Set<string>(),
         members: [],
+        timElokCount: 0,
         morningCount: 0,
         atkCount: 0,
       })
@@ -499,7 +501,10 @@ const seatingGroups = computed(() => {
     const g = map.get(lbl)!
     if (p.division) g.divisions.add(p.division)
     g.members.push(p)
-    if (p.morning_checked_in) g.morningCount++
+    if (p.participant_type !== 'PENDAMPING') {
+      g.timElokCount++
+      if (p.morning_checked_in) g.morningCount++
+    }
     if (p.atk_received) g.atkCount++
   }
   return Array.from(map.values())
@@ -507,6 +512,7 @@ const seatingGroups = computed(() => {
       tableLabel: g.tableLabel,
       divisions: Array.from(g.divisions),
       members: g.members,
+      timElokCount: g.timElokCount,
       morningCount: g.morningCount,
       atkCount: g.atkCount,
     }))
@@ -1443,7 +1449,7 @@ onUnmounted(() => {
                 </div>
                 <div class="text-right shrink-0">
                   <span class="px-2 py-0.5 rounded-lg bg-white border border-[#DCDFF2] font-extrabold text-[#661190]">
-                    Hadir {{ g.morningCount }}/{{ g.members.length }}
+                    Hadir {{ g.morningCount }}/{{ g.timElokCount || g.members.length }}
                   </span>
                 </div>
               </div>
@@ -1461,7 +1467,14 @@ onUnmounted(() => {
                     </div>
                   </button>
                   <div class="flex items-center gap-1 shrink-0">
+                    <span
+                      v-if="m.participant_type === 'PENDAMPING'"
+                      class="px-2 py-1 rounded-md text-[10px] font-bold bg-slate-100 text-slate-600"
+                    >
+                      Keluarga
+                    </span>
                     <button
+                      v-else
                       @click="adminStore.toggleAttendance(m.id, 'MORNING', !m.morning_checked_in)"
                       class="px-2 py-1 rounded-md text-[10px] font-bold"
                       :class="m.morning_checked_in ? 'bg-emerald-100 text-emerald-800' : 'bg-[#F4F2FA] text-[#6B5B7B]'"
@@ -1604,6 +1617,14 @@ onUnmounted(() => {
                 class="flex-1 py-2 rounded-xl bg-[#661190] hover:bg-[#520d75] text-white font-bold"
               >
                 Check-Out
+              </button>
+              <button
+                v-if="rm.status !== 'WAITING'"
+                @click="saveRoom(rm, 'WAITING')"
+                class="px-3 py-2 rounded-xl bg-[#F4F2FA] hover:bg-[#EAE6F7] border border-[#DCDFF2] text-[#6B5B7B] font-bold"
+                title="Reset status kamar ke Menunggu"
+              >
+                Reset
               </button>
             </div>
           </div>

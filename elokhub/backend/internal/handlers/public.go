@@ -92,8 +92,9 @@ func (h *Handler) GetEventInfo(c *fiber.Ctx) error {
 }
 
 func (h *Handler) GetStageState(c *fiber.Ctx) error {
-	var totalP, morningP, nightP int
+	var totalP, timElokP, morningP, nightP int
 	_ = h.DB.QueryRow(`SELECT COUNT(*) FROM participants`).Scan(&totalP)
+	_ = h.DB.QueryRow(`SELECT COUNT(*) FROM participants WHERE UPPER(participant_type) != 'PENDAMPING'`).Scan(&timElokP)
 	_ = h.DB.QueryRow(`SELECT COUNT(*) FROM attendances WHERE session_code = 'MORNING'`).Scan(&morningP)
 	_ = h.DB.QueryRow(`SELECT COUNT(*) FROM attendances WHERE session_code = 'NIGHT'`).Scan(&nightP)
 
@@ -104,6 +105,7 @@ func (h *Handler) GetStageState(c *fiber.Ctx) error {
 		"stage":            st,
 		"timer":            h.getTimerState(),
 		"total_pax":        totalP,
+		"tim_elok_count":   timElokP,
 		"morning_count":    morningP,
 		"night_count":      nightP,
 		"active_ppt_deck":  pptDeck,
@@ -752,8 +754,8 @@ func (h *Handler) GetQuizState(c *fiber.Ctx) error {
 			&q.ID, &q.SortOrder, &q.QuestionText, &q.OptionA, &q.OptionB, &q.OptionC, &q.OptionD, &q.CorrectOption, &q.TimeLimitSec, &q.PointsBase,
 		)
 		if err == nil {
-			// Security: strictly censor correct_option while QUESTION_OPEN
-			if st.Status == "QUESTION_OPEN" {
+			// Security: only expose correct_option after MC/Operator reveals the answer
+			if st.Status != "ANSWER_REVEALED" {
 				q.CorrectOption = ""
 			}
 			activeQ = &q

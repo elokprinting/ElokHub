@@ -666,12 +666,23 @@ onMounted(async () => {
               </button>
             </div>
 
-            <button
-              @click="bankSort = bankSort === 'NEWEST' ? 'POPULAR' : 'NEWEST'"
-              class="px-3 py-1.5 rounded-full bg-[#F3E8FF] text-[#661190] font-extrabold shrink-0"
-            >
-              {{ bankSort === 'NEWEST' ? 'Terbaru' : 'Terfavorit' }}
-            </button>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <select
+                v-model="activeCategory"
+                aria-label="Filter kategori foto"
+                class="px-2.5 py-1.5 rounded-full bg-[#F4F2FA] border border-[#DCDFF2] text-[#2B0942] font-bold"
+              >
+                <option v-for="cat in storyCategories" :key="cat" :value="cat">
+                  {{ cat }}
+                </option>
+              </select>
+              <button
+                @click="bankSort = bankSort === 'NEWEST' ? 'POPULAR' : 'NEWEST'"
+                class="px-3 py-1.5 rounded-full bg-[#F3E8FF] text-[#661190] font-extrabold shrink-0"
+              >
+                {{ bankSort === 'NEWEST' ? 'Terbaru' : 'Terfavorit' }}
+              </button>
+            </div>
           </div>
         </div>
 

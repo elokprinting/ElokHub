@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, watch, onMounted } from 'vue'
 import { useEventStore } from '../../stores/event'
 import {
   PhCalendarStar,
@@ -14,9 +14,28 @@ import {
 
 const eventStore = useEventStore()
 const activeTab = ref<'rundown' | 'info' | 'materials'>('rundown')
-const selectedDay = ref('Sabtu, 2 Januari 2027')
+const defaultDays = ['Sabtu, 2 Januari 2027', 'Minggu, 3 Januari 2027']
+const selectedDay = ref(defaultDays[0])
 
-const days = ['Sabtu, 2 Januari 2027', 'Minggu, 3 Januari 2027']
+const days = computed(() => {
+  const unique: string[] = []
+  for (const r of eventStore.info?.rundown || []) {
+    if (r.day_label && !unique.includes(r.day_label)) {
+      unique.push(r.day_label)
+    }
+  }
+  return unique.length > 0 ? unique : defaultDays
+})
+
+watch(
+  days,
+  (list) => {
+    if (list.length > 0 && !list.includes(selectedDay.value)) {
+      selectedDay.value = list[0]
+    }
+  },
+  { immediate: true }
+)
 
 const filteredRundown = computed(() => {
   return (eventStore.info?.rundown || []).filter((r) => r.day_label === selectedDay.value)

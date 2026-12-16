@@ -22,8 +22,9 @@ import (
 
 func NewFiberApp(db *sql.DB, cfg *config.Config, hub *realtime.Hub) *fiber.App {
 	app := fiber.New(fiber.Config{
-		AppName:   "ElokHub Backend API v1",
-		BodyLimit: 150 * 1024 * 1024, // 150 MB max for video/presentation materials; photo handlers enforce 10 MB
+		AppName:     "ElokHub Backend API v1",
+		BodyLimit:   150 * 1024 * 1024, // 150 MB max for video/presentation materials; photo handlers enforce 10 MB
+		ProxyHeader: fiber.HeaderXForwardedFor,
 	})
 
 	app.Use(recover.New())

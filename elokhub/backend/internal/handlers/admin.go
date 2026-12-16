@@ -411,18 +411,19 @@ func (h *Handler) AdminListRooms(c *fiber.Ctx) error {
 
 	rooms := make([]fiber.Map, 0, len(handovers))
 	for _, ho := range handovers {
-		occRows, oErr := h.DB.Query(`SELECT id, full_name, participant_type, arrival_slot FROM participants WHERE room_number = ? ORDER BY id ASC`, ho.RoomNumber)
+		occRows, oErr := h.DB.Query(`SELECT id, full_name, participant_type, arrival_slot, division FROM participants WHERE room_number = ? ORDER BY id ASC`, ho.RoomNumber)
 		occupants := make([]fiber.Map, 0)
 		if oErr == nil {
 			for occRows.Next() {
 				var oid int64
-				var oname, otype, oarr string
-				if err := occRows.Scan(&oid, &oname, &otype, &oarr); err == nil {
+				var oname, otype, oarr, odiv string
+				if err := occRows.Scan(&oid, &oname, &otype, &oarr, &odiv); err == nil {
 					occupants = append(occupants, fiber.Map{
 						"id":               oid,
 						"full_name":        oname,
 						"participant_type": otype,
 						"arrival_slot":     oarr,
+						"division":         odiv,
 					})
 				}
 			}
@@ -465,29 +466,56 @@ func (h *Handler) AdminUpdateRoomHandover(c *fiber.Ctx) error {
 		st = "WAITING"
 	}
 
-	var pickedAt, returnedAt interface{}
-	if st == "HANDED_OVER" {
-		pickedAt = nowWIBString()
-	} else if st == "RETURNED" {
-		returnedAt = nowWIBString()
+	var err error
+	if st == "WAITING" {
+		_, err = h.DB.Exec(`
+			UPDATE room_handovers
+			SET physical_room_number = ?,
+			    bed_type = COALESCE(NULLIF(?, ''), bed_type),
+			    status = 'WAITING',
+			    picked_up_by_name = '',
+			    picked_up_at = NULL,
+			    returned_by_name = '',
+			    returned_at = NULL,
+			    notes = ?
+			WHERE room_number = ?`,
+			strings.TrimSpace(body.PhysicalRoomNumber), strings.TrimSpace(body.BedType),
+			sanitizeText(body.Notes, 200), roomNum,
+		)
+	} else if st == "HANDED_OVER" {
+		_, err = h.DB.Exec(`
+			UPDATE room_handovers
+			SET physical_room_number = ?,
+			    bed_type = COALESCE(NULLIF(?, ''), bed_type),
+			    status = 'HANDED_OVER',
+			    picked_up_by_name = ?,
+			    picked_up_at = COALESCE(NULLIF(picked_up_at, ''), ?),
+			    returned_by_name = '',
+			    returned_at = NULL,
+			    notes = ?
+			WHERE room_number = ?`,
+			strings.TrimSpace(body.PhysicalRoomNumber), strings.TrimSpace(body.BedType),
+			strings.TrimSpace(body.PickedUpByName), nowWIBString(),
+			sanitizeText(body.Notes, 200), roomNum,
+		)
+	} else {
+		_, err = h.DB.Exec(`
+			UPDATE room_handovers
+			SET physical_room_number = ?,
+			    bed_type = COALESCE(NULLIF(?, ''), bed_type),
+			    status = 'RETURNED',
+			    picked_up_by_name = ?,
+			    picked_up_at = COALESCE(NULLIF(picked_up_at, ''), ?),
+			    returned_by_name = ?,
+			    returned_at = ?,
+			    notes = ?
+			WHERE room_number = ?`,
+			strings.TrimSpace(body.PhysicalRoomNumber), strings.TrimSpace(body.BedType),
+			strings.TrimSpace(body.PickedUpByName), nowWIBString(),
+			strings.TrimSpace(body.ReturnedByName), nowWIBString(),
+			sanitizeText(body.Notes, 200), roomNum,
+		)
 	}
-
-	_, err := h.DB.Exec(`
-		UPDATE room_handovers
-		SET physical_room_number = ?,
-		    bed_type = COALESCE(NULLIF(?, ''), bed_type),
-		    status = ?,
-		    picked_up_by_name = ?,
-		    picked_up_at = COALESCE(?, picked_up_at),
-		    returned_by_name = ?,
-		    returned_at = COALESCE(?, returned_at),
-		    notes = ?
-		WHERE room_number = ?`,
-		strings.TrimSpace(body.PhysicalRoomNumber), strings.TrimSpace(body.BedType), st,
-		strings.TrimSpace(body.PickedUpByName), pickedAt,
-		strings.TrimSpace(body.ReturnedByName), returnedAt,
-		sanitizeText(body.Notes, 200), roomNum,
-	)
 	if err != nil {
 		return errJSON(c, fiber.StatusInternalServerError, "gagal memperbarui status kunci kamar")
 	}
@@ -963,9 +991,9 @@ func (h *Handler) AdminStageControl(c *fiber.Ctx) error {
 		LaunchSubtitle      *string `json:"launch_subtitle"`
 		LaunchLogoURL       *string `json:"launch_logo_url"`
 		LaunchCountdownFrom *int    `json:"launch_countdown_from"`
-		CustomBadge         string  `json:"custom_badge"`
-		CustomTitle         string  `json:"custom_title"`
-		CustomSubtitle      string  `json:"custom_subtitle"`
+		CustomBadge         *string `json:"custom_badge"`
+		CustomTitle         *string `json:"custom_title"`
+		CustomSubtitle      *string `json:"custom_subtitle"`
 		PPTDeckID           *int64  `json:"ppt_deck_id"`
 		PPTSlideNumber      *int    `json:"ppt_slide_number"`
 		BgPreset            string  `json:"bg_preset"`
@@ -1023,14 +1051,14 @@ func (h *Handler) AdminStageControl(c *fiber.Ctx) error {
 		}
 		st.LaunchCountdownFrom = n
 	}
-	if body.CustomBadge != "" {
-		st.CustomBadge = sanitizeText(body.CustomBadge, 80)
+	if body.CustomBadge != nil {
+		st.CustomBadge = sanitizeText(*body.CustomBadge, 80)
 	}
-	if body.CustomTitle != "" {
-		st.CustomTitle = sanitizeText(body.CustomTitle, 140)
+	if body.CustomTitle != nil {
+		st.CustomTitle = sanitizeText(*body.CustomTitle, 140)
 	}
-	if body.CustomSubtitle != "" {
-		st.CustomSubtitle = sanitizeText(body.CustomSubtitle, 240)
+	if body.CustomSubtitle != nil {
+		st.CustomSubtitle = sanitizeText(*body.CustomSubtitle, 240)
 	}
 	if body.PPTDeckID != nil {
 		st.PPTDeckID = *body.PPTDeckID
@@ -1439,6 +1467,13 @@ func (h *Handler) AdminQuizControl(c *fiber.Ctx) error {
 		st.OpenedAtUnixMs = nowMs
 		st.EndsAtUnixMs = nowMs + int64(timeLimit)*1000
 	case "reveal_answer":
+		if body.QuestionID > 0 {
+			var qExists int64
+			if err := h.DB.QueryRow(`SELECT id FROM quiz_questions WHERE id = ?`, body.QuestionID).Scan(&qExists); err != nil {
+				return errJSON(c, fiber.StatusNotFound, "soal quiz tidak ditemukan")
+			}
+			st.ActiveQuestionID = qExists
+		}
 		st.Status = "ANSWER_REVEALED"
 	case "show_leaderboard":
 		st.Status = "LEADERBOARD"
@@ -1720,6 +1755,7 @@ func (h *Handler) AdminDeleteMaterial(c *fiber.Ctx) error {
 	if fn != "" {
 		_ = os.Remove(filepath.Join(h.Cfg.MaterialsDir, fn))
 	}
+	h.Hub.Broadcast("settings_updated", fiber.Map{"material_deleted": id})
 	return okJSON(c, "Materi dihapus", nil)
 }
 
