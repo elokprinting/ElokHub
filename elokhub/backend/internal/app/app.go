@@ -44,14 +44,6 @@ func NewFiberApp(db *sql.DB, cfg *config.Config, hub *realtime.Hub) *fiber.App {
 	})
 	app.Static("/uploads/photos", cfg.UploadDir)
 
-	// Public uploaded materials serving with nosniff + download-friendly headers
-	app.Use("/uploads/materials", func(c *fiber.Ctx) error {
-		c.Set("X-Content-Type-Options", "nosniff")
-		c.Set("Cache-Control", "public, max-age=3600")
-		return c.Next()
-	})
-	app.Static("/uploads/materials", cfg.MaterialsDir)
-
 	pptDir := cfg.PPTDir
 	if strings.TrimSpace(pptDir) == "" {
 		pptDir = filepath.Join(filepath.Dir(cfg.MaterialsDir), "ppt")
@@ -64,6 +56,9 @@ func NewFiberApp(db *sql.DB, cfg *config.Config, hub *realtime.Hub) *fiber.App {
 	app.Static("/uploads/ppt", pptDir)
 
 	h := handlers.New(db, cfg, hub)
+
+	// Access-controlled materials download (enforces is_public or Admin JWT)
+	app.Get("/uploads/materials/:filename", h.ServeMaterialFile)
 
 	app.Get("/api/health", func(c *fiber.Ctx) error {
 		var pCount, rCount, qCount, rmCount int

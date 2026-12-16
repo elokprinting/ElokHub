@@ -1,5 +1,5 @@
 package app
-
+	
 import (
 	"archive/zip"
 	"bytes"
@@ -666,5 +666,148 @@ func TestElokHubCoreFlowsAndSecurity(t *testing.T) {
 	code, _ = doJSONReq(t, fiberApp, "POST", fmt.Sprintf("/api/admin/photos/%d/spotlight", approvedPhotoID), adminJWT, nil)
 	if code != http.StatusOK {
 		t.Fatalf("admin wall spotlight failed: %d", code)
+	}
+}
+
+func TestCriticalSecurityAndRundownFixes(t *testing.T) {
+	tmpDir := t.TempDir()
+	cfg := &config.Config{
+		Port:              "0",
+		FrontendOrigin:    "http://localhost:5173",
+		CommitteePasscode: "ELOK2027",
+		JWTSecret:         "auto-generated-secret-32-bytes-ok",
+		DBPath:            filepath.Join(tmpDir, "test_sec.db"),
+		UploadDir:         filepath.Join(tmpDir, "photos"),
+		MaterialsDir:      filepath.Join(tmpDir, "materials"),
+	}
+	db, err := database.ConnectAndMigrate(cfg.DBPath)
+	if err != nil {
+		t.Fatalf("db init: %v", err)
+	}
+	defer func() { _ = db.Close() }()
+	if err := database.SeedInitialData(db); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+	persisted, err := database.EnsureJWTSecret(db, cfg.JWTSecret)
+	if err != nil {
+		t.Fatalf("ensure jwt secret: %v", err)
+	}
+	cfg.JWTSecret = persisted
+
+	hub := realtime.NewHub()
+	fiberApp := NewFiberApp(db, cfg, hub)
+
+	code, loginResp := doJSONReq(t, fiberApp, "POST", "/api/admin/login", "", map[string]string{"passcode": "ELOK2027"})
+	if code != http.StatusOK {
+		t.Fatalf("admin login status=%d", code)
+	}
+	adminJWT := loginResp["data"].(map[string]interface{})["token"].(string)
+
+	// 1. Dashboard must NEVER expose system_jwt_secret or raw internal state JSONs
+	code, dashResp := doJSONReq(t, fiberApp, "GET", "/api/admin/dashboard", adminJWT, nil)
+	if code != http.StatusOK {
+		t.Fatalf("dashboard status=%d", code)
+	}
+	dashSettings := dashResp["data"].(map[string]interface{})["settings"].(map[string]interface{})
+	for _, forbidden := range []string{"system_jwt_secret", "timer_state_json", "quiz_state_json", "stage_state_json"} {
+		if _, leaked := dashSettings[forbidden]; leaked {
+			t.Fatalf("sensitive setting %q leaked in /api/admin/dashboard!", forbidden)
+		}
+	}
+
+	// 2. Materials: reject SVG & HTML-in-txt XSS uploads, and enforce is_public on download
+	for _, tc := range []struct {
+		fname   string
+		content string
+	}{
+		{"banner.svg", `<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>`},
+		{"sneaky.txt", `<svg onload="alert(1)"></svg>`},
+	} {
+		var buf bytes.Buffer
+		w := multipart.NewWriter(&buf)
+		_ = w.WriteField("title", tc.fname)
+		fw, _ := w.CreateFormFile("file", tc.fname)
+		_, _ = fw.Write([]byte(tc.content))
+		_ = w.Close()
+		req := httptest.NewRequest("POST", "/api/admin/materials", &buf)
+		req.Header.Set("Content-Type", w.FormDataContentType())
+		req.Header.Set("Authorization", "Bearer "+adminJWT)
+		resp, err := fiberApp.Test(req, -1)
+		if err != nil {
+			t.Fatalf("upload %s failed: %v", tc.fname, err)
+		}
+		if resp.StatusCode != http.StatusBadRequest {
+			t.Errorf("expected 400 rejecting %s, got %d", tc.fname, resp.StatusCode)
+		}
+	}
+
+	// Private material upload (is_public=false)
+	var privBuf bytes.Buffer
+	pw := multipart.NewWriter(&privBuf)
+	_ = pw.WriteField("title", "Naskah MC Rahasia")
+	_ = pw.WriteField("is_public", "false")
+	pfw, _ := pw.CreateFormFile("file", "naskah_mc.pdf")
+	_, _ = pfw.Write([]byte("%PDF-1.4 committee only"))
+	_ = pw.Close()
+	reqPriv := httptest.NewRequest("POST", "/api/admin/materials", &privBuf)
+	reqPriv.Header.Set("Content-Type", pw.FormDataContentType())
+	reqPriv.Header.Set("Authorization", "Bearer "+adminJWT)
+	respPriv, err := fiberApp.Test(reqPriv, -1)
+	if err != nil || respPriv.StatusCode != http.StatusOK {
+		t.Fatalf("private material upload failed: err=%v status=%d", err, respPriv.StatusCode)
+	}
+	var privJSON map[string]interface{}
+	_ = json.NewDecoder(respPriv.Body).Decode(&privJSON)
+	privURL := privJSON["data"].(map[string]interface{})["download_url"].(string)
+
+	// Unauthenticated download of private material must return 401
+	reqPrivNoAuth := httptest.NewRequest("GET", privURL, nil)
+	respPrivNoAuth, _ := fiberApp.Test(reqPrivNoAuth, -1)
+	if respPrivNoAuth != nil && respPrivNoAuth.Body != nil {
+		_ = respPrivNoAuth.Body.Close()
+	}
+	if respPrivNoAuth.StatusCode != http.StatusUnauthorized {
+		t.Errorf("expected 401 for unauth private material download, got %d", respPrivNoAuth.StatusCode)
+	}
+
+	// Authenticated admin download of private material must succeed with attachment + nosniff
+	reqPrivAuth := httptest.NewRequest("GET", privURL, nil)
+	reqPrivAuth.Header.Set("Authorization", "Bearer "+adminJWT)
+	respPrivAuth, _ := fiberApp.Test(reqPrivAuth, -1)
+	if respPrivAuth != nil && respPrivAuth.Body != nil {
+		_, _ = io.ReadAll(respPrivAuth.Body)
+		_ = respPrivAuth.Body.Close()
+	}
+	if respPrivAuth.StatusCode != http.StatusOK {
+		t.Errorf("expected 200 for auth private material download, got %d", respPrivAuth.StatusCode)
+	}
+	if respPrivAuth.Header.Get("X-Content-Type-Options") != "nosniff" {
+		t.Errorf("expected nosniff header on material download")
+	}
+	if !strings.Contains(respPrivAuth.Header.Get("Content-Disposition"), "attachment") {
+		t.Errorf("expected attachment Content-Disposition, got %q", respPrivAuth.Header.Get("Content-Disposition"))
+	}
+
+	// 3. AdminCreateRundownItem with is_public=false and empty public_title must stay hidden from public event-info
+	code, rdCreate := doJSONReq(t, fiberApp, "POST", "/api/admin/rundown", adminJWT, map[string]interface{}{
+		"day_label":     "Sabtu, 2 Januari 2027",
+		"title":         "Kejutan Rahasia Direksi",
+		"public_title":  "",
+		"is_public":     false,
+		"duration_mins": 10,
+	})
+	if code != http.StatusOK {
+		t.Fatalf("create hidden rundown status=%d", code)
+	}
+	if rdCreate["data"].(map[string]interface{})["is_public"] != false {
+		t.Fatalf("expected created rundown is_public=false, got %v", rdCreate["data"])
+	}
+	code, pubInfo := doJSONReq(t, fiberApp, "GET", "/api/public/event-info", "", nil)
+	if code != http.StatusOK {
+		t.Fatalf("event-info status=%d", code)
+	}
+	rdBytes, _ := json.Marshal(pubInfo["data"].(map[string]interface{})["rundown"])
+	if strings.Contains(string(rdBytes), "Kejutan Rahasia Direksi") {
+		t.Fatalf("hidden rundown item leaked in public event-info!")
 	}
 }

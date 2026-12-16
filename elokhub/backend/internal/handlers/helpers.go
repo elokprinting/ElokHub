@@ -58,7 +58,7 @@ func sanitizeText(s string, maxLen int) string {
 }
 
 func (h *Handler) getSettingsMap() (map[string]string, error) {
-	rows, err := h.DB.Query(`SELECT key, value FROM event_settings`)
+	rows, err := h.DB.Query(`SELECT key, value FROM event_settings WHERE key != 'system_jwt_secret'`)
 	if err != nil {
 		return nil, err
 	}

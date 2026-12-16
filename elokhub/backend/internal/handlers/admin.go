@@ -2,9 +2,12 @@ package handlers
 
 import (
 	"bytes"
+	"database/sql"
 	"encoding/csv"
+	"errors"
 	"fmt"
 	"io"
+	"mime"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -110,6 +113,10 @@ func (h *Handler) GetAdminDashboard(c *fiber.Ctx) error {
 	}
 
 	settings, _ := h.getSettingsMap()
+	delete(settings, "system_jwt_secret")
+	delete(settings, "timer_state_json")
+	delete(settings, "quiz_state_json")
+	delete(settings, "stage_state_json")
 
 	return okJSON(c, "OK", fiber.Map{
 		"total_participants": totalParticipants,
@@ -552,7 +559,18 @@ func (h *Handler) AdminActivateRundownItem(c *fiber.Ctx) error {
 }
 
 func (h *Handler) AdminCreateRundownItem(c *fiber.Ctx) error {
-	var body models.RundownItem
+	var body struct {
+		DayLabel     string `json:"day_label"`
+		BlockName    string `json:"block_name"`
+		StartTime    string `json:"start_time"`
+		EndTime      string `json:"end_time"`
+		DurationMins int    `json:"duration_mins"`
+		Title        string `json:"title"`
+		PublicTitle  string `json:"public_title"`
+		PICLabel     string `json:"pic_label"`
+		DressCode    string `json:"dress_code"`
+		IsPublic     *bool  `json:"is_public"`
+	}
 	if err := c.BodyParser(&body); err != nil {
 		return errJSON(c, fiber.StatusBadRequest, "format sesi rundown tidak valid")
 	}
@@ -576,11 +594,10 @@ func (h *Handler) AdminCreateRundownItem(c *fiber.Ctx) error {
 	}
 	var maxSort int
 	_ = h.DB.QueryRow(`SELECT COALESCE(MAX(sort_order), 0) FROM rundown_items`).Scan(&maxSort)
+	isPub := true
 	pubInt := 1
-	if !body.IsPublic && body.PublicTitle == "" {
-		// Default public unless explicitly hidden
-		pubInt = 1
-	} else if !body.IsPublic {
+	if body.IsPublic != nil && !*body.IsPublic {
+		isPub = false
 		pubInt = 0
 	}
 	res, err := h.DB.Exec(`
@@ -594,9 +611,24 @@ func (h *Handler) AdminCreateRundownItem(c *fiber.Ctx) error {
 	if err != nil {
 		return errJSON(c, fiber.StatusInternalServerError, "gagal menambah sesi rundown")
 	}
-	body.ID, _ = res.LastInsertId()
-	h.Hub.Broadcast("settings_updated", fiber.Map{"rundown_created": body.ID})
-	return okJSON(c, "Sesi rundown ditambahkan", body)
+	newID, _ := res.LastInsertId()
+	created := models.RundownItem{
+		ID:           newID,
+		DayLabel:     sanitizeText(body.DayLabel, 60),
+		BlockName:    sanitizeText(body.BlockName, 60),
+		StartTime:    sanitizeText(body.StartTime, 20),
+		EndTime:      sanitizeText(body.EndTime, 20),
+		DurationMins: body.DurationMins,
+		Title:        sanitizeText(body.Title, 140),
+		PublicTitle:  sanitizeText(body.PublicTitle, 140),
+		PICLabel:     sanitizeText(body.PICLabel, 100),
+		DressCode:    sanitizeText(body.DressCode, 100),
+		IsPublic:     isPub,
+		SortOrder:    maxSort + 1,
+		IsActive:     false,
+	}
+	h.Hub.Broadcast("settings_updated", fiber.Map{"rundown_created": created.ID})
+	return okJSON(c, "Sesi rundown ditambahkan", created)
 }
 
 func (h *Handler) AdminDeleteRundownItem(c *fiber.Ctx) error {
@@ -1589,8 +1621,13 @@ func (h *Handler) AdminCreateMaterial(c *fiber.Ctx) error {
 			title = origName
 		}
 		ext := strings.ToLower(filepath.Ext(origName))
-		// Block dangerous executable/script extensions while allowing all document, slide, spreadsheet, archive, image, audio, and video formats
-		blockedExt := map[string]bool{".exe": true, ".bat": true, ".cmd": true, ".ps1": true, ".sh": true, ".vbs": true, ".msi": true, ".dll": true, ".html": true, ".htm": true, ".js": true}
+		// Block dangerous executable/script/active-web extensions (including SVG/XML XSS vectors)
+		blockedExt := map[string]bool{
+			".exe": true, ".bat": true, ".cmd": true, ".ps1": true, ".sh": true,
+			".vbs": true, ".msi": true, ".dll": true, ".html": true, ".htm": true,
+			".js": true, ".mjs": true, ".cjs": true, ".svg": true, ".svgz": true,
+			".xhtml": true, ".xml": true, ".shtml": true, ".phtml": true, ".php": true,
+		}
 		if blockedExt[ext] {
 			return errJSON(c, fiber.StatusBadRequest, "ekstensi file tersebut diblokir demi keamanan")
 		}
@@ -1604,6 +1641,18 @@ func (h *Handler) AdminCreateMaterial(c *fiber.Ctx) error {
 		sniff := make([]byte, 512)
 		n, _ := io.ReadFull(src, sniff)
 		detectedMime := http.DetectContentType(sniff[:n])
+		lowerSniff := strings.ToLower(string(sniff[:n]))
+		if strings.HasPrefix(detectedMime, "text/html") ||
+			strings.HasPrefix(detectedMime, "image/svg+xml") ||
+			strings.HasPrefix(detectedMime, "application/xhtml+xml") ||
+			strings.HasPrefix(detectedMime, "text/xml") ||
+			strings.HasPrefix(detectedMime, "application/xml") ||
+			strings.Contains(lowerSniff, "<svg") ||
+			strings.Contains(lowerSniff, "<script") ||
+			strings.Contains(lowerSniff, "<!doctype html") ||
+			strings.Contains(lowerSniff, "<html") {
+			return errJSON(c, fiber.StatusBadRequest, "konten file bertipe HTML/SVG/XML diblokir demi keamanan")
+		}
 		_, _ = src.Seek(0, io.SeekStart)
 
 		_ = os.MkdirAll(h.Cfg.MaterialsDir, 0755)
@@ -1672,4 +1721,66 @@ func (h *Handler) AdminDeleteMaterial(c *fiber.Ctx) error {
 		_ = os.Remove(filepath.Join(h.Cfg.MaterialsDir, fn))
 	}
 	return okJSON(c, "Materi dihapus", nil)
+}
+
+func sanitizeDownloadFilename(origName, fallback string) string {
+	base := filepath.Base(strings.TrimSpace(origName))
+	if base == "" || base == "." || base == ".." {
+		base = fallback
+	}
+	repl := strings.NewReplacer("\r", "", "\n", "", `"`, "", "/", "-", `\`, "-")
+	cleaned := strings.TrimSpace(repl.Replace(base))
+	if cleaned == "" {
+		return fallback
+	}
+	return cleaned
+}
+
+func (h *Handler) ServeMaterialFile(c *fiber.Ctx) error {
+	rawParam := strings.TrimSpace(c.Params("filename"))
+	fileName := filepath.Base(rawParam)
+	if fileName == "" || fileName == "." || fileName == ".." || fileName != rawParam || strings.ContainsAny(fileName, `/\`) {
+		return errJSON(c, fiber.StatusBadRequest, "nama berkas tidak valid")
+	}
+
+	var isPub int
+	var origName string
+	err := h.DB.QueryRow(`SELECT is_public, original_name FROM materials WHERE item_type = 'FILE' AND file_name = ? LIMIT 1`, fileName).
+		Scan(&isPub, &origName)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return errJSON(c, fiber.StatusNotFound, "materi tidak ditemukan")
+		}
+		return errJSON(c, fiber.StatusInternalServerError, "gagal memeriksa akses materi")
+	}
+
+	if isPub != 1 {
+		token := middleware.ExtractAdminToken(c)
+		if !middleware.ValidateAdminJWT(token, h.Cfg.JWTSecret) {
+			return errJSON(c, fiber.StatusUnauthorized, "materi ini khusus panitia")
+		}
+		c.Set("Cache-Control", "private, no-store")
+	} else {
+		c.Set("Cache-Control", "public, max-age=3600")
+	}
+
+	fullPath := filepath.Join(h.Cfg.MaterialsDir, fileName)
+	f, openErr := os.Open(fullPath)
+	if openErr != nil {
+		return errJSON(c, fiber.StatusNotFound, "berkas materi tidak ditemukan di penyimpanan")
+	}
+	stat, statErr := f.Stat()
+	if statErr != nil || stat.IsDir() {
+		_ = f.Close()
+		return errJSON(c, fiber.StatusNotFound, "berkas materi tidak ditemukan di penyimpanan")
+	}
+
+	safeName := sanitizeDownloadFilename(origName, fileName)
+	c.Set("X-Content-Type-Options", "nosniff")
+	c.Set("Content-Security-Policy", "sandbox")
+	c.Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, safeName))
+	if ctype := mime.TypeByExtension(filepath.Ext(fileName)); ctype != "" {
+		c.Set("Content-Type", ctype)
+	}
+	return c.SendStream(f, int(stat.Size()))
 }

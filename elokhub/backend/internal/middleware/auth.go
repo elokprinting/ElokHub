@@ -78,15 +78,20 @@ func ValidateAdminJWT(tokenStr, secret string) bool {
 	return true
 }
 
+func ExtractAdminToken(c *fiber.Ctx) string {
+	token := c.Cookies("elokhub_admin_jwt")
+	if token == "" {
+		auth := c.Get("Authorization")
+		if strings.HasPrefix(auth, "Bearer ") {
+			token = strings.TrimSpace(strings.TrimPrefix(auth, "Bearer "))
+		}
+	}
+	return token
+}
+
 func RequireAdminAuth(jwtSecret string) fiber.Handler {
 	return func(c *fiber.Ctx) error {
-		token := c.Cookies("elokhub_admin_jwt")
-		if token == "" {
-			auth := c.Get("Authorization")
-			if strings.HasPrefix(auth, "Bearer ") {
-				token = strings.TrimSpace(strings.TrimPrefix(auth, "Bearer "))
-			}
-		}
+		token := ExtractAdminToken(c)
 		if !ValidateAdminJWT(token, jwtSecret) {
 			return c.Status(fiber.StatusUnauthorized).JSON(models.APIResponse{
 				Success: false,

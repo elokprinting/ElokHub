@@ -74,6 +74,9 @@ function discardCapture() {
   capturedBlob.value = null
   capturedUrl.value = ''
   caption.value = ''
+  if (cam.streamActive.value && cam.videoEl.value) {
+    cam.videoEl.value.play().catch(() => {})
+  }
 }
 
 async function uploadInstan() {
@@ -163,36 +166,35 @@ onMounted(async () => {
       <div
         class="relative w-72 h-72 sm:w-80 sm:h-80 md:w-96 md:h-96 rounded-[48px] overflow-hidden border-2 border-[#AF6CDA]/55 bg-[#171222] shadow-[0_0_55px_rgba(145,28,203,0.3)] flex items-center justify-center"
       >
-        <Transition name="elok-tab" mode="out-in">
+        <video
+          v-show="!capturedUrl"
+          :ref="(el) => (cam.videoEl.value = el as HTMLVideoElement | null)"
+          autoplay
+          playsinline
+          muted
+          class="w-full h-full object-cover"
+          :class="cam.facingMode.value === 'user' ? '-scale-x-100' : ''"
+        ></video>
+        <Transition name="elok-tab">
           <img
             v-if="capturedUrl"
             key="captured-img"
             :src="capturedUrl"
-            class="w-full h-full object-cover"
+            class="absolute inset-0 w-full h-full object-cover z-10"
             alt="Preview Instan"
           />
-          <video
-            v-else
-            key="live-cam"
-            :ref="(el) => (cam.videoEl.value = el as HTMLVideoElement | null)"
-            autoplay
-            playsinline
-            muted
-            class="w-full h-full object-cover"
-            :class="cam.facingMode.value === 'user' ? '-scale-x-100' : ''"
-          ></video>
         </Transition>
 
         <!-- Shutter Flash -->
         <div
           v-if="shutterFlash"
-          class="pointer-events-none absolute inset-0 bg-white/80 transition-opacity duration-200"
+          class="pointer-events-none absolute inset-0 z-20 bg-white/80 transition-opacity duration-200"
         ></div>
 
         <!-- Countdown Overlay -->
         <div
           v-if="cam.countdownSec.value > 0"
-          class="absolute inset-0 bg-black/50 backdrop-blur-xs flex items-center justify-center text-6xl font-black text-[#FDE68A]"
+          class="absolute inset-0 z-20 bg-black/50 backdrop-blur-xs flex items-center justify-center text-6xl font-black text-[#FDE68A]"
         >
           {{ cam.countdownSec.value }}
         </div>
@@ -200,7 +202,7 @@ onMounted(async () => {
         <!-- Fallback notice if camera blocked -->
         <div
           v-if="!capturedUrl && cam.cameraError.value"
-          class="absolute inset-0 p-6 flex flex-col items-center justify-center text-center bg-[#171222]/95 space-y-3"
+          class="absolute inset-0 z-20 p-6 flex flex-col items-center justify-center text-center bg-[#171222]/95 space-y-3"
         >
           <Camera class="w-8 h-8 text-[#AF6CDA]" />
           <p class="text-xs text-[#E9D5FF] leading-relaxed">{{ cam.cameraError.value }}</p>

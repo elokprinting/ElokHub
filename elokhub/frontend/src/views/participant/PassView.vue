@@ -320,14 +320,13 @@ onMounted(async () => {
           <label
             v-for="item in starterPack"
             :key="item.key"
-            @click="toggleChecklist(item.key)"
             class="flex items-start gap-2.5 text-xs cursor-pointer select-none"
           >
             <input
               type="checkbox"
               :checked="item.checked"
               class="mt-0.5 accent-[#661190] w-4 h-4 rounded"
-              @click.stop="toggleChecklist(item.key)"
+              @change="toggleChecklist(item.key)"
             />
             <span :class="item.checked ? 'line-through text-[#6B5B7B]' : 'text-[#2B0942]'">
               {{ item.label }}
