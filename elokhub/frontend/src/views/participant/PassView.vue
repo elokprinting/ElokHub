@@ -18,6 +18,8 @@ import {
   PhSwap,
   PhShieldCheck,
   PhSparkle,
+  PhWifiSlash,
+  PhArrowClockwise,
 } from '@phosphor-icons/vue'
 
 const router = useRouter()
@@ -35,6 +37,8 @@ const starterPack = ref<{ key: string; label: string; checked: boolean }[]>([
 const showYelYel = ref(false)
 const confirmingSession = ref(false)
 const actionErr = ref('')
+const loadErr = ref('')
+const loadingPass = ref(false)
 
 const pass = computed(() => participantStore.pass)
 const activeRundown = computed(() => eventStore.activeRundownItem)
@@ -75,28 +79,52 @@ async function handleQuickSessionCheckIn(sess: 'MORNING' | 'NIGHT') {
 }
 
 function switchParticipant() {
+  const name = pass.value?.full_name || 'peserta ini'
+  const ok = confirm(
+    `Keluar dari kartu akses ${name}?\n\n` +
+      'Jika nama ini sudah absen, nama tersebut tidak bisa dipilih lagi dari daftar ' +
+      'dan perlu bantuan LO untuk membuka kartu aksesnya kembali.'
+  )
+  if (!ok) return
   participantStore.clearSession()
   router.push('/checkin')
 }
 
+// Background refresh triggered by realtime events: keep the current pass on
+// transient failures instead of surfacing an error or logging out.
+function refreshInBackground() {
+  participantStore.refreshPass().catch(() => {})
+}
+
+async function loadPass() {
+  loadErr.value = ''
+  loadingPass.value = true
+  try {
+    const urlToken = route.params.qr_token as string | undefined
+    if (urlToken) {
+      await participantStore.refreshPass(urlToken)
+    }
+    if (!participantStore.pass && participantStore.token) {
+      await participantStore.refreshPass()
+    }
+    if (!participantStore.pass) {
+      router.replace('/checkin')
+    }
+  } catch (e: any) {
+    loadErr.value = e?.message || 'Gagal memuat kartu akses.'
+  } finally {
+    loadingPass.value = false
+  }
+}
+
 onMounted(async () => {
   loadChecklist()
-  await eventStore.fetchEventInfo()
+  eventStore.fetchEventInfo().catch(() => {})
   eventStore.connectSSE({
-    onSettingsUpdated: () => participantStore.refreshPass(),
-    onAttendanceUpdated: () => participantStore.refreshPass(),
+    onSettingsUpdated: refreshInBackground,
+    onAttendanceUpdated: refreshInBackground,
   })
-
-  const urlToken = route.params.qr_token as string | undefined
-  if (urlToken) {
-    await participantStore.refreshPass(urlToken)
-  } else if (participantStore.token) {
-    await participantStore.refreshPass()
-  }
-
-  if (!participantStore.pass) {
-    router.replace('/checkin')
-  }
+  await loadPass()
 })
 </script>
 
@@ -343,6 +371,23 @@ onMounted(async () => {
       </div>
         </div>
       </div>
+    </div>
+
+    <!-- Pass could not be loaded (network/server issue): token is kept, offer retry -->
+    <div v-else-if="loadErr" class="max-w-md mx-auto mt-16 p-5 rounded-2xl bg-white border border-[#DCDFF2] shadow-xs text-center space-y-3">
+      <div class="w-12 h-12 mx-auto rounded-2xl bg-[#F3E8FF] text-[#661190] flex items-center justify-center">
+        <PhWifiSlash :size="24" weight="duotone" />
+      </div>
+      <h2 class="text-sm font-bold text-[#2B0942]">Kartu akses belum bisa dimuat</h2>
+      <p class="text-xs text-[#6B5B7B]">{{ loadErr }} Data absen Anda tetap tersimpan di perangkat ini.</p>
+      <button
+        @click="loadPass"
+        :disabled="loadingPass"
+        class="px-4 py-2 rounded-xl bg-[#661190] text-white text-xs font-bold inline-flex items-center gap-1.5 disabled:opacity-60"
+      >
+        <PhArrowClockwise :size="14" weight="bold" :class="loadingPass ? 'animate-spin' : ''" />
+        {{ loadingPass ? 'Memuat…' : 'Coba Lagi' }}
+      </button>
     </div>
   </div>
 </template>

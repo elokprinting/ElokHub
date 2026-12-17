@@ -1,5 +1,15 @@
 import type { APIResponse } from '../types/elok'
 
+/** Error thrown by apiRequest; `status` is the HTTP status (0 = network failure). */
+export class ApiError extends Error {
+  status: number
+  constructor(message: string, status: number) {
+    super(message)
+    this.name = 'ApiError'
+    this.status = status
+  }
+}
+
 export async function apiRequest<T>(
   url: string,
   options: RequestInit = {},
@@ -13,12 +23,17 @@ export async function apiRequest<T>(
     headers.set('Authorization', `Bearer ${adminToken}`)
   }
 
-  const resp = await fetch(url, {
-    cache: 'no-store',
-    ...options,
-    headers,
-    credentials: 'include',
-  })
+  let resp: Response
+  try {
+    resp = await fetch(url, {
+      cache: 'no-store',
+      ...options,
+      headers,
+      credentials: 'include',
+    })
+  } catch {
+    throw new ApiError('Koneksi terputus. Periksa jaringan lalu coba lagi.', 0)
+  }
 
   const data = (await resp.json().catch(() => ({
     success: false,
@@ -31,7 +46,7 @@ export async function apiRequest<T>(
   }
 
   if (!resp.ok || !data.success) {
-    throw new Error(data.message || `Request failed (${resp.status})`)
+    throw new ApiError(data.message || `Request failed (${resp.status})`, resp.status)
   }
   return data
 }

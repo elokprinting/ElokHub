@@ -18,6 +18,10 @@ type Config struct {
 	UploadDir         string
 	MaterialsDir      string
 	PPTDir            string
+	// TrustedProxies lists reverse-proxy IPs/CIDRs whose X-Forwarded-For header
+	// may be believed. Empty means the server is reached directly and the
+	// client IP is the TCP remote address.
+	TrustedProxies []string
 }
 
 func Load() *Config {
@@ -43,6 +47,7 @@ func Load() *Config {
 		UploadDir:         getEnv("UPLOAD_DIR", "./storage/uploads/photos"),
 		MaterialsDir:      getEnv("MATERIALS_DIR", "./storage/uploads/materials"),
 		PPTDir:            getEnv("PPT_DIR", "./storage/uploads/ppt"),
+		TrustedProxies:    splitList(getEnv("TRUSTED_PROXIES", "")),
 	}
 }
 
@@ -51,6 +56,16 @@ func getEnv(key, fallback string) string {
 		return strings.TrimSpace(val)
 	}
 	return fallback
+}
+
+func splitList(raw string) []string {
+	var out []string
+	for _, part := range strings.Split(raw, ",") {
+		if v := strings.TrimSpace(part); v != "" {
+			out = append(out, v)
+		}
+	}
+	return out
 }
 
 func loadDotEnv(path string) {

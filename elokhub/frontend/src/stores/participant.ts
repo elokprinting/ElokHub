@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
-import { apiRequest } from '../api/client'
+import { apiRequest, ApiError } from '../api/client'
 import type { ParticipantLookupItem, ParticipantNote, ParticipantPass, ReactionCode } from '../types/elok'
 
 const TOKEN_STORAGE_KEY = 'elokhub_pass_token'
@@ -54,9 +54,15 @@ export const useParticipantStore = defineStore('participant', () => {
       token.value = res.data.qr_token
       localStorage.setItem(TOKEN_STORAGE_KEY, res.data.qr_token)
       return res.data
-    } catch {
-      clearSession()
-      return null
+    } catch (e) {
+      // Only forget the stored pass when the server says the token is unknown.
+      // Network blips / server errors must not log the participant out, since
+      // an already checked-in participant cannot re-select their name.
+      if (e instanceof ApiError && e.status === 404) {
+        if (t === token.value) clearSession()
+        return null
+      }
+      throw e
     } finally {
       loading.value = false
     }
