@@ -303,4 +303,6 @@ export interface QuizPayload {
   total_answers: number
   option_counts: Record<string, number>
   leaderboard: QuizLeaderboardRow[]
+  /** Server clock at response time (ms since epoch). */
+  server_now_ms?: number
 }

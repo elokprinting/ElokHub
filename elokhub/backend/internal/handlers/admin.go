@@ -231,9 +231,10 @@ func (h *Handler) AdminCreateParticipant(c *fiber.Ctx) error {
 	}
 	if body.RoomNumber != "" {
 		_, _ = h.DB.Exec(`INSERT OR IGNORE INTO room_handovers (room_number, status) VALUES (?, 'WAITING')`, body.RoomNumber)
-		_, _ = h.DB.Exec(`UPDATE room_handovers SET children_count = COALESCE((SELECT SUM(children_count) FROM participants WHERE room_number = ?), 0) WHERE room_number = ?`, body.RoomNumber, body.RoomNumber)
+		h.resyncRoomChildren(body.RoomNumber)
 	}
 	id, _ := res.LastInsertId()
+	h.Hub.Broadcast("attendance_updated", fiber.Map{"participant_created": id})
 	return okJSON(c, "Peserta ditambahkan", fiber.Map{"id": id, "qr_token": tok})
 }
 
@@ -265,20 +266,38 @@ func (h *Handler) AdminUpdateParticipant(c *fiber.Ctx) error {
 		return errJSON(c, fiber.StatusInternalServerError, "gagal memperbarui peserta")
 	}
 	if prevRoom != "" && prevRoom != body.RoomNumber {
-		_, _ = h.DB.Exec(`UPDATE room_handovers SET children_count = COALESCE((SELECT SUM(children_count) FROM participants WHERE room_number = ?), 0) WHERE room_number = ?`, prevRoom, prevRoom)
+		h.resyncRoomChildren(prevRoom)
 	}
 	if body.RoomNumber != "" {
 		_, _ = h.DB.Exec(`INSERT OR IGNORE INTO room_handovers (room_number, status) VALUES (?, 'WAITING')`, body.RoomNumber)
-		_, _ = h.DB.Exec(`UPDATE room_handovers SET children_count = COALESCE((SELECT SUM(children_count) FROM participants WHERE room_number = ?), 0) WHERE room_number = ?`, body.RoomNumber, body.RoomNumber)
+		h.resyncRoomChildren(body.RoomNumber)
 	}
+	h.Hub.Broadcast("attendance_updated", fiber.Map{"participant_updated": id})
 	return okJSON(c, "Data peserta diperbarui", nil)
+}
+
+// resyncRoomChildren recomputes a room's children_count from its participants.
+func (h *Handler) resyncRoomChildren(room string) {
+	if strings.TrimSpace(room) == "" {
+		return
+	}
+	_, _ = h.DB.Exec(`UPDATE room_handovers SET children_count = COALESCE((SELECT SUM(children_count) FROM participants WHERE room_number = ?), 0) WHERE room_number = ?`, room, room)
 }
 
 func (h *Handler) AdminDeleteParticipant(c *fiber.Ctx) error {
 	id := c.Params("id")
+	var room string
+	if err := h.DB.QueryRow(`SELECT room_number FROM participants WHERE id = ?`, id).Scan(&room); err != nil {
+		if err == sql.ErrNoRows {
+			return errJSON(c, fiber.StatusNotFound, "peserta tidak ditemukan")
+		}
+		return errJSON(c, fiber.StatusInternalServerError, "gagal memuat peserta")
+	}
 	if _, err := h.DB.Exec(`DELETE FROM participants WHERE id = ?`, id); err != nil {
 		return errJSON(c, fiber.StatusInternalServerError, "gagal menghapus peserta")
 	}
+	h.resyncRoomChildren(room)
+	h.Hub.Broadcast("attendance_updated", fiber.Map{"participant_deleted": id})
 	return okJSON(c, "Peserta dihapus", nil)
 }
 

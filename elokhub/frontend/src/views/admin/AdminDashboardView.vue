@@ -380,7 +380,8 @@ async function saveRoom(rm: any, status: string) {
       bed_type: rm.bed_type,
       status,
       picked_up_by_name: rm.picked_up_by_name,
-      returned_by_name: rm.returned_by_name,
+      // Default the returner to whoever picked the key up, but only when returning.
+      returned_by_name: status === 'RETURNED' ? rm.returned_by_name || rm.picked_up_by_name : rm.returned_by_name,
       notes: rm.notes,
     })
     notify(`Kamar ${rm.room_number} diperbarui (${status})`)

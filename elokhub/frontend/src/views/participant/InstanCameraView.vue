@@ -100,7 +100,8 @@ async function uploadInstan() {
       body: fd,
     })
     discardCapture()
-    await eventStore.fetchPhotos()
+    // Pass the token so the gallery keeps showing this participant's reactions.
+    await eventStore.fetchPhotos('Semua', participantStore.token).catch(() => {})
     router.push('/galeri')
   } catch (e: any) {
     errMsg.value = e.message || 'Gagal mengunggah foto'
@@ -115,7 +116,10 @@ onMounted(async () => {
     return
   }
   eventStore.connectSSE()
-  await Promise.all([eventStore.fetchPhotos(), cam.startCamera()])
+  await Promise.all([
+    eventStore.fetchPhotos('Semua', participantStore.token).catch(() => {}),
+    cam.startCamera(),
+  ])
 })
 </script>
 

@@ -264,7 +264,8 @@ async function generatePhotobooth() {
       layout: pbLayout.value,
       theme: pbTheme.value,
       customLabel: pbLabel.value,
-      venueLabel: eventStore.info?.venue_name || 'ASTON Jambi',
+      // Never fall back to the real hotel name: it stays hidden until revealed.
+      venueLabel: eventStore.info?.venue_name || 'Jambi',
     })
   } catch (e: any) {
     pbError.value = e.message || 'Gagal merender Photobooth Strip'

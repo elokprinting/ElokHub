@@ -787,6 +787,8 @@ func (h *Handler) GetQuizState(c *fiber.Ctx) error {
 		"total_answers":   totalAnswers,
 		"option_counts":   optionCounts,
 		"leaderboard":     leaderboard,
+		// Lets clients correct for phone clock drift when showing the countdown.
+		"server_now_ms": time.Now().UnixMilli(),
 	})
 }
 

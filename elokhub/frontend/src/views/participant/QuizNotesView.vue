@@ -40,10 +40,19 @@ const noteMsg = ref('')
 const noteIsError = ref(false)
 const editingNoteId = ref<number | null>(null)
 
+// server clock minus phone clock, so the countdown follows the server deadline
+const clockOffsetMs = ref(0)
+
 const remainingSec = computed(() => {
   const st = quizData.value?.state
   if (!st || st.status !== 'QUESTION_OPEN' || !st.ends_at_unix_ms) return 0
-  return Math.max(0, Math.ceil((st.ends_at_unix_ms - nowMs.value) / 1000))
+  return Math.max(0, Math.ceil((st.ends_at_unix_ms - (nowMs.value + clockOffsetMs.value)) / 1000))
+})
+
+// Answering is closed once a timed question's countdown reaches zero.
+const quizTimeUp = computed(() => {
+  const st = quizData.value?.state
+  return Boolean(st && st.status === 'QUESTION_OPEN' && st.ends_at_unix_ms && remainingSec.value === 0)
 })
 
 const sessionNotesList = computed(() =>
@@ -52,7 +61,12 @@ const sessionNotesList = computed(() =>
 
 async function fetchQuiz() {
   const q = participantStore.token ? `?qr_token=${encodeURIComponent(participantStore.token)}` : ''
+  const sentAt = Date.now()
   const res = await apiRequest<QuizPayload>(`/api/public/quiz/state${q}`)
+  const receivedAt = Date.now()
+  if (res.data.server_now_ms) {
+    clockOffsetMs.value = res.data.server_now_ms - Math.round((sentAt + receivedAt) / 2)
+  }
   quizData.value = res.data
 }
 
@@ -289,7 +303,7 @@ onUnmounted(() => {
               v-for="opt in (['A', 'B', 'C', 'D'] as const)"
               :key="opt"
               @click="sendQuizAnswer(opt)"
-              :disabled="quizData.state.status !== 'QUESTION_OPEN' || Boolean(quizData.my_answer) || submittingAns"
+              :disabled="quizData.state.status !== 'QUESTION_OPEN' || Boolean(quizData.my_answer) || submittingAns || quizTimeUp"
               class="w-full text-left p-3 rounded-2xl border text-xs font-bold flex items-center justify-between gap-2.5 transition-all"
               :class="{
                 'elok-purple-grad text-white border-transparent shadow-sm': quizData.my_answer === opt && quizData.state.status === 'QUESTION_OPEN',
@@ -318,6 +332,9 @@ onUnmounted(() => {
 
           <p v-if="quizData.my_answer" class="text-xs font-bold text-[#661190] text-center">
             Jawaban Anda ({{ quizData.my_answer }}) sudah terkunci!
+          </p>
+          <p v-else-if="quizTimeUp" class="text-xs font-bold text-amber-700 text-center">
+            Waktu menjawab sudah habis. Tunggu kunci jawaban di layar utama.
           </p>
           <p v-if="ansMsg" class="text-xs text-rose-600 font-semibold text-center">{{ ansMsg }}</p>
         </div>

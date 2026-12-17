@@ -294,6 +294,6 @@ export async function renderPhotoboothCanvas(
   ctx.fillText('ELOK CREATIVE INDONESIA', W / 2, footerY + 42)
   ctx.fillStyle = textMuted
   ctx.font = '500 16px system-ui, -apple-system, sans-serif'
-  const venue = opts.venueLabel?.trim() || 'ASTON Jambi'
+  const venue = opts.venueLabel?.trim() || 'Jambi'
   ctx.fillText(`2–3 Jan 2027  ·  ${venue}`, W / 2, footerY + 72)
 }

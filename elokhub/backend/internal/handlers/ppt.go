@@ -403,8 +403,8 @@ func (h *Handler) AdminUpdatePPTSlide(c *fiber.Ctx) error {
 func (h *Handler) AdminDeletePPTDeck(c *fiber.Ctx) error {
 	id := c.Params("id")
 	deletedID, _ := strconv.ParseInt(id, 10, 64)
-	var folderName string
-	_ = h.DB.QueryRow(`SELECT folder_name FROM ppt_decks WHERE id = ?`, id).Scan(&folderName)
+	var folderName, themeBgURL string
+	_ = h.DB.QueryRow(`SELECT folder_name, theme_bg_url FROM ppt_decks WHERE id = ?`, id).Scan(&folderName, &themeBgURL)
 	if _, err := h.DB.Exec(`DELETE FROM ppt_decks WHERE id = ?`, id); err != nil {
 		return errJSON(c, fiber.StatusInternalServerError, "gagal menghapus deck PPT")
 	}
@@ -413,7 +413,21 @@ func (h *Handler) AdminDeletePPTDeck(c *fiber.Ctx) error {
 	}
 	// Self-heal stage_state if the deleted deck was active
 	st := h.getStageState()
-	if st.PPTDeckID == deletedID || (deletedID > 0 && st.PPTDeckID == 0) {
+	stageChanged := st.PPTDeckID == deletedID || (deletedID > 0 && st.PPTDeckID == 0)
+	// The deck's theme image was just removed from disk: drop it from the
+	// projector background instead of leaving a broken image on stage.
+	bgFromDeck := st.BgImageURL != "" && ((themeBgURL != "" && st.BgImageURL == themeBgURL) ||
+		(folderName != "" && strings.Contains(st.BgImageURL, "/"+folderName+"/")))
+	if bgFromDeck {
+		st.BgImageURL = ""
+		if st.BgPreset == "CUSTOM_IMAGE" {
+			st.BgPreset = "ROYAL_PURPLE"
+		}
+		if err := h.saveStageState(st); err == nil {
+			stageChanged = true
+		}
+	}
+	if stageChanged {
 		h.Hub.Broadcast("stage_updated", st)
 	}
 	h.Hub.Broadcast("ppt_updated", fiber.Map{"deleted_deck_id": id})
