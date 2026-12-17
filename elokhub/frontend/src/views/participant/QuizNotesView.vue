@@ -15,6 +15,8 @@ import {
   Trash2,
   Download,
   X,
+  RefreshCw,
+  WifiOff,
 } from 'lucide-vue-next'
 
 const participantStore = useParticipantStore()
@@ -26,6 +28,8 @@ const submittingAns = ref(false)
 const ansMsg = ref('')
 const nowMs = ref(Date.now())
 let tickTimer: number | null = null
+const quizLoadErr = ref('')
+const quizLoading = ref(false)
 
 // Notes & Resolution State
 const sessionRef = ref('Evaluasi 2026')
@@ -177,15 +181,35 @@ async function submitResolution() {
   }
 }
 
-onMounted(async () => {
-  await Promise.all([fetchQuiz(), participantStore.fetchNotes()])
-  const existingRes = participantStore.notes.find((n) => n.note_type === 'RESOLUTION_2027')
-  if (existingRes) resolutionContent.value = existingRes.content
+async function loadQuiz() {
+  quizLoading.value = true
+  try {
+    await fetchQuiz()
+    quizLoadErr.value = ''
+  } catch (e: any) {
+    // Keep showing the last known quiz state if we already have one.
+    if (!quizData.value) quizLoadErr.value = e?.message || 'Gagal memuat quiz.'
+  } finally {
+    quizLoading.value = false
+  }
+}
 
-  eventStore.connectSSE({ onQuizUpdated: fetchQuiz })
+onMounted(async () => {
+  // Start realtime updates and the countdown first so a failed initial
+  // request cannot leave the page frozen.
+  eventStore.connectSSE({ onQuizUpdated: () => loadQuiz() })
   tickTimer = window.setInterval(() => {
     nowMs.value = Date.now()
   }, 500)
+
+  const [, notesRes] = await Promise.allSettled([loadQuiz(), participantStore.fetchNotes()])
+  if (notesRes.status === 'rejected') {
+    noteIsError.value = true
+    noteMsg.value = 'Catatan belum bisa dimuat. Periksa koneksi lalu buka ulang halaman ini.'
+    return
+  }
+  const existingRes = participantStore.notes.find((n) => n.note_type === 'RESOLUTION_2027')
+  if (existingRes) resolutionContent.value = existingRes.content
 })
 
 onUnmounted(() => {
@@ -334,6 +358,30 @@ onUnmounted(() => {
           <div class="font-bold text-[#2B0942]">Klasemen Sementara</div>
           <p class="mt-1">Belum ada skor jawaban yang tercatat untuk sesi kuis ini.</p>
         </div>
+      </div>
+
+      <!-- Quiz state not loaded yet (loading or network error) -->
+      <div
+        v-else-if="activeTab === 'quiz'"
+        key="qz-pending"
+        class="max-w-2xl mx-auto w-full p-6 rounded-2xl bg-white border border-[#DCDFF2] text-center space-y-2.5 shadow-xs"
+      >
+        <template v-if="quizLoadErr">
+          <div class="w-12 h-12 rounded-2xl bg-[#F3E8FF] text-[#661190] flex items-center justify-center mx-auto">
+            <WifiOff class="w-6 h-6" />
+          </div>
+          <h2 class="text-sm font-extrabold">Quiz belum bisa dimuat</h2>
+          <p class="text-xs text-[#6B5B7B]">{{ quizLoadErr }}</p>
+          <button
+            @click="loadQuiz"
+            :disabled="quizLoading"
+            class="px-4 py-2 rounded-xl elok-purple-grad text-white text-xs font-bold inline-flex items-center gap-1.5 disabled:opacity-60"
+          >
+            <RefreshCw class="w-3.5 h-3.5" :class="quizLoading ? 'animate-spin' : ''" />
+            {{ quizLoading ? 'Memuat…' : 'Coba Lagi' }}
+          </button>
+        </template>
+        <p v-else class="text-xs text-[#6B5B7B]">Memuat quiz…</p>
       </div>
 
       <!-- NOTES & RESOLUTION TAB -->

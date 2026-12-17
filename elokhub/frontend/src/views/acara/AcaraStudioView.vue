@@ -74,9 +74,31 @@ const quickBroadcastPresets = [
   { label: 'Acara Malam 20.00', text: 'Exciting Night Event (Wisuda LDP, Awarding & Quiz) dimulai pukul 20.00 WIB.' },
 ]
 
-function syncSettingsDraft() {
+type LOContact = { name: string; role: string; phone: string }
+
+// Last values received from the server; used to tell which draft fields the
+// user has edited, so realtime refreshes never wipe unsaved input.
+let settingsBaseline: Record<string, string> = {}
+let contactsBaseline = '[]'
+
+function parseContacts(raw: string | undefined): LOContact[] {
+  try {
+    const parsed = JSON.parse(raw || '[]')
+    return Array.isArray(parsed)
+      ? parsed.map((c: any) => ({ name: String(c.name || ''), role: String(c.role || ''), phone: String(c.phone || '') }))
+      : []
+  } catch {
+    return []
+  }
+}
+
+/**
+ * Copy server settings into the form. With force=false (realtime refresh),
+ * fields the user has changed since the last sync are left untouched.
+ */
+function syncSettingsDraft(force = false) {
   const s = adminStore.dashboard?.settings || {}
-  settingsDraft.value = {
+  const server: Record<string, string> = {
     live_announcement: s.live_announcement || '',
     default_hall_name: s.default_hall_name || '',
     default_hall_floor: s.default_hall_floor || '',
@@ -86,14 +108,21 @@ function syncSettingsDraft() {
     checkout_info: s.checkout_info || '',
     event_dates: s.event_dates || '',
   }
-  try {
-    const parsed = JSON.parse(s.contacts_json || '[]')
-    contactsDraft.value = Array.isArray(parsed)
-      ? parsed.map((c: any) => ({ name: String(c.name || ''), role: String(c.role || ''), phone: String(c.phone || '') }))
-      : []
-  } catch {
-    contactsDraft.value = []
+  const next: Record<string, string> = {}
+  for (const [key, val] of Object.entries(server)) {
+    const draft = settingsDraft.value[key]
+    const dirty = !force && draft !== undefined && draft !== settingsBaseline[key] && draft !== val
+    next[key] = dirty ? draft : val
   }
+  settingsDraft.value = next
+  settingsBaseline = server
+
+  const serverContacts = parseContacts(s.contacts_json)
+  const serverContactsJSON = JSON.stringify(serverContacts)
+  const draftContactsJSON = JSON.stringify(contactsDraft.value)
+  const contactsDirty = !force && draftContactsJSON !== contactsBaseline && draftContactsJSON !== serverContactsJSON
+  if (!contactsDirty) contactsDraft.value = serverContacts
+  contactsBaseline = serverContactsJSON
 }
 
 function addLOContact() {
@@ -154,6 +183,7 @@ async function saveVenueSettings(msg = 'Informasi acara & banner berhasil disiar
       ...settingsDraft.value,
       contacts_json: JSON.stringify(cleanedContacts),
     })
+    syncSettingsDraft(true)
     notify(msg)
   } catch (e: any) {
     notify(e.message || 'Gagal menyimpan pengaturan', true)
@@ -732,7 +762,7 @@ onMounted(async () => {
         adminStore.fetchParticipants()
       },
       onSettingsUpdated: () => {
-        adminStore.fetchDashboard().then(syncSettingsDraft)
+        adminStore.fetchDashboard().then(() => syncSettingsDraft())
         adminStore.fetchRooms()
         adminStore.fetchRundown()
       },

@@ -738,9 +738,10 @@ async function addSingleRundown() {
   }
 }
 
-async function removeRundownRow(id: number) {
+async function removeRundownRow(item: { id: number; title: string }) {
+  if (!confirm(`Hapus sesi "${item.title}" dari rundown?`)) return
   try {
-    await adminStore.deleteRundownItem(id)
+    await adminStore.deleteRundownItem(item.id)
     notify('Sesi rundown dihapus')
   } catch (e: any) {
     notify(e.message || 'Gagal menghapus sesi rundown', true)
@@ -838,18 +839,26 @@ async function runQuiz(action: string, qId = 0, msg = 'Quiz diperbarui') {
 }
 
 function handleKeydown(e: KeyboardEvent) {
-  const tag = (e.target as HTMLElement)?.tagName
-  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
-  if (adminStore.activePPTSlides.length > 0) {
-    if (e.key === 'ArrowRight' || e.key === 'PageDown') {
-      e.preventDefault()
-      stepPPTSlide(1)
-    } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
-      e.preventDefault()
-      stepPPTSlide(-1)
+  const target = e.target as HTMLElement | null
+  const tag = target?.tagName
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) return
+  if (e.ctrlKey || e.metaKey || e.altKey) return
+
+  const isNext = e.key === 'ArrowRight' || e.key === 'PageDown'
+  const isPrev = e.key === 'ArrowLeft' || e.key === 'PageUp'
+  if ((isNext || isPrev) && adminStore.activePPTSlides.length > 0) {
+    e.preventDefault()
+    // Never yank the projector out of Quiz/Launching/Timer etc. with a stray
+    // arrow or clicker press: slide navigation only works while PPT is live.
+    if (stageMode.value !== 'PPT_SLIDE') {
+      notify('Tombol panah hanya aktif saat proyektor di mode Slide PPT. Tayangkan slide dulu dari panel PPT.', true)
+      return
     }
+    stepPPTSlide(isNext ? 1 : -1)
+    return
   }
-  if (e.code === 'Space') {
+  // Space on a focused button already "clicks" it; don't also toggle the timer.
+  if (e.code === 'Space' && tag !== 'BUTTON' && tag !== 'A') {
     e.preventDefault()
     if (eventStore.timer.status === 'RUNNING') {
       runTimer({ action: 'pause' }, 'Timer dijeda (Spasi)')
@@ -2036,7 +2045,7 @@ onUnmounted(() => {
                     >
                       {{ item.is_active ? 'Sedang Aktif' : 'Set Aktif' }}
                     </button>
-                    <button @click="removeRundownRow(item.id)" class="p-1.5 rounded-xl text-rose-600 hover:bg-rose-50" title="Hapus Sesi">
+                    <button @click="removeRundownRow(item)" class="p-1.5 rounded-xl text-rose-600 hover:bg-rose-50" title="Hapus Sesi">
                       <Trash2 class="w-4 h-4" />
                     </button>
                   </div>

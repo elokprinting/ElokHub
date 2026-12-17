@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"elokhub/backend/internal/database"
 	"elokhub/backend/internal/middleware"
@@ -721,26 +722,8 @@ func (h *Handler) AdminImportRundown(c *fiber.Ctx) error {
 	}
 	startRow := 0
 	for cIdx, cell := range rows[0] {
-		low := strings.ToLower(strings.TrimSpace(cell))
-		switch {
-		case strings.Contains(low, "hari") || strings.Contains(low, "day"):
-			colIdx["day"] = cIdx
-		case strings.Contains(low, "blok") || strings.Contains(low, "sesi") && strings.Contains(low, "grup"):
-			colIdx["block"] = cIdx
-		case strings.Contains(low, "mulai") || strings.Contains(low, "start") || low == "jam":
-			colIdx["start"] = cIdx
-		case strings.Contains(low, "selesai") || strings.Contains(low, "end"):
-			colIdx["end"] = cIdx
-		case strings.Contains(low, "durasi") || strings.Contains(low, "menit") || strings.Contains(low, "duration"):
-			colIdx["dur"] = cIdx
-		case strings.Contains(low, "publik") || strings.Contains(low, "public"):
-			colIdx["public"] = cIdx
-		case strings.Contains(low, "judul") || strings.Contains(low, "kegiatan") || strings.Contains(low, "agenda") || strings.Contains(low, "title"):
-			colIdx["title"] = cIdx
-		case strings.Contains(low, "pic") || strings.Contains(low, "pemateri"):
-			colIdx["pic"] = cIdx
-		case strings.Contains(low, "dress"):
-			colIdx["dress"] = cIdx
+		if key := rundownHeaderKey(cell); key != "" && colIdx[key] < 0 {
+			colIdx[key] = cIdx
 		}
 	}
 	if colIdx["title"] >= 0 || colIdx["start"] >= 0 {
@@ -1837,4 +1820,53 @@ func (h *Handler) ServeMaterialFile(c *fiber.Ctx) error {
 		c.Set("Content-Type", ctype)
 	}
 	return c.SendStream(f, int(stat.Size()))
+}
+
+// rundownHeaderKey maps a rundown spreadsheet header to its column key.
+// Indonesian keywords match as substrings ("Jam Mulai", "Durasi (Menit)"),
+// while short English keywords must be whole words so that e.g. "Agenda"
+// is not mistaken for "end" or "Topic" for "pic".
+func rundownHeaderKey(header string) string {
+	low := strings.ToLower(strings.TrimSpace(header))
+	words := map[string]bool{}
+	for _, w := range strings.FieldsFunc(low, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }) {
+		words[w] = true
+	}
+	has := func(substrs ...string) bool {
+		for _, sub := range substrs {
+			if strings.Contains(low, sub) {
+				return true
+			}
+		}
+		return false
+	}
+	word := func(ws ...string) bool {
+		for _, w := range ws {
+			if words[w] {
+				return true
+			}
+		}
+		return false
+	}
+	switch {
+	case has("hari", "tanggal") || word("day", "date"):
+		return "day"
+	case has("blok") || (has("sesi") && has("grup")) || word("block"):
+		return "block"
+	case has("mulai") || word("start") || low == "jam" || low == "waktu":
+		return "start"
+	case has("selesai", "berakhir") || word("end", "finish"):
+		return "end"
+	case has("durasi", "menit") || word("duration", "minutes", "mins"):
+		return "dur"
+	case has("publik") || word("public"):
+		return "public"
+	case has("judul", "kegiatan", "agenda") || word("title"):
+		return "title"
+	case has("pemateri") || word("pic", "speaker"):
+		return "pic"
+	case has("dress"):
+		return "dress"
+	}
+	return ""
 }
