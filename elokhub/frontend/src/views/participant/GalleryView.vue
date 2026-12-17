@@ -12,28 +12,27 @@ import {
 } from '../../composables/usePhotobooth'
 import type { PhotoItem, ReactionCode } from '../../types/elok'
 import {
-  Flame,
-  Heart,
-  ThumbsUp,
-  Sparkles,
-  Images,
-  Film,
-  Download,
-  Share2,
-  CheckCircle2,
-  Plus,
-  ExternalLink,
-  Camera,
-  LayoutGrid,
-  Search,
-  Calendar,
-  User,
-  BookmarkPlus,
-  BookmarkCheck,
-  Star,
-  X,
-  Tv,
-} from 'lucide-vue-next'
+  PhArrowSquareOut,
+  PhBookmarkSimple,
+  PhCalendarBlank,
+  PhCamera,
+  PhCheckCircle,
+  PhDownloadSimple,
+  PhFilmStrip,
+  PhFlame,
+  PhHeart,
+  PhImages,
+  PhMagnifyingGlass,
+  PhPlus,
+  PhShareNetwork,
+  PhSparkle,
+  PhSquaresFour,
+  PhStar,
+  PhTelevisionSimple,
+  PhThumbsUp,
+  PhUser,
+  PhX,
+} from '@phosphor-icons/vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -341,7 +340,7 @@ onMounted(async () => {
               class="px-3 py-2 rounded-xl elok-purple-grad text-white text-xs font-bold flex items-center gap-1.5 shadow-xs"
               title="Posting Foto Instan"
             >
-              <Camera class="w-4 h-4" /> Posting
+              <PhCamera weight="duotone" class="w-4 h-4" /> Posting
             </button>
             <a
               v-if="eventStore.info?.gdrive_documentation_url"
@@ -350,7 +349,7 @@ onMounted(async () => {
               class="px-2.5 py-2 rounded-xl bg-white border border-[#DCDFF2] text-xs font-bold text-[#661190] flex items-center gap-1 shadow-xs"
               title="Folder Google Drive Utama"
             >
-              <ExternalLink class="w-3.5 h-3.5" /> Drive
+              <PhArrowSquareOut weight="bold" class="w-3.5 h-3.5" /> Drive
             </a>
           </div>
         </header>
@@ -362,7 +361,7 @@ onMounted(async () => {
             class="py-2.5 px-2 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 transition-all"
             :class="viewMode === 'feed' ? 'elok-purple-grad text-white shadow-xs' : 'text-[#6B5B7B]'"
           >
-            <Images class="w-4 h-4 shrink-0" />
+            <PhImages weight="duotone" class="w-4 h-4 shrink-0" />
             <span>Feed IG</span>
           </button>
           <button
@@ -370,7 +369,7 @@ onMounted(async () => {
             class="py-2.5 px-2 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 transition-all"
             :class="viewMode === 'bank' ? 'elok-purple-grad text-white shadow-xs' : 'text-[#6B5B7B]'"
           >
-            <LayoutGrid class="w-4 h-4 shrink-0" />
+            <PhSquaresFour weight="duotone" class="w-4 h-4 shrink-0" />
             <span>Bank Foto</span>
           </button>
           <button
@@ -378,7 +377,7 @@ onMounted(async () => {
             class="py-2.5 px-2 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 transition-all"
             :class="viewMode === 'photobooth' ? 'elok-purple-grad text-white shadow-xs' : 'text-[#6B5B7B]'"
           >
-            <Film class="w-4 h-4 shrink-0" />
+            <PhFilmStrip weight="duotone" class="w-4 h-4 shrink-0" />
             <span>Photobooth</span>
           </button>
         </div>
@@ -415,8 +414,8 @@ onMounted(async () => {
                     v-else
                     class="w-full h-full rounded-full bg-[#F4F2FA] text-[#661190] flex items-center justify-center"
                   >
-                    <Star v-if="cat === 'Sorotan'" class="w-5 h-5" />
-                    <Sparkles v-else class="w-5 h-5" />
+                    <PhStar weight="duotone" v-if="cat === 'Sorotan'" class="w-5 h-5" />
+                    <PhSparkle weight="duotone" v-else class="w-5 h-5" />
                   </div>
                 </div>
               </div>
@@ -435,7 +434,7 @@ onMounted(async () => {
           v-if="feedPhotos.length === 0"
           class="p-8 rounded-3xl bg-white border border-[#DCDFF2] text-center space-y-3 text-xs text-[#6B5B7B] elok-card-in"
         >
-          <Camera class="w-8 h-8 text-[#911CCB] mx-auto" />
+          <PhCamera weight="duotone" class="w-8 h-8 text-[#911CCB] mx-auto" />
           <p>
             Belum ada foto pada momen <strong>{{ activeCategory }}</strong>. Jadilah yang pertama memotret momen!
           </p>
@@ -443,7 +442,7 @@ onMounted(async () => {
             @click="router.push('/instan')"
             class="px-4 py-2.5 rounded-xl elok-purple-grad text-white font-bold inline-flex items-center gap-1.5"
           >
-            <Camera class="w-4 h-4" /> Buka Kamera Instan
+            <PhCamera weight="duotone" class="w-4 h-4" /> Buka Kamera Instan
           </button>
         </div>
 
@@ -508,7 +507,7 @@ onMounted(async () => {
               v-if="ph.is_featured"
               class="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-[#2B0942]/80 backdrop-blur-xs text-[#FDE68A] text-[10px] font-extrabold flex items-center gap-1"
             >
-              <Star class="w-3 h-3 fill-current" /> Sorotan Acara
+              <PhStar weight="fill" class="w-3 h-3" /> Sorotan Acara
             </div>
 
             <!-- Double-tap Floating Heart Burst -->
@@ -516,7 +515,7 @@ onMounted(async () => {
               v-if="burstPhotoId === ph.id"
               class="pointer-events-none absolute inset-0 flex items-center justify-center"
             >
-              <Heart class="w-24 h-24 text-white fill-rose-500 drop-shadow-2xl elok-heart-pop" />
+              <PhHeart weight="fill" class="w-24 h-24 text-white fill-rose-500 drop-shadow-2xl elok-heart-pop" />
             </div>
           </div>
 
@@ -529,7 +528,7 @@ onMounted(async () => {
                   class="px-2.5 py-1.5 rounded-full border text-xs font-bold flex items-center gap-1"
                   :class="ph.my_reaction === 'HEART' ? 'bg-rose-500 text-white border-rose-500 shadow-xs' : 'bg-[#F4F2FA] text-[#661190] border-[#DCDFF2]'"
                 >
-                  <Heart class="w-3.5 h-3.5" :class="ph.my_reaction === 'HEART' ? 'fill-current' : ''" />
+                  <PhHeart :weight="ph.my_reaction === 'HEART' ? 'fill' : 'duotone'" class="w-3.5 h-3.5" />
                   {{ ph.reactions?.HEART || 0 }}
                 </button>
                 <button
@@ -537,21 +536,21 @@ onMounted(async () => {
                   class="px-2.5 py-1.5 rounded-full border text-xs font-bold flex items-center gap-1"
                   :class="ph.my_reaction === 'FIRE' ? 'bg-[#661190] text-white border-[#661190]' : 'bg-[#F4F2FA] text-[#661190] border-[#DCDFF2]'"
                 >
-                  <Flame class="w-3.5 h-3.5" /> {{ ph.reactions?.FIRE || 0 }}
+                  <PhFlame weight="duotone" class="w-3.5 h-3.5" /> {{ ph.reactions?.FIRE || 0 }}
                 </button>
                 <button
                   @click="sendReaction(ph.id, 'CLAP')"
                   class="px-2.5 py-1.5 rounded-full border text-xs font-bold flex items-center gap-1"
                   :class="ph.my_reaction === 'CLAP' ? 'bg-[#661190] text-white border-[#661190]' : 'bg-[#F4F2FA] text-[#661190] border-[#DCDFF2]'"
                 >
-                  <ThumbsUp class="w-3.5 h-3.5" /> {{ ph.reactions?.CLAP || 0 }}
+                  <PhThumbsUp weight="duotone" class="w-3.5 h-3.5" /> {{ ph.reactions?.CLAP || 0 }}
                 </button>
                 <button
                   @click="sendReaction(ph.id, 'SPARKLE')"
                   class="px-2.5 py-1.5 rounded-full border text-xs font-bold flex items-center gap-1"
                   :class="ph.my_reaction === 'SPARKLE' ? 'bg-[#661190] text-white border-[#661190]' : 'bg-[#F4F2FA] text-[#661190] border-[#DCDFF2]'"
                 >
-                  <Sparkles class="w-3.5 h-3.5" /> {{ ph.reactions?.SPARKLE || 0 }}
+                  <PhSparkle weight="duotone" class="w-3.5 h-3.5" /> {{ ph.reactions?.SPARKLE || 0 }}
                 </button>
               </div>
 
@@ -562,22 +561,22 @@ onMounted(async () => {
                   class="px-2 py-1.5 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 text-[11px] font-extrabold flex items-center gap-1"
                   title="Tayangkan Spotlight di Layar Photo Wall"
                 >
-                  <Tv class="w-3.5 h-3.5" /> Wall
+                  <PhTelevisionSimple weight="duotone" class="w-3.5 h-3.5" /> Wall
                 </button>
                 <button
                   @click="downloadSinglePhoto(ph)"
                   class="p-2 rounded-xl bg-[#F4F2FA] text-[#661190] hover:bg-[#E9D5FF]"
                   title="Unduh Foto Asli"
                 >
-                  <Download class="w-4 h-4" />
+                  <PhDownloadSimple weight="bold" class="w-4 h-4" />
                 </button>
                 <button
                   @click="togglePhotoSelection(ph.url); viewMode = 'photobooth'"
                   class="px-2.5 py-1.5 rounded-xl bg-[#F3E8FF] text-[#661190] text-[11px] font-extrabold flex items-center gap-1"
                   title="Masukkan ke Photobooth Strip"
                 >
-                  <BookmarkCheck v-if="selectedUrls.includes(ph.url)" class="w-3.5 h-3.5" />
-                  <BookmarkPlus v-else class="w-3.5 h-3.5" />
+                  <PhBookmarkSimple weight="fill" v-if="selectedUrls.includes(ph.url)" class="w-3.5 h-3.5" />
+                  <PhBookmarkSimple weight="duotone" v-else class="w-3.5 h-3.5" />
                   Strip
                 </button>
               </div>
@@ -634,14 +633,14 @@ onMounted(async () => {
             target="_blank"
             class="w-full py-2.5 rounded-xl bg-[#F5CB5C] text-[#2B0942] text-xs font-extrabold flex items-center justify-center gap-1.5"
           >
-            <ExternalLink class="w-4 h-4" /> Buka Folder Google Drive Resolusi Asli
+            <PhArrowSquareOut weight="bold" class="w-4 h-4" /> Buka Folder Google Drive Resolusi Asli
           </a>
         </div>
 
         <!-- Bank Foto Search & Filters -->
         <div class="bg-white rounded-3xl border border-[#DCDFF2] p-3.5 space-y-2.5 shadow-xs">
           <div class="relative">
-            <Search class="w-4 h-4 text-[#6B5B7B] absolute left-3 top-1/2 -translate-y-1/2" />
+            <PhMagnifyingGlass weight="bold" class="w-4 h-4 text-[#6B5B7B] absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               v-model="bankSearch"
               type="text"
@@ -720,17 +719,17 @@ onMounted(async () => {
                 v-if="totalReactions(ph) > 0"
                 class="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded-md bg-black/60 text-white text-[9px] font-bold flex items-center gap-0.5"
               >
-                <Heart class="w-2.5 h-2.5 fill-rose-400 text-rose-400" /> {{ totalReactions(ph) }}
+                <PhHeart weight="fill" class="w-2.5 h-2.5 fill-rose-400 text-rose-400" /> {{ totalReactions(ph) }}
               </span>
             </div>
 
             <div class="p-2 bg-white space-y-0.5">
               <div class="text-[11px] font-extrabold text-[#2B0942] truncate flex items-center gap-1">
-                <User class="w-3 h-3 text-[#911CCB] shrink-0" />
+                <PhUser weight="duotone" class="w-3 h-3 text-[#911CCB] shrink-0" />
                 <span class="truncate">{{ ph.uploader_name }}</span>
               </div>
               <div class="text-[9px] text-[#6B5B7B] truncate flex items-center gap-1">
-                <Calendar class="w-2.5 h-2.5 shrink-0" />
+                <PhCalendarBlank weight="duotone" class="w-2.5 h-2.5 shrink-0" />
                 <span class="truncate">{{ formatShortDate(ph.created_at) }}</span>
               </div>
             </div>
@@ -744,7 +743,7 @@ onMounted(async () => {
           <div class="flex items-center justify-between gap-2">
             <span class="font-bold text-sm">1. Pilih {{ neededCount }} Foto Terbaik ({{ selectedUrls.length }}/{{ neededCount }})</span>
             <label class="px-3 py-1.5 rounded-xl bg-[#F3E8FF] text-[#661190] font-bold cursor-pointer flex items-center gap-1 shrink-0">
-              <Plus class="w-3.5 h-3.5" /> Dari HP
+              <PhPlus weight="bold" class="w-3.5 h-3.5" /> Dari HP
               <input type="file" accept="image/*" multiple class="hidden" @change="addLocalPhonePhoto" />
             </label>
           </div>
@@ -762,7 +761,7 @@ onMounted(async () => {
                 v-if="selectedUrls.includes(ph.url)"
                 class="absolute inset-0 bg-[#661190]/45 flex items-center justify-center text-white"
               >
-                <CheckCircle2 class="w-6 h-6" />
+                <PhCheckCircle weight="duotone" class="w-6 h-6" />
               </div>
             </button>
           </div>
@@ -839,7 +838,7 @@ onMounted(async () => {
               :disabled="pbRendering"
               class="py-3 px-3 rounded-xl elok-purple-grad text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-md"
             >
-              <Download class="w-4 h-4" />
+              <PhDownloadSimple weight="bold" class="w-4 h-4" />
               Unduh PNG HD
             </button>
             <button
@@ -847,7 +846,7 @@ onMounted(async () => {
               :disabled="pbRendering"
               class="py-3 px-3 rounded-xl bg-[#F3E8FF] text-[#661190] text-xs font-bold flex items-center justify-center gap-1.5"
             >
-              <Share2 class="w-4 h-4" />
+              <PhShareNetwork weight="duotone" class="w-4 h-4" />
               Bagikan
             </button>
           </div>
@@ -885,7 +884,7 @@ onMounted(async () => {
               </div>
             </div>
             <button @click="activeLightboxPhoto = null" class="p-1.5 rounded-xl bg-[#F4F2FA] text-[#2B0942]">
-              <X class="w-4 h-4" />
+              <PhX weight="bold" class="w-4 h-4" />
             </button>
           </div>
 
@@ -896,10 +895,10 @@ onMounted(async () => {
                 #{{ activeLightboxPhoto.category }}
               </span>
               <span class="px-2 py-0.5 rounded-full bg-[#F4F2FA] text-[#2B0942] font-bold flex items-center gap-1">
-                <Calendar class="w-3 h-3 text-[#911CCB]" /> {{ formatPhotoDate(activeLightboxPhoto.created_at) }}
+                <PhCalendarBlank weight="duotone" class="w-3 h-3 text-[#911CCB]" /> {{ formatPhotoDate(activeLightboxPhoto.created_at) }}
               </span>
               <span class="px-2 py-0.5 rounded-full bg-[#F4F2FA] text-[#2B0942] font-bold flex items-center gap-1">
-                <User class="w-3 h-3 text-[#911CCB]" /> {{ activeLightboxPhoto.source_type === 'OFFICIAL_FG' ? 'Dokumentasi Resmi' : 'Kamera Instan' }}
+                <PhUser weight="duotone" class="w-3 h-3 text-[#911CCB]" /> {{ activeLightboxPhoto.source_type === 'OFFICIAL_FG' ? 'Dokumentasi Resmi' : 'Kamera Instan' }}
               </span>
             </div>
 
@@ -913,28 +912,28 @@ onMounted(async () => {
                 class="px-2.5 py-1.5 rounded-full border font-bold flex items-center gap-1"
                 :class="activeLightboxPhoto.my_reaction === 'HEART' ? 'bg-rose-500 text-white border-rose-500' : 'bg-[#F4F2FA] text-[#661190] border-[#DCDFF2]'"
               >
-                <Heart class="w-3.5 h-3.5" /> {{ activeLightboxPhoto.reactions?.HEART || 0 }}
+                <PhHeart weight="duotone" class="w-3.5 h-3.5" /> {{ activeLightboxPhoto.reactions?.HEART || 0 }}
               </button>
               <button
                 @click="sendReaction(activeLightboxPhoto.id, 'FIRE')"
                 class="px-2.5 py-1.5 rounded-full border font-bold flex items-center gap-1"
                 :class="activeLightboxPhoto.my_reaction === 'FIRE' ? 'bg-[#661190] text-white border-[#661190]' : 'bg-[#F4F2FA] text-[#661190] border-[#DCDFF2]'"
               >
-                <Flame class="w-3.5 h-3.5" /> {{ activeLightboxPhoto.reactions?.FIRE || 0 }}
+                <PhFlame weight="duotone" class="w-3.5 h-3.5" /> {{ activeLightboxPhoto.reactions?.FIRE || 0 }}
               </button>
               <button
                 @click="sendReaction(activeLightboxPhoto.id, 'CLAP')"
                 class="px-2.5 py-1.5 rounded-full border font-bold flex items-center gap-1"
                 :class="activeLightboxPhoto.my_reaction === 'CLAP' ? 'bg-[#661190] text-white border-[#661190]' : 'bg-[#F4F2FA] text-[#661190] border-[#DCDFF2]'"
               >
-                <ThumbsUp class="w-3.5 h-3.5" /> {{ activeLightboxPhoto.reactions?.CLAP || 0 }}
+                <PhThumbsUp weight="duotone" class="w-3.5 h-3.5" /> {{ activeLightboxPhoto.reactions?.CLAP || 0 }}
               </button>
               <button
                 @click="sendReaction(activeLightboxPhoto.id, 'SPARKLE')"
                 class="px-2.5 py-1.5 rounded-full border font-bold flex items-center gap-1"
                 :class="activeLightboxPhoto.my_reaction === 'SPARKLE' ? 'bg-[#661190] text-white border-[#661190]' : 'bg-[#F4F2FA] text-[#661190] border-[#DCDFF2]'"
               >
-                <Sparkles class="w-3.5 h-3.5" /> {{ activeLightboxPhoto.reactions?.SPARKLE || 0 }}
+                <PhSparkle weight="duotone" class="w-3.5 h-3.5" /> {{ activeLightboxPhoto.reactions?.SPARKLE || 0 }}
               </button>
             </div>
 
@@ -944,19 +943,19 @@ onMounted(async () => {
                 @click="spotlightToWall(activeLightboxPhoto)"
                 class="w-full py-2.5 rounded-xl bg-[#F5CB5C] text-[#2B0942] font-extrabold flex items-center justify-center gap-1.5"
               >
-                <Tv class="w-4 h-4" /> Tayangkan Spotlight ke Photo Wall
+                <PhTelevisionSimple weight="duotone" class="w-4 h-4" /> Tayangkan Spotlight ke Photo Wall
               </button>
               <button
                 @click="downloadSinglePhoto(activeLightboxPhoto)"
                 class="flex-1 py-2.5 rounded-xl bg-[#F4F2FA] text-[#661190] font-extrabold flex items-center justify-center gap-1.5"
               >
-                <Download class="w-4 h-4" /> Unduh Foto
+                <PhDownloadSimple weight="bold" class="w-4 h-4" /> Unduh Foto
               </button>
               <button
                 @click="togglePhotoSelection(activeLightboxPhoto.url); activeLightboxPhoto = null; viewMode = 'photobooth'"
                 class="flex-1 py-2.5 rounded-xl elok-purple-grad text-white font-extrabold flex items-center justify-center gap-1.5"
               >
-                <BookmarkPlus class="w-4 h-4" /> Pilih ke Photobooth
+                <PhBookmarkSimple weight="duotone" class="w-4 h-4" /> Pilih ke Photobooth
               </button>
             </div>
           </div>

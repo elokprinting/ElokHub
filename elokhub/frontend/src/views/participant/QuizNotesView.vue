@@ -5,19 +5,19 @@ import { useEventStore } from '../../stores/event'
 import { apiRequest } from '../../api/client'
 import type { QuizPayload } from '../../types/elok'
 import {
-  Trophy,
-  NotebookPen,
-  Sparkles,
-  CheckCircle2,
-  Timer,
-  Send,
-  Pencil,
-  Trash2,
-  Download,
-  X,
-  RefreshCw,
-  WifiOff,
-} from 'lucide-vue-next'
+  PhArrowsClockwise,
+  PhCheckCircle,
+  PhDownloadSimple,
+  PhNotePencil,
+  PhPaperPlaneRight,
+  PhPencilSimple,
+  PhSparkle,
+  PhTimer,
+  PhTrash,
+  PhTrophy,
+  PhWifiSlash,
+  PhX,
+} from '@phosphor-icons/vue'
 
 const participantStore = useParticipantStore()
 const eventStore = useEventStore()
@@ -246,14 +246,14 @@ onUnmounted(() => {
             class="py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all"
             :class="activeTab === 'quiz' ? 'elok-purple-grad text-white shadow-xs' : 'text-[#6B5B7B]'"
           >
-            <Trophy class="w-4 h-4" /> Quiz Recall
+            <PhTrophy weight="duotone" class="w-4 h-4" /> Quiz Recall
           </button>
           <button
             @click="activeTab = 'notes'"
             class="py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all"
             :class="activeTab === 'notes' ? 'elok-purple-grad text-white shadow-xs' : 'text-[#6B5B7B]'"
           >
-            <NotebookPen class="w-4 h-4" /> Catatan &amp; Resolusi
+            <PhNotePencil weight="duotone" class="w-4 h-4" /> Catatan &amp; Resolusi
           </button>
         </div>
       </div>
@@ -269,7 +269,7 @@ onUnmounted(() => {
           class="p-6 rounded-2xl bg-white border border-[#DCDFF2] text-center space-y-2.5 shadow-xs"
         >
           <div class="w-12 h-12 rounded-2xl bg-[#F3E8FF] text-[#661190] flex items-center justify-center mx-auto">
-            <Trophy class="w-6 h-6" />
+            <PhTrophy weight="duotone" class="w-6 h-6" />
           </div>
           <h2 class="text-sm font-extrabold">Menunggu Quiz Recall Dimulai</h2>
           <p class="text-xs text-[#6B5B7B]">
@@ -290,7 +290,7 @@ onUnmounted(() => {
               {{ quizData.state.status === 'QUESTION_OPEN' ? 'SOAL DIBUKA' : 'KUNCI JAWABAN' }}
             </span>
             <span class="px-2.5 py-1 rounded-full bg-[#F3E8FF] text-[#661190] font-bold flex items-center gap-1 tabular-nums">
-              <Timer class="w-3.5 h-3.5" /> {{ remainingSec }}d
+              <PhTimer weight="duotone" class="w-3.5 h-3.5" /> {{ remainingSec }}d
             </span>
           </div>
 
@@ -326,7 +326,7 @@ onUnmounted(() => {
                   {{ quizData.active_question[`option_${opt.toLowerCase()}` as 'option_a' | 'option_b' | 'option_c' | 'option_d'] }}
                 </span>
               </span>
-              <CheckCircle2 v-if="quizData.my_answer === opt" class="w-4 h-4 shrink-0" />
+              <PhCheckCircle weight="duotone" v-if="quizData.my_answer === opt" class="w-4 h-4 shrink-0" />
             </button>
           </div>
 
@@ -348,7 +348,7 @@ onUnmounted(() => {
           class="md:col-span-5 p-4 sm:p-5 rounded-2xl bg-white border border-[#DCDFF2] space-y-2.5 shadow-xs"
         >
           <h3 class="text-sm font-bold text-[#2B0942] flex items-center gap-2">
-            <Trophy class="w-4 h-4 text-[#911CCB]" /> Klasemen Sementara
+            <PhTrophy weight="duotone" class="w-4 h-4 text-[#911CCB]" /> Klasemen Sementara
           </h3>
           <div
             v-for="row in quizData.leaderboard"
@@ -371,7 +371,7 @@ onUnmounted(() => {
           v-else-if="quizData.state.status === 'LEADERBOARD'"
           class="md:col-span-5 p-5 rounded-2xl bg-white border border-[#DCDFF2] text-center text-xs text-[#6B5B7B] shadow-xs"
         >
-          <Trophy class="w-6 h-6 text-[#911CCB] mx-auto mb-1.5 opacity-60" />
+          <PhTrophy weight="duotone" class="w-6 h-6 text-[#911CCB] mx-auto mb-1.5 opacity-60" />
           <div class="font-bold text-[#2B0942]">Klasemen Sementara</div>
           <p class="mt-1">Belum ada skor jawaban yang tercatat untuk sesi kuis ini.</p>
         </div>
@@ -385,7 +385,7 @@ onUnmounted(() => {
       >
         <template v-if="quizLoadErr">
           <div class="w-12 h-12 rounded-2xl bg-[#F3E8FF] text-[#661190] flex items-center justify-center mx-auto">
-            <WifiOff class="w-6 h-6" />
+            <PhWifiSlash weight="duotone" class="w-6 h-6" />
           </div>
           <h2 class="text-sm font-extrabold">Quiz belum bisa dimuat</h2>
           <p class="text-xs text-[#6B5B7B]">{{ quizLoadErr }}</p>
@@ -394,7 +394,7 @@ onUnmounted(() => {
             :disabled="quizLoading"
             class="px-4 py-2 rounded-xl elok-purple-grad text-white text-xs font-bold inline-flex items-center gap-1.5 disabled:opacity-60"
           >
-            <RefreshCw class="w-3.5 h-3.5" :class="quizLoading ? 'animate-spin' : ''" />
+            <PhArrowsClockwise weight="bold" class="w-3.5 h-3.5" :class="quizLoading ? 'animate-spin' : ''" />
             {{ quizLoading ? 'Memuat…' : 'Coba Lagi' }}
           </button>
         </template>
@@ -415,7 +415,7 @@ onUnmounted(() => {
         <!-- Resolution 2027 Card -->
         <div class="md:col-span-5 p-4 sm:p-5 rounded-2xl elok-deep-grad text-white space-y-3 shadow-md">
           <div class="flex items-center gap-2 text-xs font-bold text-[#FDE68A]">
-            <Sparkles class="w-4 h-4" />
+            <PhSparkle weight="duotone" class="w-4 h-4" />
             KARTU RESOLUSI &amp; KOMITMEN 2027
           </div>
           <textarea
@@ -430,7 +430,7 @@ onUnmounted(() => {
             :disabled="savingNote"
             class="w-full py-2.5 rounded-xl bg-[#F5CB5C] text-[#2B0942] text-xs font-extrabold flex items-center justify-center gap-1.5"
           >
-            <Send class="w-4 h-4" /> Kirim ke Dinding Resolusi
+            <PhPaperPlaneRight weight="duotone" class="w-4 h-4" /> Kirim ke Dinding Resolusi
           </button>
         </div>
 
@@ -444,7 +444,7 @@ onUnmounted(() => {
               @click="downloadNotesTxt"
               class="px-2.5 py-1.5 rounded-lg bg-[#F3E8FF] text-[#661190] font-bold flex items-center gap-1 text-[11px]"
             >
-              <Download class="w-3.5 h-3.5" /> Unduh .TXT
+              <PhDownloadSimple weight="bold" class="w-3.5 h-3.5" /> Unduh .TXT
             </button>
           </div>
           <select v-model="sessionRef" class="w-full p-2.5 rounded-xl border border-[#DCDFF2] bg-[#F4F2FA] font-semibold">
@@ -474,7 +474,7 @@ onUnmounted(() => {
               @click="cancelEditNote"
               class="px-3.5 py-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2] text-[#6B5B7B] font-bold flex items-center gap-1"
             >
-              <X class="w-3.5 h-3.5" /> Batal
+              <PhX weight="bold" class="w-3.5 h-3.5" /> Batal
             </button>
           </div>
 
@@ -491,7 +491,7 @@ onUnmounted(() => {
                   class="p-1.5 rounded-lg text-[#661190] hover:bg-white"
                   title="Edit catatan"
                 >
-                  <Pencil class="w-3.5 h-3.5" />
+                  <PhPencilSimple weight="duotone" class="w-3.5 h-3.5" />
                 </button>
                 <button
                   type="button"
@@ -499,7 +499,7 @@ onUnmounted(() => {
                   class="p-1.5 rounded-lg text-rose-600 hover:bg-white"
                   title="Hapus catatan"
                 >
-                  <Trash2 class="w-3.5 h-3.5" />
+                  <PhTrash weight="duotone" class="w-3.5 h-3.5" />
                 </button>
               </div>
             </div>

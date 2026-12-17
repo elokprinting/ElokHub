@@ -9,12 +9,11 @@ import elokOfficialLogo from '../../assets/brand/elok_official_logo.png'
 import xpansionHeroImg from '../../assets/brand/xpansion_hero.png'
 import type { PPTDeck, PPTSlide, QuizPayload, WallConfig, WallSpotlightPayload } from '../../types/elok'
 import {
-  Sparkles,
-  Timer,
-  AlertTriangle,
-  Users,
-  CalendarClock,
-} from 'lucide-vue-next'
+  PhClockCountdown,
+  PhTimer,
+  PhUsers,
+  PhWarning,
+} from '@phosphor-icons/vue'
 
 const eventStore = useEventStore()
 const nowMs = ref(Date.now())
@@ -298,7 +297,7 @@ onUnmounted(() => {
               <div class="font-ppt-num gold-metallic-shimmer text-2xl md:text-3xl font-extrabold">08.10 WIB</div>
             </div>
             <div class="text-left flex items-center gap-2.5">
-              <Users class="w-6 h-6 text-[#F5CB5C]" />
+              <PhUsers weight="duotone" class="w-6 h-6 text-[#F5CB5C]" />
               <div>
                 <div class="text-[11px] uppercase tracking-widest text-[#B6C0EA] flex items-center gap-1.5">
                   <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
@@ -409,7 +408,7 @@ onUnmounted(() => {
             <div class="lux-rise p-5 rounded-2xl bg-[#070A24]/90 border border-[#6D79B8]/40 space-y-3" style="--d: 640ms">
               <div class="flex items-center justify-between">
                 <span class="text-xs font-bold tracking-widest uppercase text-[#B6C0EA] flex items-center gap-1.5">
-                  <Timer class="w-4 h-4 text-[#F5CB5C]" />
+                  <PhTimer weight="duotone" class="w-4 h-4 text-[#F5CB5C]" />
                   Sisa Waktu Sesi · <span class="text-[#FDE68A]">{{ timer.status }}</span>
                 </span>
                 <span
@@ -432,7 +431,7 @@ onUnmounted(() => {
                   :key="timer.flash_cue_text"
                   class="p-3 rounded-xl bg-[#FB4E6B] text-white text-sm font-extrabold flex items-center gap-2 shadow-lg"
                 >
-                  <AlertTriangle class="w-4 h-4 shrink-0" />
+                  <PhWarning weight="duotone" class="w-4 h-4 shrink-0" />
                   {{ timer.flash_cue_text }}
                 </div>
               </Transition>
@@ -444,7 +443,7 @@ onUnmounted(() => {
             <Transition name="attr-luxury" mode="out-in">
               <div :key="nextRundown?.id || 'next'" class="space-y-4">
                 <div class="text-xs font-extrabold tracking-widest uppercase text-[#67E8F9] flex items-center gap-1.5">
-                  <CalendarClock class="w-4 h-4" /> BERIKUTNYA
+                  <PhClockCountdown weight="duotone" class="w-4 h-4" /> BERIKUTNYA
                 </div>
                 <h2 class="text-2xl font-extrabold text-white leading-snug">
                   {{ nextRundown?.public_title || nextRundown?.title || 'Sesi Selanjutnya' }}
@@ -559,7 +558,7 @@ onUnmounted(() => {
               :key="timer.flash_cue_text"
               class="max-w-2xl mx-auto p-4 rounded-2xl bg-[#FB4E6B] text-white text-2xl font-extrabold flex items-center justify-center gap-3 shadow-2xl"
             >
-              <AlertTriangle class="w-7 h-7 shrink-0" />
+              <PhWarning weight="duotone" class="w-7 h-7 shrink-0" />
               {{ timer.flash_cue_text }}
             </div>
           </Transition>

@@ -6,17 +6,16 @@ import { useEventStore } from '../../stores/event'
 import { useInstanCamera } from '../../composables/useInstanCamera'
 import { apiRequest } from '../../api/client'
 import {
-  X,
-  LayoutGrid,
-  Images,
-  Timer,
-  RefreshCw,
-  Send,
-  Trash2,
-  Sparkles,
-  ImagePlus,
-  Camera,
-} from 'lucide-vue-next'
+  PhArrowsClockwise,
+  PhCamera,
+  PhImages,
+  PhPaperPlaneRight,
+  PhSparkle,
+  PhSquaresFour,
+  PhTimer,
+  PhTrash,
+  PhX,
+} from '@phosphor-icons/vue'
 
 const router = useRouter()
 const participantStore = useParticipantStore()
@@ -135,7 +134,7 @@ onMounted(async () => {
         class="w-10 h-10 rounded-full bg-white/10 flex items-center justify-center hover:bg-white/20"
         title="Kembali ke Pass"
       >
-        <X class="w-5 h-5" />
+        <PhX weight="bold" class="w-5 h-5" />
       </button>
 
       <div class="text-center">
@@ -149,14 +148,14 @@ onMounted(async () => {
           class="w-10 h-10 rounded-xl bg-white/10 flex items-center justify-center hover:bg-white/20"
           title="Bank Foto Semua Peserta"
         >
-          <LayoutGrid class="w-5 h-5" />
+          <PhSquaresFour weight="duotone" class="w-5 h-5" />
         </button>
         <button
           @click="router.push('/galeri')"
           class="relative w-10 h-10 rounded-full elok-purple-grad flex items-center justify-center shadow-md"
           title="Feed Instagram & Galeri"
         >
-          <Images class="w-4 h-4" />
+          <PhImages weight="duotone" class="w-4 h-4" />
           <span
             class="absolute -top-1.5 -right-1.5 px-1.5 py-0.5 rounded-full bg-[#FB4E6B] text-[10px] font-extrabold leading-none"
           >
@@ -209,13 +208,13 @@ onMounted(async () => {
           v-if="!capturedUrl && cam.cameraError.value"
           class="absolute inset-0 z-20 p-6 flex flex-col items-center justify-center text-center bg-[#171222]/95 space-y-3"
         >
-          <Camera class="w-8 h-8 text-[#AF6CDA]" />
+          <PhCamera weight="duotone" class="w-8 h-8 text-[#AF6CDA]" />
           <p class="text-xs text-[#E9D5FF] leading-relaxed">{{ cam.cameraError.value }}</p>
           <button
             @click="fileInputEl?.click()"
             class="px-4 py-2.5 rounded-xl elok-purple-grad text-xs font-bold flex items-center gap-1.5"
           >
-            <ImagePlus class="w-4 h-4" /> Pilih Foto dari Galeri HP
+            <PhImages weight="duotone" class="w-4 h-4" /> Pilih Foto dari Galeri HP
           </button>
         </div>
       </div>
@@ -239,14 +238,14 @@ onMounted(async () => {
               @click="discardCapture"
               class="px-4 py-2.5 rounded-2xl bg-white/10 hover:bg-white/20 text-xs font-bold flex items-center gap-1.5"
             >
-              <Trash2 class="w-4 h-4" /> Ulangi
+              <PhTrash weight="duotone" class="w-4 h-4" /> Ulangi
             </button>
             <button
               @click="uploadInstan"
               :disabled="uploading"
               class="flex-1 py-2.5 px-4 rounded-2xl elok-purple-grad text-xs font-bold flex items-center justify-center gap-1.5 shadow-lg disabled:opacity-60"
             >
-              <Send class="w-4 h-4" />
+              <PhPaperPlaneRight weight="duotone" class="w-4 h-4" />
               {{ uploading ? 'Mengirim...' : 'Posting ke Feed' }}
             </button>
           </div>
@@ -263,7 +262,7 @@ onMounted(async () => {
           :class="cam.timerEnabled.value ? 'bg-[#911CCB] text-white shadow-md' : 'bg-white/10 text-white/80'"
           title="Timer 3 Detik"
         >
-          <Timer class="w-5 h-5" />
+          <PhTimer weight="duotone" class="w-5 h-5" />
         </button>
 
         <button
@@ -279,7 +278,7 @@ onMounted(async () => {
           class="w-11 h-11 rounded-full bg-white/10 flex items-center justify-center text-white/90 hover:bg-white/20"
           title="Putar Kamera"
         >
-          <RefreshCw class="w-5 h-5" />
+          <PhArrowsClockwise weight="bold" class="w-5 h-5" />
         </button>
       </div>
 
@@ -295,14 +294,14 @@ onMounted(async () => {
       <div class="w-full space-y-2">
         <div class="flex items-center justify-between px-1 text-[11px] text-white/65">
           <span class="flex items-center gap-1 font-semibold">
-            <Sparkles class="w-3.5 h-3.5 text-[#FDE68A]" /> Tag Momen Posting
+            <PhSparkle weight="duotone" class="w-3.5 h-3.5 text-[#FDE68A]" /> Tag Momen Posting
           </span>
           <button
             v-if="!capturedUrl"
             @click="fileInputEl?.click()"
             class="text-[#E9D5FF] font-bold flex items-center gap-1 hover:text-white"
           >
-            <ImagePlus class="w-3.5 h-3.5" /> Ambil dari Galeri HP
+            <PhImages weight="duotone" class="w-3.5 h-3.5" /> Ambil dari Galeri HP
           </button>
         </div>
 

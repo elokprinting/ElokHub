@@ -3,14 +3,14 @@ import { ref } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useAdminStore } from '../../stores/admin'
 import {
-  ShieldCheck,
-  LockKeyhole,
-  ArrowLeft,
-  MonitorPlay,
-  SlidersHorizontal,
-  CalendarCheck,
-  Camera,
-} from 'lucide-vue-next'
+  PhArrowLeft,
+  PhCalendarCheck,
+  PhCamera,
+  PhLockKey,
+  PhMonitorPlay,
+  PhShieldCheck,
+  PhSlidersHorizontal,
+} from '@phosphor-icons/vue'
 
 const router = useRouter()
 const route = useRoute()
@@ -57,10 +57,10 @@ async function handleLogin() {
     <div class="w-full max-w-md rounded-3xl bg-white border border-[#DCDFF2] p-6 shadow-xl space-y-5">
       <div class="flex items-center justify-between">
         <div class="w-11 h-11 rounded-2xl elok-purple-grad text-white flex items-center justify-center shadow-xs">
-          <ShieldCheck class="w-6 h-6" />
+          <PhShieldCheck weight="duotone" class="w-6 h-6" />
         </div>
         <RouterLink to="/" class="text-xs font-bold text-[#6B5B7B] hover:text-[#661190] flex items-center gap-1">
-          <ArrowLeft class="w-3.5 h-3.5" /> Kembali
+          <PhArrowLeft weight="bold" class="w-3.5 h-3.5" /> Kembali
         </RouterLink>
       </div>
 
@@ -80,7 +80,7 @@ async function handleLogin() {
             class="p-2.5 rounded-2xl border font-bold flex flex-col items-center justify-center gap-1 transition-all"
             :class="targetWorkspace === 'acara' ? 'elok-purple-grad text-white border-transparent shadow-sm' : 'bg-[#F4F2FA] border-[#DCDFF2] text-[#6B5B7B] hover:border-[#911CCB]'"
           >
-            <CalendarCheck class="w-4 h-4" />
+            <PhCalendarCheck weight="duotone" class="w-4 h-4" />
             <span>Acara</span>
           </button>
           <button
@@ -89,7 +89,7 @@ async function handleLogin() {
             class="p-2.5 rounded-2xl border font-bold flex flex-col items-center justify-center gap-1 transition-all"
             :class="targetWorkspace === 'operator' ? 'elok-purple-grad text-white border-transparent shadow-sm' : 'bg-[#F4F2FA] border-[#DCDFF2] text-[#6B5B7B] hover:border-[#911CCB]'"
           >
-            <MonitorPlay class="w-4 h-4" />
+            <PhMonitorPlay weight="duotone" class="w-4 h-4" />
             <span>Operator</span>
           </button>
           <button
@@ -98,7 +98,7 @@ async function handleLogin() {
             class="p-2.5 rounded-2xl border font-bold flex flex-col items-center justify-center gap-1 transition-all"
             :class="targetWorkspace === 'dokumentasi' ? 'elok-purple-grad text-white border-transparent shadow-sm' : 'bg-[#F4F2FA] border-[#DCDFF2] text-[#6B5B7B] hover:border-[#911CCB]'"
           >
-            <Camera class="w-4 h-4" />
+            <PhCamera weight="duotone" class="w-4 h-4" />
             <span>Dokumentasi</span>
           </button>
           <button
@@ -107,13 +107,13 @@ async function handleLogin() {
             class="p-2.5 rounded-2xl border font-bold flex flex-col items-center justify-center gap-1 transition-all"
             :class="targetWorkspace === 'admin' ? 'elok-purple-grad text-white border-transparent shadow-sm' : 'bg-[#F4F2FA] border-[#DCDFF2] text-[#6B5B7B] hover:border-[#911CCB]'"
           >
-            <SlidersHorizontal class="w-4 h-4" />
+            <PhSlidersHorizontal weight="duotone" class="w-4 h-4" />
             <span>Semua</span>
           </button>
         </div>
 
         <div class="relative">
-          <LockKeyhole class="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[#911CCB]" />
+          <PhLockKey weight="duotone" class="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[#911CCB]" />
           <input
             v-model="passcode"
             type="password"

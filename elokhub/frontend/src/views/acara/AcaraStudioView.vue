@@ -6,37 +6,37 @@ import { useAdminStore } from '../../stores/admin'
 import { useEventStore } from '../../stores/event'
 import { apiRequest } from '../../api/client'
 import {
-  CalendarCheck,
-  Users,
-  KeyRound,
-  ClipboardCheck,
-  LayoutGrid,
-  MonitorPlay,
-  SlidersHorizontal,
-  LogOut,
-  QrCode,
-  Download,
-  UploadCloud,
-  FileSpreadsheet,
-  Search,
-  Plus,
-  Pencil,
-  Trash2,
-  CheckCircle2,
-  Circle,
-  Play,
-  SkipForward,
-  Clock,
-  Megaphone,
-  PackageCheck,
-  Building2,
-  ShieldCheck,
-  Timer,
-  AlertTriangle,
-  X,
-  RefreshCw,
-  Camera,
-} from 'lucide-vue-next'
+  PhArrowsClockwise,
+  PhBuildings,
+  PhCalendarCheck,
+  PhCamera,
+  PhCheckCircle,
+  PhCircle,
+  PhClipboardText,
+  PhClock,
+  PhCloudArrowUp,
+  PhDownloadSimple,
+  PhFileXls,
+  PhKey,
+  PhMagnifyingGlass,
+  PhMegaphone,
+  PhMonitorPlay,
+  PhPackage,
+  PhPencilSimple,
+  PhPlay,
+  PhPlus,
+  PhQrCode,
+  PhShieldCheck,
+  PhSignOut,
+  PhSkipForward,
+  PhSlidersHorizontal,
+  PhSquaresFour,
+  PhTimer,
+  PhTrash,
+  PhUsers,
+  PhWarning,
+  PhX,
+} from '@phosphor-icons/vue'
 
 const router = useRouter()
 const adminStore = useAdminStore()
@@ -790,7 +790,7 @@ onUnmounted(() => {
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div class="flex items-center gap-3 min-w-0">
             <div class="w-11 h-11 rounded-2xl elok-purple-grad text-white flex items-center justify-center shrink-0 shadow-sm">
-              <CalendarCheck class="w-5 h-5" />
+              <PhCalendarCheck weight="duotone" class="w-5 h-5" />
             </div>
             <div class="min-w-0">
               <div class="text-[11px] font-extrabold tracking-wider uppercase text-[#911CCB]">
@@ -806,31 +806,31 @@ onUnmounted(() => {
               class="px-3 py-2 rounded-xl border border-[#DCDFF2] bg-white hover:bg-[#F4F2FA] text-[#661190] text-xs font-bold flex items-center gap-1.5"
               title="Muat ulang data"
             >
-              <RefreshCw class="w-3.5 h-3.5" /> Sync
+              <PhArrowsClockwise weight="bold" class="w-3.5 h-3.5" /> Sync
             </button>
             <RouterLink
               to="/operator"
               class="px-3 py-2 rounded-xl bg-[#F4F2FA] hover:bg-[#E9D5FF]/60 text-[#661190] text-xs font-bold flex items-center gap-1.5"
             >
-              <MonitorPlay class="w-4 h-4" /> Operator Studio
+              <PhMonitorPlay weight="duotone" class="w-4 h-4" /> Operator Studio
             </RouterLink>
             <RouterLink
               to="/dokumentasi"
               class="px-3 py-2 rounded-xl bg-[#F4F2FA] hover:bg-[#E9D5FF]/60 text-[#661190] text-xs font-bold flex items-center gap-1.5"
             >
-              <Camera class="w-4 h-4" /> Dokumentasi
+              <PhCamera weight="duotone" class="w-4 h-4" /> Dokumentasi
             </RouterLink>
             <RouterLink
               to="/admin"
               class="px-3 py-2 rounded-xl bg-[#F4F2FA] hover:bg-[#E9D5FF]/60 text-[#661190] text-xs font-bold flex items-center gap-1.5"
             >
-              <SlidersHorizontal class="w-4 h-4" /> Semua Panel
+              <PhSlidersHorizontal weight="duotone" class="w-4 h-4" /> Semua Panel
             </RouterLink>
             <button
               @click="handleLogout"
               class="px-3 py-2 rounded-xl border border-[#DCDFF2] hover:bg-rose-50 hover:text-rose-700 text-[#6B5B7B] text-xs font-bold flex items-center gap-1.5"
             >
-              <LogOut class="w-4 h-4" /> Keluar
+              <PhSignOut weight="duotone" class="w-4 h-4" /> Keluar
             </button>
           </div>
         </div>
@@ -842,7 +842,7 @@ onUnmounted(() => {
               class="px-3 py-1.5 rounded-xl font-bold flex items-center gap-1.5"
               :class="quorumReached ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'"
             >
-              <Users class="w-3.5 h-3.5" />
+              <PhUsers weight="duotone" class="w-3.5 h-3.5" />
               {{
                 quorumReached
                   ? `Kuorum 50% Pembukaan Tercapai (${morningCount}/${totalPax} hadir)`
@@ -850,7 +850,7 @@ onUnmounted(() => {
               }}
             </span>
             <span class="px-3 py-1.5 rounded-xl bg-[#F4F2FA] text-[#661190] font-bold flex items-center gap-1.5">
-              <Timer class="w-3.5 h-3.5" />
+              <PhTimer weight="duotone" class="w-3.5 h-3.5" />
               Operator Timer: {{ eventStore.timer.session_title || 'Standby' }} ({{ eventStore.timer.status }})
             </span>
           </div>
@@ -860,8 +860,8 @@ onUnmounted(() => {
             class="px-3 py-1.5 rounded-xl font-bold flex items-center gap-1.5"
             :class="statusIsError ? 'bg-rose-100 text-rose-800' : 'bg-emerald-100 text-emerald-800'"
           >
-            <AlertTriangle v-if="statusIsError" class="w-3.5 h-3.5 shrink-0" />
-            <CheckCircle2 v-else class="w-3.5 h-3.5 shrink-0" />
+            <PhWarning weight="duotone" v-if="statusIsError" class="w-3.5 h-3.5 shrink-0" />
+            <PhCheckCircle weight="duotone" v-else class="w-3.5 h-3.5 shrink-0" />
             {{ statusMsg }}
           </div>
         </div>
@@ -875,7 +875,7 @@ onUnmounted(() => {
         >
           <div class="flex items-center justify-between text-[#6B5B7B] font-semibold">
             <span>Presensi Pagi &amp; Kuorum</span>
-            <Users class="w-4 h-4 text-[#661190]" />
+            <PhUsers weight="duotone" class="w-4 h-4 text-[#661190]" />
           </div>
           <div class="text-2xl font-black text-[#661190] tabular-nums">
             {{ morningCount }} <span class="text-sm font-bold text-[#6B5B7B]">/ {{ totalPax }}</span>
@@ -895,7 +895,7 @@ onUnmounted(() => {
         >
           <div class="flex items-center justify-between text-[#6B5B7B] font-semibold">
             <span>Presensi Malam &amp; ATK</span>
-            <PackageCheck class="w-4 h-4 text-[#911CCB]" />
+            <PhPackage weight="duotone" class="w-4 h-4 text-[#911CCB]" />
           </div>
           <div class="flex items-baseline gap-3">
             <div class="text-2xl font-black text-[#911CCB] tabular-nums">
@@ -919,7 +919,7 @@ onUnmounted(() => {
         >
           <div class="flex items-center justify-between text-[#6B5B7B] font-semibold">
             <span>Kunci 17 Kamar (17.00)</span>
-            <KeyRound class="w-4 h-4 text-[#661190]" />
+            <PhKey weight="duotone" class="w-4 h-4 text-[#661190]" />
           </div>
           <div class="text-2xl font-black text-[#661190] tabular-nums">
             {{ adminStore.dashboard?.handed_rooms || 0 }}
@@ -939,7 +939,7 @@ onUnmounted(() => {
         >
           <div class="flex items-center justify-between text-[#6B5B7B] font-semibold">
             <span>Checklist Rundown &amp; ASTON</span>
-            <ClipboardCheck class="w-4 h-4 text-[#661190]" />
+            <PhClipboardText weight="duotone" class="w-4 h-4 text-[#661190]" />
           </div>
           <div class="flex items-baseline gap-3">
             <div class="text-2xl font-black text-[#661190] tabular-nums">
@@ -965,35 +965,35 @@ onUnmounted(() => {
           class="px-4 py-2.5 rounded-xl text-xs font-extrabold flex items-center justify-center sm:justify-start gap-2 transition-all shrink-0"
           :class="activeTab === 'attendance' ? 'elok-purple-grad text-white shadow-sm' : 'text-[#6B5B7B] hover:bg-[#F4F2FA] hover:text-[#2B0942]'"
         >
-          <QrCode class="w-4 h-4 shrink-0" /> Presensi, ATK &amp; QR
+          <PhQrCode weight="duotone" class="w-4 h-4 shrink-0" /> Presensi, ATK &amp; QR
         </button>
         <button
           @click="activeTab = 'rundown'"
           class="px-4 py-2.5 rounded-xl text-xs font-extrabold flex items-center justify-center sm:justify-start gap-2 transition-all shrink-0"
           :class="activeTab === 'rundown' ? 'elok-purple-grad text-white shadow-sm' : 'text-[#6B5B7B] hover:bg-[#F4F2FA] hover:text-[#2B0942]'"
         >
-          <Clock class="w-4 h-4 shrink-0" /> Checklist Rundown ({{ rundownStats.done }}/{{ rundownStats.total }})
+          <PhClock weight="duotone" class="w-4 h-4 shrink-0" /> Checklist Rundown ({{ rundownStats.done }}/{{ rundownStats.total }})
         </button>
         <button
           @click="activeTab = 'seating'"
           class="px-4 py-2.5 rounded-xl text-xs font-extrabold flex items-center justify-center sm:justify-start gap-2 transition-all shrink-0"
           :class="activeTab === 'seating' ? 'elok-purple-grad text-white shadow-sm' : 'text-[#6B5B7B] hover:bg-[#F4F2FA] hover:text-[#2B0942]'"
         >
-          <LayoutGrid class="w-4 h-4 shrink-0" /> Denah Meja &amp; Divisi
+          <PhSquaresFour weight="duotone" class="w-4 h-4 shrink-0" /> Denah Meja &amp; Divisi
         </button>
         <button
           @click="activeTab = 'rooms'"
           class="px-4 py-2.5 rounded-xl text-xs font-extrabold flex items-center justify-center sm:justify-start gap-2 transition-all shrink-0"
           :class="activeTab === 'rooms' ? 'elok-purple-grad text-white shadow-sm' : 'text-[#6B5B7B] hover:bg-[#F4F2FA] hover:text-[#2B0942]'"
         >
-          <KeyRound class="w-4 h-4 shrink-0" /> 17 Kamar &amp; Keluarga
+          <PhKey weight="duotone" class="w-4 h-4 shrink-0" /> 17 Kamar &amp; Keluarga
         </button>
         <button
           @click="activeTab = 'checklist'"
           class="px-4 py-2.5 rounded-xl text-xs font-extrabold flex items-center justify-center sm:justify-start gap-2 transition-all shrink-0"
           :class="activeTab === 'checklist' ? 'elok-purple-grad text-white shadow-sm' : 'text-[#6B5B7B] hover:bg-[#F4F2FA] hover:text-[#2B0942]'"
         >
-          <Building2 class="w-4 h-4 shrink-0" /> Checklist ASTON &amp; Perlengkapan ({{ checklistProgress.done }}/{{ checklistProgress.total }})
+          <PhBuildings weight="duotone" class="w-4 h-4 shrink-0" /> Checklist ASTON &amp; Perlengkapan ({{ checklistProgress.done }}/{{ checklistProgress.total }})
         </button>
       </nav>
 
@@ -1004,7 +1004,7 @@ onUnmounted(() => {
         <div class="lg:col-span-4 space-y-4">
           <div v-if="adminStore.dashboard" class="bg-white rounded-3xl border border-[#DCDFF2] p-5 space-y-3 shadow-xs">
             <h2 class="text-sm font-extrabold flex items-center gap-2">
-              <ShieldCheck class="w-4 h-4 text-[#661190]" /> Sakelar Hari-H &amp; Sesi QR
+              <PhShieldCheck weight="duotone" class="w-4 h-4 text-[#661190]" /> Sakelar Hari-H &amp; Sesi QR
             </h2>
 
             <div class="grid grid-cols-2 gap-2">
@@ -1066,7 +1066,7 @@ onUnmounted(() => {
           <!-- Broadcast Banner Cepat ke HP Peserta -->
           <div class="bg-white rounded-3xl border border-[#DCDFF2] p-5 space-y-3 shadow-xs">
             <h2 class="text-sm font-extrabold flex items-center gap-2">
-              <Megaphone class="w-4 h-4 text-[#911CCB]" /> Broadcast Banner ke HP Peserta
+              <PhMegaphone weight="duotone" class="w-4 h-4 text-[#911CCB]" /> Broadcast Banner ke HP Peserta
             </h2>
             <div class="flex flex-wrap gap-1.5">
               <button
@@ -1096,7 +1096,7 @@ onUnmounted(() => {
           <!-- 1-QR Poster -->
           <div class="bg-white rounded-3xl border border-[#DCDFF2] p-5 flex flex-col items-center text-center space-y-3 shadow-xs">
             <div class="text-xs font-extrabold text-[#911CCB] flex items-center gap-1.5">
-              <QrCode class="w-4 h-4" /> 1-QR PRESENSI PESERTA (/checkin)
+              <PhQrCode weight="duotone" class="w-4 h-4" /> 1-QR PRESENSI PESERTA (/checkin)
             </div>
             <img v-if="qrPosterDataUrl" :src="qrPosterDataUrl" class="w-44 h-44 rounded-2xl border border-[#DCDFF2] p-2 bg-white" />
             <p class="text-[11px] text-[#6B5B7B]">
@@ -1108,7 +1108,7 @@ onUnmounted(() => {
               download="QR_Presensi_Elok2027.png"
               class="w-full py-2.5 rounded-xl bg-[#F4F2FA] hover:bg-[#E9D5FF] text-[#661190] font-bold flex items-center justify-center gap-1.5"
             >
-              <Download class="w-4 h-4" /> Unduh Poster QR PNG
+              <PhDownloadSimple weight="bold" class="w-4 h-4" /> Unduh Poster QR PNG
             </a>
           </div>
 
@@ -1139,7 +1139,7 @@ onUnmounted(() => {
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 class="text-sm font-extrabold flex items-center gap-1.5">
-                  <FileSpreadsheet class="w-4 h-4 text-[#661190]" /> Import Daftar Peserta, Meja &amp; Pasangan Kamar (.xlsx / .csv)
+                  <PhFileXls weight="duotone" class="w-4 h-4 text-[#661190]" /> Import Daftar Peserta, Meja &amp; Pasangan Kamar (.xlsx / .csv)
                 </h2>
                 <p class="text-[11px] text-[#6B5B7B] mt-0.5">
                   Mode <b>Update/Gabung</b> memperbarui meja, divisi &amp; kamar berdasarkan nama tanpa menghapus riwayat absen peserta.
@@ -1149,7 +1149,7 @@ onUnmounted(() => {
                 @click="downloadAuthenticatedFile('/api/admin/templates/participants.xlsx', 'template_peserta_elokhub.xlsx')"
                 class="px-3 py-2 rounded-xl bg-[#F4F2FA] hover:bg-[#E9D5FF] text-[#661190] font-bold flex items-center gap-1.5"
               >
-                <Download class="w-4 h-4" /> Template Peserta.xlsx
+                <PhDownloadSimple weight="bold" class="w-4 h-4" /> Template Peserta.xlsx
               </button>
             </div>
 
@@ -1159,7 +1159,7 @@ onUnmounted(() => {
                 <option value="replace">Ganti Semua Peserta</option>
               </select>
               <label class="px-4 py-2 rounded-xl elok-purple-grad text-white font-bold flex items-center gap-1.5 cursor-pointer shadow-xs">
-                <UploadCloud class="w-4 h-4" />
+                <PhCloudArrowUp weight="duotone" class="w-4 h-4" />
                 {{ importingParticipants ? 'Mengimpor...' : 'Upload Excel / CSV Peserta' }}
                 <input
                   ref="pImportRef"
@@ -1174,13 +1174,13 @@ onUnmounted(() => {
                 @click="openAddParticipant"
                 class="px-3.5 py-2 rounded-xl border border-[#DCDFF2] hover:bg-[#F4F2FA] text-[#2B0942] font-bold flex items-center gap-1.5"
               >
-                <Plus class="w-4 h-4" /> Tambah Manual
+                <PhPlus weight="bold" class="w-4 h-4" /> Tambah Manual
               </button>
               <button
                 @click="downloadAuthenticatedFile('/api/admin/attendance/export', 'rekap_kehadiran_elok2027.csv')"
                 class="px-3.5 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-bold flex items-center gap-1.5 ml-auto"
               >
-                <Download class="w-4 h-4" /> Export Rekap CSV
+                <PhDownloadSimple weight="bold" class="w-4 h-4" /> Export Rekap CSV
               </button>
             </div>
           </div>
@@ -1189,7 +1189,7 @@ onUnmounted(() => {
           <div class="bg-white rounded-3xl border border-[#DCDFF2] p-4 sm:p-5 space-y-4 shadow-xs">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div class="relative flex-1 min-w-[200px]">
-                <Search class="w-4 h-4 text-[#6B5B7B] absolute left-3 top-1/2 -translate-y-1/2" />
+                <PhMagnifyingGlass weight="bold" class="w-4 h-4 text-[#6B5B7B] absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   v-model="searchParticipant"
                   type="text"
@@ -1285,13 +1285,13 @@ onUnmounted(() => {
                     </td>
                     <td class="py-2.5 pl-2 text-right whitespace-nowrap">
                       <button @click="openParticipantQR(p)" class="p-1.5 rounded-lg text-[#661190] hover:bg-[#F3E8FF]" title="Kartu QR Unik">
-                        <QrCode class="w-4 h-4" />
+                        <PhQrCode weight="duotone" class="w-4 h-4" />
                       </button>
                       <button @click="openEditParticipant(p)" class="p-1.5 rounded-lg text-[#661190] hover:bg-[#F3E8FF]" title="Edit">
-                        <Pencil class="w-4 h-4" />
+                        <PhPencilSimple weight="duotone" class="w-4 h-4" />
                       </button>
                       <button @click="removeParticipant(p)" class="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50" title="Hapus">
-                        <Trash2 class="w-4 h-4" />
+                        <PhTrash weight="duotone" class="w-4 h-4" />
                       </button>
                     </td>
                   </tr>
@@ -1317,14 +1317,14 @@ onUnmounted(() => {
                 @click="downloadAuthenticatedFile('/api/admin/templates/rundown.xlsx', 'template_rundown_elokhub.xlsx')"
                 class="px-3 py-2 rounded-xl bg-[#F4F2FA] hover:bg-[#E9D5FF] text-[#661190] font-bold flex items-center gap-1.5"
               >
-                <Download class="w-4 h-4" /> Template.xlsx
+                <PhDownloadSimple weight="bold" class="w-4 h-4" /> Template.xlsx
               </button>
               <select v-model="rundownImportMode" class="px-2.5 py-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2] font-bold">
                 <option value="replace">Ganti Rundown</option>
                 <option value="append">Tambah Baris</option>
               </select>
               <label class="px-3.5 py-2 rounded-xl bg-[#2B0942] text-[#FDE68A] font-bold flex items-center gap-1.5 cursor-pointer">
-                <UploadCloud class="w-4 h-4" />
+                <PhCloudArrowUp weight="duotone" class="w-4 h-4" />
                 {{ importingRundown ? 'Mengimpor...' : 'Import Excel' }}
                 <input ref="rundownFileRef" type="file" accept=".xlsx,.csv" class="hidden" :disabled="importingRundown" @change="onRundownFilePicked" />
               </label>
@@ -1332,7 +1332,7 @@ onUnmounted(() => {
                 @click="showNewRundownModal = true"
                 class="px-3.5 py-2 rounded-xl elok-purple-grad text-white font-bold flex items-center gap-1.5"
               >
-                <Plus class="w-4 h-4" /> Tambah Sesi
+                <PhPlus weight="bold" class="w-4 h-4" /> Tambah Sesi
               </button>
             </div>
           </div>
@@ -1340,7 +1340,7 @@ onUnmounted(() => {
           <!-- Filter & Search Rundown -->
           <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-[#DCDFF2]/70">
             <div class="relative flex-1 min-w-[200px]">
-              <Search class="w-4 h-4 text-[#6B5B7B] absolute left-3 top-1/2 -translate-y-1/2" />
+              <PhMagnifyingGlass weight="bold" class="w-4 h-4 text-[#6B5B7B] absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 v-model="searchRundown"
                 type="text"
@@ -1431,21 +1431,21 @@ onUnmounted(() => {
                     class="px-2.5 py-1.5 rounded-xl font-bold border flex items-center gap-1"
                     :class="(!r.exec_status || r.exec_status === 'PENDING') ? 'bg-[#2B0942] text-white border-[#2B0942]' : 'bg-white text-[#6B5B7B] border-[#DCDFF2]'"
                   >
-                    <Circle class="w-3.5 h-3.5" /> Belum
+                    <PhCircle weight="bold" class="w-3.5 h-3.5" /> Belum
                   </button>
                   <button
                     @click="setRundownExecStatus(r, 'RUNNING')"
                     class="px-2.5 py-1.5 rounded-xl font-bold border flex items-center gap-1"
                     :class="r.exec_status === 'RUNNING' ? 'bg-[#911CCB] text-white border-[#911CCB]' : 'bg-white text-[#661190] border-[#DCDFF2]'"
                   >
-                    <Play class="w-3.5 h-3.5" /> Berjalan
+                    <PhPlay weight="bold" class="w-3.5 h-3.5" /> Berjalan
                   </button>
                   <button
                     @click="setRundownExecStatus(r, 'DONE')"
                     class="px-2.5 py-1.5 rounded-xl font-bold border flex items-center gap-1"
                     :class="r.exec_status === 'DONE' ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-white text-emerald-700 border-[#DCDFF2]'"
                   >
-                    <CheckCircle2 class="w-3.5 h-3.5" /> Selesai
+                    <PhCheckCircle weight="duotone" class="w-3.5 h-3.5" /> Selesai
                   </button>
                   <button
                     @click="setRundownExecStatus(r, 'SKIPPED')"
@@ -1453,14 +1453,14 @@ onUnmounted(() => {
                     :class="r.exec_status === 'SKIPPED' ? 'bg-slate-600 text-white border-slate-600' : 'bg-white text-[#6B5B7B] border-[#DCDFF2]'"
                     title="Lewati sesi"
                   >
-                    <SkipForward class="w-3.5 h-3.5" />
+                    <PhSkipForward weight="bold" class="w-3.5 h-3.5" />
                   </button>
                   <button
                     @click="pushRundownToTimer(r)"
                     class="px-2.5 py-1.5 rounded-xl bg-[#F5CB5C] hover:bg-amber-300 text-[#2B0942] font-bold flex items-center gap-1"
                     title="Kirim durasi sesi ke Timer Operator & tandai berjalan"
                   >
-                    <Timer class="w-3.5 h-3.5" /> Timer
+                    <PhTimer weight="duotone" class="w-3.5 h-3.5" /> Timer
                   </button>
                   <button
                     @click="openInlineNote(r)"
@@ -1470,10 +1470,10 @@ onUnmounted(() => {
                     Catatan
                   </button>
                   <button @click="editingRundown = { ...r }" class="p-1.5 rounded-lg bg-[#F4F2FA] text-[#661190]" title="Edit sesi">
-                    <Pencil class="w-3.5 h-3.5" />
+                    <PhPencilSimple weight="duotone" class="w-3.5 h-3.5" />
                   </button>
                   <button @click="removeRundownRow(r)" class="p-1.5 rounded-lg bg-rose-50 text-rose-600" title="Hapus sesi">
-                    <Trash2 class="w-3.5 h-3.5" />
+                    <PhTrash weight="duotone" class="w-3.5 h-3.5" />
                   </button>
                 </div>
               </div>
@@ -1503,7 +1503,7 @@ onUnmounted(() => {
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 class="text-sm font-extrabold flex items-center gap-1.5">
-                <LayoutGrid class="w-4 h-4 text-[#661190]" /> Denah Meja per Divisi &amp; Status Kursi Live
+                <PhSquaresFour weight="duotone" class="w-4 h-4 text-[#661190]" /> Denah Meja per Divisi &amp; Status Kursi Live
               </h2>
               <p class="text-[11px] text-[#6B5B7B] mt-0.5">
                 Klik nama peserta pada kartu meja untuk langsung edit tempat duduk atau menandai hadir/terima ATK.
@@ -1577,7 +1577,7 @@ onUnmounted(() => {
         <!-- Info Fasilitas Ruang Meeting & Hotel ke Kartu Peserta -->
         <div class="bg-white rounded-3xl border border-[#DCDFF2] p-5 space-y-3 shadow-xs">
           <h2 class="text-sm font-extrabold flex items-center gap-1.5">
-            <Building2 class="w-4 h-4 text-[#661190]" /> Info Lokasi Ruang Meeting, Makan, Salat &amp; Check-Out (Tampil di Pass Peserta)
+            <PhBuildings weight="duotone" class="w-4 h-4 text-[#661190]" /> Info Lokasi Ruang Meeting, Makan, Salat &amp; Check-Out (Tampil di Pass Peserta)
           </h2>
           <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
             <div>
@@ -1617,7 +1617,7 @@ onUnmounted(() => {
                 @click="addLOContact"
                 class="px-2.5 py-1 rounded-lg bg-[#F3E8FF] text-[#661190] font-bold flex items-center gap-1"
               >
-                <Plus class="w-3.5 h-3.5" /> Tambah LO
+                <PhPlus weight="bold" class="w-3.5 h-3.5" /> Tambah LO
               </button>
             </div>
             <div v-for="(c, idx) in contactsDraft" :key="idx" class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
@@ -1625,7 +1625,7 @@ onUnmounted(() => {
               <input v-model="c.role" placeholder="Peran LO" class="sm:col-span-4 p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
               <input v-model="c.phone" placeholder="62812..." class="sm:col-span-3 p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
               <button type="button" @click="removeLOContact(idx)" class="sm:col-span-1 p-2 rounded-xl text-rose-600 hover:bg-rose-50 flex justify-center">
-                <Trash2 class="w-4 h-4" />
+                <PhTrash weight="duotone" class="w-4 h-4" />
               </button>
             </div>
           </div>
@@ -1677,7 +1677,7 @@ onUnmounted(() => {
           >
             <div class="flex items-center justify-between gap-2">
               <div class="font-extrabold text-sm text-[#661190] flex items-center gap-1.5">
-                <KeyRound class="w-4 h-4" /> Kamar Urut {{ rm.room_number }}
+                <PhKey weight="duotone" class="w-4 h-4" /> Kamar Urut {{ rm.room_number }}
               </div>
               <span class="px-2 py-0.5 rounded-full bg-[#F4F2FA] text-[#2B0942] font-bold">
                 {{ rm.bed_type }}<span v-if="rm.children_count > 0"> · +{{ rm.children_count }} Anak</span>
@@ -1756,7 +1756,7 @@ onUnmounted(() => {
           <div class="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 class="text-sm font-extrabold flex items-center gap-1.5">
-                <Building2 class="w-4 h-4 text-[#661190]" /> Checklist Persiapan ASTON, Perlengkapan, Wisuda &amp; Keluarga
+                <PhBuildings weight="duotone" class="w-4 h-4 text-[#661190]" /> Checklist Persiapan ASTON, Perlengkapan, Wisuda &amp; Keluarga
               </h2>
               <p class="text-[11px] text-[#6B5B7B] mt-0.5">
                 Seluruh poin Checkpoint 1 &amp; persiapan Hari-H: {{ checklistProgress.done }} dari {{ checklistProgress.total }} item selesai ({{ checklistProgress.pct }}%).
@@ -1768,14 +1768,14 @@ onUnmounted(() => {
                 @click="downloadAuthenticatedFile('/api/admin/templates/checklist.xlsx', 'template_checklist_acara_elokhub.xlsx')"
                 class="px-3 py-2 rounded-xl bg-[#F4F2FA] hover:bg-[#E9D5FF] text-[#661190] font-bold flex items-center gap-1.5"
               >
-                <Download class="w-4 h-4" /> Template.xlsx
+                <PhDownloadSimple weight="bold" class="w-4 h-4" /> Template.xlsx
               </button>
               <select v-model="chkImportMode" class="px-2.5 py-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2] font-bold">
                 <option value="append">Tambah Item</option>
                 <option value="replace">Ganti Semua</option>
               </select>
               <label class="px-3.5 py-2 rounded-xl bg-[#2B0942] text-[#FDE68A] font-bold flex items-center gap-1.5 cursor-pointer">
-                <UploadCloud class="w-4 h-4" />
+                <PhCloudArrowUp weight="duotone" class="w-4 h-4" />
                 {{ importingChk ? 'Mengimpor...' : 'Import Excel' }}
                 <input ref="chkFileRef" type="file" accept=".xlsx,.csv" class="hidden" :disabled="importingChk" @change="onChecklistFilePicked" />
               </label>
@@ -1783,7 +1783,7 @@ onUnmounted(() => {
                 @click="openAddChecklist"
                 class="px-3.5 py-2 rounded-xl elok-purple-grad text-white font-bold flex items-center gap-1.5"
               >
-                <Plus class="w-4 h-4" /> Tambah Item
+                <PhPlus weight="bold" class="w-4 h-4" /> Tambah Item
               </button>
             </div>
           </div>
@@ -1822,8 +1822,8 @@ onUnmounted(() => {
                   class="w-6 h-6 rounded-lg flex items-center justify-center shrink-0 mt-0.5 transition-all"
                   :class="it.is_done ? 'bg-emerald-600 text-white' : 'bg-[#F4F2FA] text-[#6B5B7B] border border-[#DCDFF2]'"
                 >
-                  <CheckCircle2 v-if="it.is_done" class="w-4 h-4" />
-                  <Circle v-else class="w-4 h-4" />
+                  <PhCheckCircle weight="duotone" v-if="it.is_done" class="w-4 h-4" />
+                  <PhCircle weight="bold" v-else class="w-4 h-4" />
                 </div>
                 <div class="min-w-0 space-y-1">
                   <div class="flex flex-wrap items-center gap-1.5">
@@ -1840,10 +1840,10 @@ onUnmounted(() => {
 
               <div class="flex items-center gap-1 shrink-0">
                 <button @click="openEditChecklist(it)" class="p-1.5 rounded-lg text-[#661190] hover:bg-[#F3E8FF]" title="Edit item">
-                  <Pencil class="w-4 h-4" />
+                  <PhPencilSimple weight="duotone" class="w-4 h-4" />
                 </button>
                 <button @click="removeChecklist(it)" class="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50" title="Hapus item">
-                  <Trash2 class="w-4 h-4" />
+                  <PhTrash weight="duotone" class="w-4 h-4" />
                 </button>
               </div>
             </div>
@@ -1859,7 +1859,7 @@ onUnmounted(() => {
           <div class="flex items-center justify-between">
             <h3 class="font-extrabold text-sm">{{ participantForm.id ? 'Edit Data Peserta' : 'Tambah Peserta / Pendamping' }}</h3>
             <button @click="showParticipantModal = false" class="p-1 rounded-lg bg-[#F4F2FA]">
-              <X class="w-4 h-4" />
+              <PhX weight="bold" class="w-4 h-4" />
             </button>
           </div>
           <input v-model="participantForm.full_name" type="text" placeholder="Nama lengkap..." class="w-full p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
@@ -1911,7 +1911,7 @@ onUnmounted(() => {
           <div class="flex items-center justify-between text-left">
             <h3 class="font-extrabold text-sm text-[#2B0942]">Kartu QR E-Pass Unik</h3>
             <button @click="qrPreviewParticipant = null" class="p-1 rounded-lg bg-[#F4F2FA]">
-              <X class="w-4 h-4" />
+              <PhX weight="bold" class="w-4 h-4" />
             </button>
           </div>
           <div class="font-extrabold text-base text-[#661190]">{{ qrPreviewParticipant.full_name }}</div>
@@ -1928,7 +1928,7 @@ onUnmounted(() => {
             :download="`QR_Pass_${qrPreviewParticipant.full_name.replace(/\\s+/g, '_')}.png`"
             class="w-full py-2.5 rounded-xl elok-purple-grad text-white font-bold flex items-center justify-center gap-1.5"
           >
-            <Download class="w-4 h-4" /> Unduh PNG QR Pass
+            <PhDownloadSimple weight="bold" class="w-4 h-4" /> Unduh PNG QR Pass
           </a>
         </div>
       </div>
@@ -1941,7 +1941,7 @@ onUnmounted(() => {
           <div class="flex items-center justify-between">
             <h3 class="font-extrabold text-sm">Edit Sesi &amp; Realisasi Rundown</h3>
             <button @click="editingRundown = null" class="p-1 rounded-lg bg-[#F4F2FA]">
-              <X class="w-4 h-4" />
+              <PhX weight="bold" class="w-4 h-4" />
             </button>
           </div>
           <input v-model="editingRundown.title" type="text" placeholder="Judul resmi" class="w-full p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
@@ -1990,7 +1990,7 @@ onUnmounted(() => {
           <div class="flex items-center justify-between">
             <h3 class="font-extrabold text-sm">Tambah Sesi Rundown Baru</h3>
             <button @click="showNewRundownModal = false" class="p-1 rounded-lg bg-[#F4F2FA]">
-              <X class="w-4 h-4" />
+              <PhX weight="bold" class="w-4 h-4" />
             </button>
           </div>
           <input v-model="newRundown.day_label" type="text" placeholder="Hari (mis. Sabtu, 2 Januari 2027)" class="w-full p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
@@ -2016,7 +2016,7 @@ onUnmounted(() => {
           <div class="flex items-center justify-between">
             <h3 class="font-extrabold text-sm">{{ checklistForm.id ? 'Edit Item Checklist' : 'Tambah Item Checklist Acara' }}</h3>
             <button @click="showChecklistModal = false" class="p-1 rounded-lg bg-[#F4F2FA]">
-              <X class="w-4 h-4" />
+              <PhX weight="bold" class="w-4 h-4" />
             </button>
           </div>
           <select v-model="checklistForm.category" class="w-full p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2] font-bold">

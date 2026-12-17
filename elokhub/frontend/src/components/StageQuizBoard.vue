@@ -1,6 +1,13 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted } from 'vue'
-import { Trophy, Sparkles, CheckCircle2, Users, Award, Timer } from 'lucide-vue-next'
+import {
+  PhCheckCircle,
+  PhMedal,
+  PhSparkle,
+  PhTimer,
+  PhTrophy,
+  PhUsers,
+} from '@phosphor-icons/vue'
 import type { QuizPayload } from '../types/elok'
 import xpansionHeroImg from '../assets/brand/xpansion_hero.png'
 
@@ -59,7 +66,7 @@ const restBoard = computed(() => (props.quizData?.leaderboard || []).slice(3, 10
     <!-- IDLE STATE -->
     <div v-if="!quizData || quizData.state.status === 'IDLE'" key="q-idle" class="text-center space-y-5 max-w-3xl mx-auto">
       <div class="lux-down inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#090D30]/85 border border-[#F5CB5C]/65 text-xs font-bold tracking-[0.22em] uppercase text-[#FDE68A]" style="--d: 180ms">
-        <Sparkles class="w-4 h-4 text-[#F5CB5C]" />
+        <PhSparkle weight="duotone" class="w-4 h-4 text-[#F5CB5C]" />
         <span>{{ titleLabel || 'GAMES & QUIZ RECALL INTERAKTIF' }}</span>
       </div>
       <div class="relative inline-flex items-center justify-center py-1">
@@ -114,12 +121,12 @@ const restBoard = computed(() => (props.quizData?.leaderboard || []).slice(3, 10
               : 'bg-[#F5CB5C]/25 border-[#F5CB5C] text-[#FFF6C6]'
           "
         >
-          <Timer class="w-4 h-4" />
+          <PhTimer weight="duotone" class="w-4 h-4" />
           <span>{{ remainingSec }} dtk</span>
         </div>
 
         <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#090D30]/85 border border-[#F5CB5C]/60 text-xs font-bold text-[#FDE68A] tabular-nums">
-          <Users class="w-4 h-4 text-[#F5CB5C]" />
+          <PhUsers weight="duotone" class="w-4 h-4 text-[#F5CB5C]" />
           <span>{{ quizData.total_answers }} Jawaban Masuk</span>
         </div>
       </div>
@@ -171,7 +178,7 @@ const restBoard = computed(() => (props.quizData?.leaderboard || []).slice(3, 10
             </div>
 
             <div v-if="quizData.state.status === 'ANSWER_REVEALED'" class="flex items-center gap-2 shrink-0">
-              <CheckCircle2 v-if="quizData.active_question.correct_option === opt" class="w-6 h-6 text-emerald-300" />
+              <PhCheckCircle weight="duotone" v-if="quizData.active_question.correct_option === opt" class="w-6 h-6 text-emerald-300" />
               <div class="text-right tabular-nums">
                 <div class="text-sm font-black text-[#FDE68A]">{{ pctFor(opt) }}%</div>
                 <div class="text-[11px] text-[#B6C0EA]">{{ quizData.option_counts[opt] || 0 }} org</div>
@@ -186,7 +193,7 @@ const restBoard = computed(() => (props.quizData?.leaderboard || []).slice(3, 10
     <div v-else-if="quizData.state.status === 'LEADERBOARD'" key="q-board" class="w-full max-w-5xl mx-auto space-y-6">
       <div class="text-center space-y-2">
         <div class="lux-down inline-flex items-center gap-2 px-4 py-1 rounded-full bg-[#090D30]/85 border border-[#F5CB5C]/70 text-xs font-extrabold tracking-widest uppercase text-[#F5CB5C]" style="--d: 140ms">
-          <Trophy class="w-4 h-4" /> KLASEMEN SEMENTARA
+          <PhTrophy weight="duotone" class="w-4 h-4" /> KLASEMEN SEMENTARA
         </div>
         <h1 class="lux-rise font-ppt-serif gold-metallic-shimmer text-3xl md:text-5xl font-bold" style="--d: 280ms">
           Peringkat Quiz Recall
@@ -212,8 +219,8 @@ const restBoard = computed(() => (props.quizData?.leaderboard || []).slice(3, 10
             class="w-12 h-12 rounded-2xl mx-auto flex items-center justify-center font-black text-xl"
             :class="idx === 0 ? 'bg-[#F5CB5C] text-[#2B0942]' : idx === 1 ? 'bg-slate-200 text-slate-900' : 'bg-amber-600 text-white'"
           >
-            <Trophy v-if="idx === 0" class="w-6 h-6" />
-            <Award v-else class="w-6 h-6" />
+            <PhTrophy weight="duotone" v-if="idx === 0" class="w-6 h-6" />
+            <PhMedal weight="duotone" v-else class="w-6 h-6" />
           </div>
           <div class="text-xs font-extrabold tracking-widest uppercase text-[#F6D268]">Peringkat #{{ row.rank }}</div>
           <div class="text-xl font-extrabold text-white truncate">{{ row.full_name }}</div>

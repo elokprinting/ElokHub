@@ -1,7 +1,12 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import type { WallConfig, WallSpotlightPayload } from '../types/elok'
-import { Aperture, Sparkles, Heart, Star } from 'lucide-vue-next'
+import {
+  PhAperture,
+  PhHeart,
+  PhSparkle,
+  PhStar,
+} from '@phosphor-icons/vue'
 
 const props = defineProps<{
   photos: any[]
@@ -150,7 +155,7 @@ onUnmounted(() => {
         >
           <div class="flex flex-wrap items-center justify-between gap-2">
             <span class="px-3.5 py-1 rounded-full bg-[#F5CB5C] text-[#2B0942] text-xs font-black tracking-widest uppercase flex items-center gap-1.5">
-              <Sparkles class="w-3.5 h-3.5" /> LIVE SPOTLIGHT MOMENT
+              <PhSparkle weight="duotone" class="w-3.5 h-3.5" /> LIVE SPOTLIGHT MOMENT
             </span>
             <span class="text-xs font-bold text-[#E8EEFF]">
               Dipilih oleh <strong class="text-[#FDE68A]">{{ spotlight.triggered_by }}</strong>
@@ -195,7 +200,7 @@ onUnmounted(() => {
               class="xpansion-halo pointer-events-none absolute -inset-6 rounded-full"
               style="background: radial-gradient(circle, rgba(245, 203, 92, 0.28), transparent 72%)"
             ></div>
-            <Aperture class="lux-zoom relative w-14 h-14 text-[#F5CB5C]" style="--d: 320ms" />
+            <PhAperture weight="duotone" class="lux-zoom relative w-14 h-14 text-[#F5CB5C]" style="--d: 320ms" />
           </div>
           <h2 class="lux-rise gold-metallic-shimmer text-2xl md:text-3xl font-extrabold" style="--d: 520ms">
             Belum Ada Foto di Photo Wall
@@ -231,13 +236,13 @@ onUnmounted(() => {
                 v-if="ph.is_featured"
                 class="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-[#2B0942]/80 text-[#FDE68A] text-[10px] font-extrabold flex items-center gap-1"
               >
-                <Star class="w-3 h-3 fill-current" /> Sorotan
+                <PhStar weight="fill" class="w-3 h-3" /> Sorotan
               </span>
               <span
                 v-if="ph.reaction_count > 0"
                 class="absolute bottom-2 right-2 px-2 py-0.5 rounded-full bg-black/65 text-white text-[10px] font-bold flex items-center gap-1"
               >
-                <Heart class="w-3 h-3 fill-rose-400 text-rose-400" /> {{ ph.reaction_count }}
+                <PhHeart weight="fill" class="w-3 h-3 fill-rose-400 text-rose-400" /> {{ ph.reaction_count }}
               </span>
             </div>
 
@@ -283,7 +288,7 @@ onUnmounted(() => {
         :key="activeResIdx"
         class="card-sheen p-4 rounded-2xl bg-[#090D30]/85 border border-[#F5CB5C]/65 flex items-center gap-3 shadow-lg"
       >
-        <Sparkles class="w-6 h-6 text-[#FDE68A] shrink-0" />
+        <PhSparkle weight="duotone" class="w-6 h-6 text-[#FDE68A] shrink-0" />
         <div class="min-w-0">
           <div class="text-xs font-bold text-[#FDE68A]">
             Resolusi 2027 — {{ resolutions[activeResIdx]?.full_name }} ({{ resolutions[activeResIdx]?.division }})
