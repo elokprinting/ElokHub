@@ -4,14 +4,16 @@ import { useRouter, RouterLink } from 'vue-router'
 import { useParticipantStore } from '../../stores/participant'
 import { useEventStore } from '../../stores/event'
 import { useTheme } from '../../composables/useTheme'
-import KestrelWorld3D from '../../components/KestrelWorld3D.vue'
-import type { ParticipantLookupItem } from '../../types/elok'
+import { apiRequest } from '../../api/client'
+import KestrelWorld3D, { type KestrelMode } from '../../components/KestrelWorld3D.vue'
+import type { ParticipantLookupItem, PublicVenue3DPayload } from '../../types/elok'
 import {
   PhMagnifyingGlass,
   PhCheckCircle,
   PhShieldCheck,
   PhSparkle,
   PhArrowRight,
+  PhArrowLeft,
   PhLockKey,
   PhX,
   PhUserList,
@@ -32,6 +34,85 @@ const showPicker = ref(false)
 const selectedPerson = ref<ParticipantLookupItem | null>(null)
 const submitting = ref(false)
 const errMsg = ref('')
+
+// Interactive 3D Building & Floorplan Explorer state (works right on /checkin!)
+const worldMode = ref<KestrelMode>('gedung')
+const worldFloor = ref<number>(2)
+const selectedPinId = ref<string>('')
+const venueData = ref<PublicVenue3DPayload | null>(null)
+
+const FLOOR_BUTTONS: { floor: number; label: string; title: string }[] = [
+  { floor: 5, label: 'Putri', title: 'Lantai Kamar Perempuan' },
+  { floor: 4, label: 'Putra', title: 'Lantai Kamar Laki-Laki' },
+  { floor: 2, label: 'L2', title: 'Ballroom Meeting' },
+  { floor: 1, label: 'L1', title: 'Ruang Makan' },
+  { floor: 0, label: 'B1', title: 'Parkiran Bawah Tanah' },
+]
+
+const activeDenahMeta = computed(() => {
+  if (worldMode.value === 'parkir') {
+    return {
+      kicker: 'BASEMENT B1 · PARKIR',
+      title: 'Parkiran Bawah Tanah',
+      sub: 'Area Mobil, Motor, VIP & Akses Lift ke Lobi',
+    }
+  }
+  if (worldMode.value === 'makan') {
+    return {
+      kicker: 'LANTAI 1 · RESTORAN',
+      title: 'Ruang Makan & Buffet',
+      sub: eventStore.info?.dining_location || 'Jade Restaurant · Meja Prasmanan & Coffee Break',
+    }
+  }
+  if (worldMode.value === 'ballroom') {
+    return {
+      kicker: 'LANTAI 2 · MEETING',
+      title: venueData.value?.active_space?.name || 'Ballroom Meeting',
+      sub: 'Denah Lokasi Duduk 3D · Ketuk pin meja untuk detail',
+    }
+  }
+  if (worldMode.value === 'kamar') {
+    if (worldFloor.value === 5) {
+      return {
+        kicker: 'LANTAI 5 · KHUSUS PEREMPUAN',
+        title: 'Lantai Kamar Putri',
+        sub: venueData.value?.room_revealed ? 'Kamar 01–08 · Ketuk kamar untuk melihat detail' : 'Denah Kamar Putri · Pembagian dibuka 16.50 WIB',
+      }
+    }
+    return {
+      kicker: 'LANTAI 4 · KHUSUS LAKI-LAKI',
+      title: 'Lantai Kamar Putra',
+      sub: venueData.value?.room_revealed ? 'Kamar 09–16 · Ketuk kamar untuk melihat detail' : 'Denah Kamar Putra · Pembagian dibuka 16.50 WIB',
+    }
+  }
+  return {
+    kicker: eventStore.info?.venue_name || 'Aston Jambi · 12 Lantai',
+    title: eventStore.info?.event_title || 'Annual Meeting Elok 2027',
+    sub: checkinEnabled.value ? 'Ketuk gedung 3D untuk denah, atau Pilih Nama untuk absen' : 'Ketuk lantai gedung 3D untuk melihat denah ruangan',
+  }
+})
+
+function openFloorDenah(f: number) {
+  worldFloor.value = f
+  selectedPinId.value = ''
+  if (f === 0) {
+    worldMode.value = 'parkir'
+  } else if (f === 1) {
+    worldMode.value = 'makan'
+  } else if (f === 2) {
+    worldMode.value = 'ballroom'
+  } else if (f === 3 || f === 4 || f === 5) {
+    worldMode.value = 'kamar'
+  } else {
+    worldMode.value = 'gedung'
+  }
+}
+
+function backToBuilding() {
+  worldMode.value = 'gedung'
+  worldFloor.value = 2
+  selectedPinId.value = ''
+}
 
 const checkinEnabled = computed(() => eventStore.info?.checkin_enabled !== false)
 const activeSession = computed(() => eventStore.info?.active_checkin_session || 'MORNING')
@@ -57,6 +138,11 @@ async function loadData() {
   try {
     await eventStore.fetchEventInfo()
     list.value = await participantStore.lookup('')
+    apiRequest<PublicVenue3DPayload>('/api/public/venue-3d')
+      .then((res) => {
+        venueData.value = res.data
+      })
+      .catch(() => {})
   } catch (e: any) {
     errMsg.value = e.message || 'Gagal memuat daftar peserta'
   } finally {
@@ -100,14 +186,64 @@ onMounted(() => {
     class="relative min-h-[100dvh] w-full overflow-hidden transition-colors duration-300"
     :class="isDark ? 'text-slate-100 kestrel-sky-bg' : 'text-[#2B0942] kestrel-sky-light'"
   >
-    <!-- FULL-SCREEN 12-FLOOR 3D ASTON JAMBI HOTEL EXTERIOR (Unobstructed by default!) -->
+    <!-- FULL-SCREEN INTERACTIVE 12-FLOOR 3D ASTON JAMBI HOTEL + DENAH (Clickable!) -->
     <KestrelWorld3D
-      mode="gedung"
-      :floor="2"
-      :auto-rotate="!showPicker"
-      :hide-pins="true"
+      :mode="worldMode"
+      :floor="worldFloor"
+      :venue-data="venueData"
+      :room-revealed="Boolean(venueData?.room_revealed)"
+      :room-door-open="true"
+      :selected-pin-id="selectedPinId"
+      :auto-rotate="worldMode === 'gedung' && !showPicker"
+      :hide-pins="showPicker"
       :theme="theme"
+      @select-floor="openFloorDenah"
+      @select-pin="(id) => (selectedPinId = id)"
     />
+
+    <!-- RIGHT-EDGE VERTICAL DENAH / FLOOR SWITCHER -->
+    <aside
+      v-if="!showPicker"
+      class="fixed right-3 sm:right-4 top-1/2 -translate-y-1/2 z-20 rounded-2xl p-1 flex flex-col gap-1 shadow-2xl"
+      :class="isDark ? 'kestrel-glass' : 'kestrel-glass-light'"
+    >
+      <button
+        type="button"
+        title="Tampilan Gedung 3D"
+        class="px-2 py-1.5 rounded-xl text-[10px] font-extrabold tracking-wide transition-all"
+        :class="
+          worldMode === 'gedung'
+            ? isDark
+              ? 'bg-white text-[#0A0D14] shadow-md'
+              : 'elok-purple-grad text-white shadow-sm'
+            : isDark
+              ? 'text-zinc-300 hover:text-white hover:bg-white/10'
+              : 'text-[#6B5B7B] hover:text-[#2B0942] hover:bg-[#F4F2FA]'
+        "
+        @click="backToBuilding"
+      >
+        Gedung
+      </button>
+      <button
+        v-for="fb in FLOOR_BUTTONS"
+        :key="fb.floor"
+        type="button"
+        :title="fb.title"
+        class="px-2 py-1.5 rounded-xl text-[10px] font-extrabold tracking-wide transition-all"
+        :class="
+          worldMode !== 'gedung' && worldFloor === fb.floor
+            ? isDark
+              ? 'bg-white text-[#0A0D14] shadow-md'
+              : 'elok-purple-grad text-white shadow-sm'
+            : isDark
+              ? 'text-zinc-300 hover:text-white hover:bg-white/10'
+              : 'text-[#6B5B7B] hover:text-[#2B0942] hover:bg-[#F4F2FA]'
+        "
+        @click="openFloorDenah(fb.floor)"
+      >
+        {{ fb.label }}
+      </button>
+    </aside>
 
     <!-- TOP KESTREL HUD BAR -->
     <header class="fixed top-0 inset-x-0 z-20 p-3.5 sm:p-5 flex items-center justify-between gap-2 pointer-events-none">
@@ -171,22 +307,66 @@ onMounted(() => {
       </div>
     </header>
 
-    <!-- COMPACT BOTTOM LAUNCHER BAR (Keeps full 12-floor 3D Aston building visible on mobile & desktop!) -->
+    <!-- COMPACT BOTTOM LAUNCHER / DENAH INFO BAR -->
     <Transition name="elok-reveal">
       <section
         v-if="!showPicker"
-        class="fixed inset-x-3 bottom-4 sm:inset-x-auto sm:left-6 sm:bottom-7 sm:w-[410px] z-20 space-y-2.5 pointer-events-none"
+        class="fixed inset-x-3 bottom-4 sm:inset-x-auto sm:left-6 sm:bottom-7 sm:w-[440px] z-20 space-y-2 pointer-events-none"
       >
-        <div
-          class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold tracking-[0.12em] uppercase"
-          :class="isDark ? 'kestrel-glass-soft text-zinc-300' : 'kestrel-glass-soft-light text-[#2B0942]'"
-        >
-          <PhHandSwipeLeft
-            :size="13"
-            weight="duotone"
-            :class="isDark ? 'text-[#FFCB80]' : 'text-[#661190]'"
-          />
-          Geser layar untuk putar gedung 3D
+        <div class="flex flex-wrap items-center gap-1.5 pointer-events-auto">
+          <button
+            v-if="worldMode !== 'gedung'"
+            type="button"
+            class="inline-flex items-center gap-1 px-3 py-1 rounded-full text-[10px] font-extrabold tracking-wider uppercase shadow-lg transition-all"
+            :class="isDark ? 'bg-white text-[#0A0D14] hover:bg-[#FFCB80]' : 'elok-purple-grad text-white'"
+            @click="backToBuilding"
+          >
+            <PhArrowLeft :size="12" weight="bold" /> Gedung
+          </button>
+
+          <template v-if="worldMode === 'kamar'">
+            <button
+              type="button"
+              class="px-3 py-1 rounded-full text-[10px] font-extrabold tracking-wider uppercase transition-all"
+              :class="
+                worldFloor === 5
+                  ? 'bg-pink-500 text-white shadow-md'
+                  : isDark
+                    ? 'kestrel-glass text-zinc-200'
+                    : 'kestrel-glass-light text-[#2B0942]'
+              "
+              @click="openFloorDenah(5)"
+            >
+              Putri (Perempuan)
+            </button>
+            <button
+              type="button"
+              class="px-3 py-1 rounded-full text-[10px] font-extrabold tracking-wider uppercase transition-all"
+              :class="
+                worldFloor === 4
+                  ? 'bg-sky-500 text-white shadow-md'
+                  : isDark
+                    ? 'kestrel-glass text-zinc-200'
+                    : 'kestrel-glass-light text-[#2B0942]'
+              "
+              @click="openFloorDenah(4)"
+            >
+              Putra (Laki-Laki)
+            </button>
+          </template>
+
+          <div
+            v-else
+            class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold tracking-[0.12em] uppercase"
+            :class="isDark ? 'kestrel-glass-soft text-zinc-300' : 'kestrel-glass-soft-light text-[#2B0942]'"
+          >
+            <PhHandSwipeLeft
+              :size="13"
+              weight="duotone"
+              :class="isDark ? 'text-[#FFCB80]' : 'text-[#661190]'"
+            />
+            {{ worldMode === 'gedung' ? 'Ketuk gedung atau pin untuk buka denah' : 'Geser layar untuk putar denah 3D' }}
+          </div>
         </div>
 
         <div
@@ -198,19 +378,19 @@ onMounted(() => {
               class="text-[10px] font-extrabold tracking-[0.14em] uppercase truncate"
               :class="isDark ? 'text-[#FFCB80]' : 'text-[#911CCB]'"
             >
-              {{ eventStore.info?.venue_name || 'Aston Jambi · 12 Lantai' }}
+              {{ activeDenahMeta.kicker }}
             </div>
             <h1
               class="text-sm sm:text-base font-extrabold truncate mt-0.5"
               :class="isDark ? 'text-white' : 'text-[#2B0942]'"
             >
-              {{ eventStore.info?.event_title || 'Annual Meeting Elok 2027' }}
+              {{ activeDenahMeta.title }}
             </h1>
             <p
               class="text-[11px] truncate mt-0.5"
               :class="isDark ? 'text-zinc-400' : 'text-[#6B5B7B]'"
             >
-              {{ checkinEnabled ? 'Ketuk Pilih Nama untuk absen & masuk 3D' : 'Presensi sedang ditutup oleh panitia' }}
+              {{ activeDenahMeta.sub }}
             </p>
           </div>
 

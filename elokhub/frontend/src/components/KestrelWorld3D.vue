@@ -6,7 +6,7 @@ import { useTheme, type ElokTheme } from '../composables/useTheme'
 import type { PublicVenue3DPayload, VenueHotelRoom, VenueKitPart } from '../types/elok'
 import { PhLockKey, PhStar, PhCube } from '@phosphor-icons/vue'
 
-export type KestrelMode = 'gedung' | 'ballroom' | 'kamar' | 'kit'
+export type KestrelMode = 'gedung' | 'parkir' | 'makan' | 'ballroom' | 'kamar' | 'kit'
 export type KitOutfitKey = 'pagi' | 'malam' | 'minggu'
 
 export interface ProjectedPin {
@@ -134,15 +134,15 @@ function getViewportAspect(): number {
 
 function getPitchBounds(m: KestrelMode): [number, number] {
   if (m === 'kit') return [0.09, 0.62]
-  if (m === 'gedung') return [0.14, 0.78]
-  if (m === 'ballroom') return [0.3, 1.08]
+  if (m === 'gedung') return [0.1, 0.78]
+  if (m === 'ballroom' || m === 'makan' || m === 'parkir') return [0.3, 1.12]
   return [0.36, 1.18]
 }
 
 function getDistBounds(m: KestrelMode): [number, number] {
   if (m === 'kit') return [4.2, 10.5]
   if (m === 'gedung') return [17.0, 56.0]
-  if (m === 'ballroom') return [10.5, 32.0]
+  if (m === 'ballroom' || m === 'makan' || m === 'parkir') return [10.5, 34.0]
   return [9.5, 30.0]
 }
 
@@ -159,6 +159,16 @@ function resetCameraToFront() {
         ty: 16.5,
         tz: 0,
       })
+    } else if (props.floor === 0) {
+      // Focus Underground Basement Parking Cutaway
+      Object.assign(camTarget, {
+        yaw: 0.32,
+        pitch: 0.16,
+        dist: isPortrait ? 26.0 : 21.0,
+        tx: 0,
+        ty: 0.4,
+        tz: 3.5,
+      })
     } else if (props.floor === 1) {
       // Focus Grand Lobby & Canopy Drop-off
       Object.assign(camTarget, {
@@ -170,23 +180,23 @@ function resetCameraToFront() {
         tz: 3.2,
       })
     } else {
-      // Full 12-story Aston Jambi Tower framing (pulls back neatly on mobile portrait)
+      // Full 12-story Aston Jambi Tower + Basement cutaway framing
       Object.assign(camTarget, {
         yaw: 0.38,
-        pitch: 0.22,
-        dist: isPortrait ? 43.0 : 34.0,
+        pitch: 0.21,
+        dist: isPortrait ? 45.0 : 35.5,
         tx: 0,
-        ty: isPortrait ? 9.5 : 9.2,
+        ty: isPortrait ? 8.6 : 8.4,
         tz: 0,
       })
     }
-  } else if (props.mode === 'ballroom') {
+  } else if (props.mode === 'ballroom' || props.mode === 'makan' || props.mode === 'parkir') {
     Object.assign(camTarget, {
-      yaw: 0.24,
-      pitch: 0.5,
-      dist: isPortrait ? 24.5 : 19.2,
+      yaw: props.mode === 'parkir' ? 0.28 : 0.22,
+      pitch: 0.54,
+      dist: isPortrait ? 25.5 : 19.8,
       tx: 0,
-      ty: 1.3,
+      ty: 1.1,
       tz: 0,
     })
   } else if (props.mode === 'kamar') {
@@ -288,6 +298,35 @@ function disposeGroup(group: THREE.Object3D) {
 }
 
 // Procedural Canvas Textures for sharp architectural realism (zero external texture downloads)
+function createSignBannerTexture(
+  title: string,
+  subtitle: string,
+  bgHex: string,
+  accentHex: string
+): THREE.CanvasTexture {
+  const c = document.createElement('canvas')
+  c.width = 512
+  c.height = 128
+  const ctx = c.getContext('2d')
+  if (ctx) {
+    ctx.fillStyle = bgHex
+    ctx.fillRect(0, 0, c.width, c.height)
+    ctx.fillStyle = accentHex
+    ctx.fillRect(0, 114, c.width, 14)
+    ctx.fillStyle = '#FFFFFF'
+    ctx.font = '900 44px Inter, system-ui, sans-serif'
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.fillText(title, c.width / 2, 48)
+    ctx.fillStyle = accentHex
+    ctx.font = '700 24px Inter, system-ui, sans-serif'
+    ctx.fillText(subtitle, c.width / 2, 92)
+  }
+  const tex = new THREE.CanvasTexture(c)
+  tex.colorSpace = THREE.SRGBColorSpace
+  return tex
+}
+
 function createAstonCrownTexture(): THREE.CanvasTexture {
   const c = document.createElement('canvas')
   c.width = 512
@@ -640,6 +679,96 @@ function buildGedungScene(group: THREE.Group) {
   ground.receiveShadow = true
   group.add(ground)
 
+  // ===========================================================================
+  // UNDERGROUND BASEMENT PARKING CUTAWAY (B1: y = -2.3 .. 0.0)
+  // ===========================================================================
+  const b1W = 21.8
+  const b1D = 15.2
+  const b1H = 2.15
+  const b1Floor = new THREE.Mesh(
+    new THREE.BoxGeometry(b1W, 0.24, b1D),
+    new THREE.MeshStandardMaterial({ color: isDay ? 0x334155 : 0x111726, roughness: 0.85 })
+  )
+  b1Floor.position.set(0, -b1H, 1.0)
+  b1Floor.receiveShadow = true
+  group.add(b1Floor)
+  floorPickMeshes.push({ mesh: b1Floor, floor: 0 })
+
+  // Concrete basement back & side retaining walls
+  const b1WallMat = new THREE.MeshStandardMaterial({
+    color: isDay ? 0x475569 : 0x1b2336,
+    roughness: 0.8,
+  })
+  const b1BackWall = new THREE.Mesh(new THREE.BoxGeometry(b1W, b1H, 0.3), b1WallMat)
+  b1BackWall.position.set(0, -b1H / 2, 1.0 - b1D / 2)
+  group.add(b1BackWall)
+
+  for (const sx of [-b1W / 2, b1W / 2]) {
+    const b1Side = new THREE.Mesh(new THREE.BoxGeometry(0.3, b1H, b1D), b1WallMat)
+    b1Side.position.set(sx, -b1H / 2, 1.0)
+    group.add(b1Side)
+  }
+
+  // Clickable Translucent Cutaway Front Glass so B1 parking interior is visible from outside!
+  const b1CutawayGlass = new THREE.Mesh(
+    new THREE.BoxGeometry(b1W - 0.4, b1H - 0.12, 0.14),
+    new THREE.MeshStandardMaterial({
+      color: props.floor === 0 ? 0xf5cb5c : 0x38bdf8,
+      emissive: props.floor === 0 ? 0xf5cb5c : 0x0284c7,
+      emissiveIntensity: props.floor === 0 ? 0.35 : 0.14,
+      transparent: true,
+      opacity: 0.24,
+      roughness: 0.2,
+    })
+  )
+  b1CutawayGlass.position.set(0, -b1H / 2, 1.0 + b1D / 2)
+  group.add(b1CutawayGlass)
+  floorPickMeshes.push({ mesh: b1CutawayGlass, floor: 0 })
+
+  // Yellow-black basement structural pillars & fluorescent ceiling lights inside B1
+  const b1ColMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.7 })
+  const b1YellowMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 })
+  const b1TubeMat = new THREE.MeshBasicMaterial({ color: 0xe0f2fe })
+  for (const px of [-7.8, -2.6, 2.6, 7.8]) {
+    const col = new THREE.Mesh(new THREE.BoxGeometry(0.42, b1H - 0.2, 0.42), b1ColMat)
+    col.position.set(px, -b1H / 2, 5.8)
+    group.add(col)
+
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.28, 0.46), b1YellowMat)
+    stripe.position.set(px, -b1H + 0.65, 5.8)
+    group.add(stripe)
+
+    const lightTube = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.08, 0.14), b1TubeMat)
+    lightTube.position.set(px, -0.28, 6.2)
+    group.add(lightTube)
+  }
+
+  // Miniature parked cars visible inside Basement B1 cutaway
+  const b1CarPalette = [0xe2e8f0, 0x3b82f6, 0xef4444, 0xf59e0b, 0x10b981]
+  b1CarPalette.forEach((colHex, idx) => {
+    const mCar = buildCarMesh(colHex, 0x1e293b, idx % 2 === 0)
+    mCar.scale.setScalar(0.72)
+    mCar.position.set(-7.4 + idx * 3.6, -b1H + 0.14, 6.9)
+    mCar.rotation.y = Math.PI / 2
+    group.add(mCar)
+  })
+
+  // Basement Ramp Entrance Portal on Right Wing of Plaza (+X)
+  const rampPortal = new THREE.Mesh(
+    new THREE.BoxGeometry(3.2, 1.35, 3.6),
+    new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.55 })
+  )
+  rampPortal.position.set(10.6, 0.68, 6.2)
+  group.add(rampPortal)
+  floorPickMeshes.push({ mesh: rampPortal, floor: 0 })
+
+  const rampStrip = new THREE.Mesh(
+    new THREE.BoxGeometry(2.6, 0.18, 0.1),
+    new THREE.MeshBasicMaterial({ color: 0x22c55e })
+  )
+  rampStrip.position.set(10.6, 1.24, 8.02)
+  group.add(rampStrip)
+
   // Elevated Hotel Granite Plaza & Curved Drop-off Forecourt
   const plaza = new THREE.Mesh(
     new THREE.BoxGeometry(24.5, 0.12, 18.8),
@@ -885,20 +1014,20 @@ function buildGedungScene(group: THREE.Group) {
   })
   const spandrelMat = new THREE.MeshStandardMaterial({ color: isDay ? 0x64748b : 0x1c2233, roughness: 0.5 })
 
-  // 9 Guest-Room Tower Floors (L3 through L11 -> total height up to 16.92m)
+  // 9 Guest-Room Tower Floors (L3-L6 Putra/Laki-Laki, L7-L11 Putri/Perempuan)
   for (let fl = 3; fl <= 11; fl++) {
     const idx = fl - 3
     const yc = towerStartY + idx * floorH + floorH / 2
-    const mappedRoomFloor = fl >= 9 ? 5 : fl >= 6 ? 4 : 3
-    const isHighlighted = props.floor >= 3 && props.floor <= 5 && props.floor === mappedRoomFloor
+    const mappedRoomFloor = fl >= 7 ? 5 : 4
+    const isHighlighted = (props.floor === 4 || props.floor === 5) && props.floor === mappedRoomFloor
 
     const floorSlab = new THREE.Mesh(
       new THREE.BoxGeometry(towW, floorH - 0.1, towD),
       isHighlighted
         ? new THREE.MeshStandardMaterial({
-            color: 0x37304d,
-            emissive: 0x661190,
-            emissiveIntensity: 0.15,
+            color: mappedRoomFloor === 5 ? 0x4a2545 : 0x1f3054,
+            emissive: mappedRoomFloor === 5 ? 0xdb2777 : 0x2563eb,
+            emissiveIntensity: 0.2,
             roughness: 0.55,
           })
         : towerWallMat
@@ -1045,51 +1174,537 @@ function buildGedungScene(group: THREE.Group) {
   car2Group.position.set(11, 0.05, 15.8)
   group.add(car2Group)
 
-  // Building Interactive Anchors (L2 Ballroom, L5-L11 Kamar, L12 Sky Lounge)
+  // Building Interactive Anchors: B1 Parkir, L1 Makan, L2 Ballroom, Putra (L4), Putri (L5)
   if (!props.hidePins) {
-    const spaceName = props.venueData?.active_space?.name || 'Ballroom ASTON'
+    const spaceName = props.venueData?.active_space?.name || 'Ballroom Meeting'
     activeAnchors = [
       {
-        id: 'BLD_BALLROOM',
-        code: 'L2',
-        title: spaceName,
-        sub: props.myTableLabel || 'Denah Lokasi Duduk 3D',
-        tag: 'CONFERENCE PODIUM',
-        photoUrl: activePhotoUrl.value,
-        isMine: Boolean(props.myTableLabel),
-        isLocked: false,
-        wx: -5.4,
-        wy: 3.4,
-        wz: 6.2,
-      },
-      {
-        id: 'BLD_KAMAR',
-        code: 'KAMAR',
-        title: props.roomRevealed && props.myRoomNumber ? `Kamar ${props.myRoomNumber}` : 'Menara Kamar (Lt. 4–11)',
-        sub: props.roomRevealed ? 'Ketuk untuk buka kamar 3D' : 'Terkunci · Dibuka 16.50 WIB',
-        tag: '17 KAMAR',
-        photoUrl: '',
-        isMine: Boolean(props.roomRevealed && props.myRoomNumber),
-        isLocked: !props.roomRevealed,
-        wx: 4.2,
-        wy: 11.4,
-        wz: 4.1,
-      },
-      {
-        id: 'BLD_SKY',
-        code: 'L12',
-        title: 'Sky Lounge',
-        sub: 'Puncak Gedung Aston Jambi',
-        tag: 'ROOFTOP',
+        id: 'BLD_PARKIR',
+        code: 'B1 · Parkir',
+        title: 'Parkiran Bawah Tanah',
+        sub: 'Denah Parkir Mobil, Motor & Lift',
+        tag: 'BASEMENT B1',
         photoUrl: '',
         isMine: false,
         isLocked: false,
-        wx: -3.2,
-        wy: 17.9,
-        wz: 3.9,
+        wx: 6.4,
+        wy: -0.9,
+        wz: 8.7,
+      },
+      {
+        id: 'BLD_MAKAN',
+        code: 'L1 · Makan',
+        title: 'Ruang Makan & Buffet',
+        sub: 'Jade Restaurant · Area Lobi Lt. 1',
+        tag: 'LANTAI 1',
+        photoUrl: '',
+        isMine: false,
+        isLocked: false,
+        wx: -6.8,
+        wy: 1.4,
+        wz: 6.3,
+      },
+      {
+        id: 'BLD_BALLROOM',
+        code: 'L2 · Ballroom',
+        title: spaceName,
+        sub: props.myTableLabel || 'Denah Lokasi Duduk 3D',
+        tag: 'BALLROOM MEETING',
+        photoUrl: activePhotoUrl.value,
+        isMine: Boolean(props.myTableLabel),
+        isLocked: false,
+        wx: 5.8,
+        wy: 3.6,
+        wz: 6.2,
+      },
+      {
+        id: 'BLD_KAMAR_PUTRA',
+        code: 'Putra',
+        title: 'Lantai Kamar Laki-Laki',
+        sub: props.roomRevealed ? 'Denah Kamar Putra (Kamar 09–16)' : 'Denah Lantai Kamar Putra · Kunci 16.50',
+        tag: 'KAMAR LAKI-LAKI',
+        photoUrl: '',
+        isMine: Boolean(props.roomRevealed && props.myRoomNumber && Number(props.myRoomNumber) >= 9 && Number(props.myRoomNumber) <= 16),
+        isLocked: false,
+        wx: -5.4,
+        wy: 8.6,
+        wz: 4.1,
+      },
+      {
+        id: 'BLD_KAMAR_PUTRI',
+        code: 'Putri',
+        title: 'Lantai Kamar Perempuan',
+        sub: props.roomRevealed ? 'Denah Kamar Putri (Kamar 01–08)' : 'Denah Lantai Kamar Putri · Kunci 16.50',
+        tag: 'KAMAR PEREMPUAN',
+        photoUrl: '',
+        isMine: Boolean(props.roomRevealed && props.myRoomNumber && Number(props.myRoomNumber) <= 8),
+        isLocked: false,
+        wx: 5.4,
+        wy: 13.8,
+        wz: 4.1,
       },
     ]
   }
+}
+
+// =============================================================================
+// SCENE 1B: DENAH 3D PARKIRAN BAWAH TANAH (BASEMENT B1 ASTON JAMBI)
+// =============================================================================
+function buildParkirScene(group: THREE.Group) {
+  floorPickMeshes = []
+  activeAnchors = []
+  const PW = 16.4
+  const PD = 13.2
+  const WH = 2.4
+
+  // Basement Concrete Floor Slab
+  const slab = new THREE.Mesh(
+    new THREE.BoxGeometry(PW + 0.8, 0.34, PD + 0.8),
+    new THREE.MeshStandardMaterial({ color: 0x161c2a, roughness: 0.88 })
+  )
+  slab.position.y = -0.17
+  slab.receiveShadow = true
+  group.add(slab)
+
+  // Epoxy Grey Driveway Deck
+  const deck = new THREE.Mesh(
+    new THREE.BoxGeometry(PW, 0.05, PD),
+    new THREE.MeshStandardMaterial({ color: 0x263042, roughness: 0.82 })
+  )
+  deck.position.y = 0.025
+  deck.receiveShadow = true
+  group.add(deck)
+
+  // Retaining Concrete Walls (Back -Z, Left -X, Right +X low cut)
+  const wallMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.78 })
+  const backW = new THREE.Mesh(new THREE.BoxGeometry(PW, WH, 0.24), wallMat)
+  backW.position.set(0, WH / 2, -PD / 2)
+  group.add(backW)
+
+  const leftW = new THREE.Mesh(new THREE.BoxGeometry(0.24, WH, PD), wallMat)
+  leftW.position.set(-PW / 2, WH / 2, 0)
+  group.add(leftW)
+
+  const rightRim = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.65, PD), wallMat)
+  rightRim.position.set(PW / 2, 0.32, 0)
+  group.add(rightRim)
+
+  // Glowing Basement Banner on Back Wall
+  const b1BannerTex = createSignBannerTexture('BASEMENT B1 · PARKIR', 'ASTON JAMBI · AKSES LIFT KE LOBI & BALLROOM', '#0F172A', '#FACC15')
+  const b1Banner = new THREE.Mesh(
+    new THREE.PlaneGeometry(6.8, 1.35),
+    new THREE.MeshStandardMaterial({ map: b1BannerTex, emissiveMap: b1BannerTex, emissive: 0xffffff, emissiveIntensity: 0.75 })
+  )
+  b1Banner.position.set(0, 1.55, -PD / 2 + 0.16)
+  group.add(b1Banner)
+
+  // LIFT LOBBY CORE (Center-Back)
+  const liftBox = new THREE.Mesh(
+    new THREE.BoxGeometry(3.2, 2.2, 2.0),
+    new THREE.MeshStandardMaterial({ color: 0x3b1768, roughness: 0.5 })
+  )
+  liftBox.position.set(0, 1.1, -PD / 2 + 1.2)
+  liftBox.castShadow = true
+  group.add(liftBox)
+
+  const liftDoorMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.7, roughness: 0.25 })
+  for (const lx of [-0.65, 0.65]) {
+    const lDoor = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.75, 0.08), liftDoorMat)
+    lDoor.position.set(lx, 0.9, -PD / 2 + 2.22)
+    group.add(lDoor)
+  }
+  const liftGlow = new THREE.Mesh(new THREE.BoxGeometry(3.3, 0.1, 0.12), new THREE.MeshBasicMaterial({ color: 0xffcb80 }))
+  liftGlow.position.set(0, 2.15, -PD / 2 + 2.24)
+  group.add(liftGlow)
+
+  // DRIVEWAY RAMP (Right-Front sloping up toward Lobby Exit)
+  const rampMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.85 })
+  const ramp = new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.18, 6.2), rampMat)
+  ramp.position.set(6.3, 0.72, 2.6)
+  ramp.rotation.x = -0.24
+  ramp.receiveShadow = true
+  group.add(ramp)
+
+  // Green Masuk / Red Keluar Overhead Arch at Ramp
+  const archMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.5 })
+  const archTop = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.35, 0.35), archMat)
+  archTop.position.set(6.3, 2.1, -0.3)
+  group.add(archTop)
+  const masukLight = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.14, 0.12), new THREE.MeshBasicMaterial({ color: 0x22c55e }))
+  masukLight.position.set(5.6, 2.1, -0.1)
+  group.add(masukLight)
+  const keluarLight = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.14, 0.12), new THREE.MeshBasicMaterial({ color: 0xef4444 }))
+  keluarLight.position.set(7.0, 2.1, -0.1)
+  group.add(keluarLight)
+
+  // Parking Lane Markings & Safety Pillars
+  const lineMat = new THREE.MeshBasicMaterial({ color: 0xe2e8f0 })
+  const vipLineMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 })
+  const colMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.65 })
+  const safetyMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 })
+
+  for (const px of [-4.2, 2.8]) {
+    for (const pz of [-1.2, 3.6]) {
+      const p = new THREE.Mesh(new THREE.BoxGeometry(0.45, WH, 0.45), colMat)
+      p.position.set(px, WH / 2, pz)
+      p.castShadow = true
+      group.add(p)
+      const band = new THREE.Mesh(new THREE.BoxGeometry(0.49, 0.32, 0.49), safetyMat)
+      band.position.set(px, 0.65, pz)
+      group.add(band)
+    }
+  }
+
+  // VIP / DIREKSI PARKING BAYS (Near Lift, Right-Back)
+  for (let i = 0; i < 3; i++) {
+    const bx = 2.6 + i * 1.85
+    const strip = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.02, 2.8), vipLineMat)
+    strip.position.set(bx - 0.9, 0.06, -4.6)
+    group.add(strip)
+    if (i < 2) {
+      const vipCar = buildCarMesh(i === 0 ? 0x0f172a : 0x334155, 0x1e293b, true)
+      vipCar.scale.setScalar(0.82)
+      vipCar.position.set(bx, 0.06, -4.6)
+      vipCar.rotation.y = Math.PI / 2
+      group.add(vipCar)
+    }
+  }
+
+  // MAIN CAR BAYS (Center & Front Row)
+  const carColors = [0xf8fafc, 0x3b82f6, 0x475569, 0xef4444, 0x10b981, 0x6366f1]
+  for (let i = 0; i < 6; i++) {
+    const cx = -5.0 + i * 1.85
+    const lStrip = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.02, 2.9), lineMat)
+    lStrip.position.set(cx - 0.9, 0.06, 4.3)
+    group.add(lStrip)
+    if (i !== 2 && i !== 5) {
+      const car = buildCarMesh(carColors[i % carColors.length], 0x1e293b, false)
+      car.scale.setScalar(0.82)
+      car.position.set(cx, 0.06, 4.3)
+      car.rotation.y = -Math.PI / 2
+      group.add(car)
+    }
+  }
+
+  // MOTORCYCLE ZONE (Left Wing -X)
+  const motorPad = new THREE.Mesh(
+    new THREE.BoxGeometry(3.2, 0.04, 7.6),
+    new THREE.MeshStandardMaterial({ color: 0x1e3a5f, roughness: 0.75 })
+  )
+  motorPad.position.set(-6.2, 0.05, -1.6)
+  group.add(motorPad)
+
+  const bikeBodyMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.4 })
+  const bikeSeatMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.7 })
+  for (let m = 0; m < 6; m++) {
+    const mz = -4.6 + m * 1.15
+    const bike = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.42, 0.32), bikeBodyMat)
+    bike.position.set(-6.4, 0.32, mz)
+    group.add(bike)
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.14, 0.28), bikeSeatMat)
+    seat.position.set(-6.5, 0.56, mz)
+    group.add(seat)
+  }
+
+  // Directional Driveway Arrows
+  const arrowMat = new THREE.MeshBasicMaterial({ color: 0xfef08a })
+  for (const ax of [-2.4, 0.8, 3.6]) {
+    const arr = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.02, 0.22), arrowMat)
+    arr.position.set(ax, 0.06, 0.9)
+    group.add(arr)
+  }
+
+  activeAnchors = [
+    {
+      id: 'PK_RAMP',
+      code: 'RAMP',
+      title: 'Ramp Masuk & Keluar',
+      sub: 'Akses kendaraan dari Jalan Sultan Agung ke Basement B1',
+      tag: 'BASEMENT B1',
+      photoUrl: '',
+      isMine: false,
+      isLocked: false,
+      wx: 6.3,
+      wy: 2.3,
+      wz: 1.5,
+    },
+    {
+      id: 'PK_LIFT',
+      code: 'LIFT',
+      title: 'Lift Lobby Basement',
+      sub: 'Naik langsung ke L1 Ruang Makan, L2 Ballroom & Kamar',
+      tag: 'AKSES LIFT',
+      photoUrl: '',
+      isMine: true,
+      isLocked: false,
+      wx: 0,
+      wy: 2.4,
+      wz: -4.8,
+    },
+    {
+      id: 'PK_VIP',
+      code: 'VIP',
+      title: 'Parkir VIP & Direksi',
+      sub: 'Dekat pintu Lift Lobby Basement B1',
+      tag: 'ZONA VIP',
+      photoUrl: '',
+      isMine: false,
+      isLocked: false,
+      wx: 4.3,
+      wy: 1.5,
+      wz: -4.4,
+    },
+    {
+      id: 'PK_MOBIL',
+      code: 'MOBIL',
+      title: 'Area Parkir Mobil',
+      sub: 'Baris parkir kendaraan roda 4 peserta',
+      tag: 'ZONA MOBIL',
+      photoUrl: '',
+      isMine: false,
+      isLocked: false,
+      wx: -0.5,
+      wy: 1.5,
+      wz: 4.3,
+    },
+    {
+      id: 'PK_MOTOR',
+      code: 'MOTOR',
+      title: 'Area Parkir Motor',
+      sub: 'Sayap kiri Basement B1 dekat akses lift',
+      tag: 'ZONA MOTOR',
+      photoUrl: '',
+      isMine: false,
+      isLocked: false,
+      wx: -6.2,
+      wy: 1.4,
+      wz: -1.5,
+    },
+  ]
+}
+
+// =============================================================================
+// SCENE 1C: DENAH 3D RUANG MAKAN / RESTORAN (LANTAI 1 ASTON JAMBI)
+// =============================================================================
+function buildMakanScene(group: THREE.Group) {
+  floorPickMeshes = []
+  activeAnchors = []
+  const RW = 15.2
+  const RD = 12.6
+  const WH = 3.2
+
+  // Floor Slab & Warm Cream Marble/Parquet Dining Floor
+  const slab = new THREE.Mesh(
+    new THREE.BoxGeometry(RW + 0.7, 0.32, RD + 0.7),
+    new THREE.MeshStandardMaterial({ color: 0x1a2235, roughness: 0.85 })
+  )
+  slab.position.y = -0.16
+  slab.receiveShadow = true
+  group.add(slab)
+
+  const floorMesh = new THREE.Mesh(
+    new THREE.BoxGeometry(RW, 0.05, RD),
+    new THREE.MeshStandardMaterial({ color: 0xd6c7b2, roughness: 0.55 })
+  )
+  floorMesh.position.y = 0.025
+  floorMesh.receiveShadow = true
+  group.add(floorMesh)
+
+  // Warm Accent Carpet Strip in Center Dining Zone
+  const centerCarpet = new THREE.Mesh(
+    new THREE.BoxGeometry(8.8, 0.06, 6.4),
+    new THREE.MeshStandardMaterial({ color: 0x4b384c, roughness: 0.9 })
+  )
+  centerCarpet.position.set(0.4, 0.03, 0.6)
+  group.add(centerCarpet)
+
+  // Architectural Walls: Back Walnut Wall (-Z), Left Glass/Timber Wall (-X)
+  const woodWallMat = new THREE.MeshStandardMaterial({ color: 0x6c4226, roughness: 0.6 })
+  const creamWallMat = new THREE.MeshStandardMaterial({ color: 0xd9cbb8, roughness: 0.65 })
+  const backW = new THREE.Mesh(new THREE.BoxGeometry(RW, WH, 0.24), woodWallMat)
+  backW.position.set(0, WH / 2, -RD / 2)
+  group.add(backW)
+
+  const leftW = new THREE.Mesh(new THREE.BoxGeometry(0.24, WH, RD), creamWallMat)
+  leftW.position.set(-RW / 2, WH / 2, 0)
+  group.add(leftW)
+
+  // Warm Cove LED Trim
+  const coveMat = new THREE.MeshBasicMaterial({ color: 0xffcb80 })
+  const backCove = new THREE.Mesh(new THREE.BoxGeometry(RW - 0.4, 0.1, 0.14), coveMat)
+  backCove.position.set(0, WH - 0.1, -RD / 2 + 0.2)
+  group.add(backCove)
+
+  // Restaurant Signboard on Back Wall
+  const dineSignTex = createSignBannerTexture('RUANG MAKAN · BUFFET', 'JADE RESTAURANT · LANTAI 1 LOBI', '#2B0942', '#FFCB80')
+  const dineSign = new THREE.Mesh(
+    new THREE.PlaneGeometry(6.4, 1.25),
+    new THREE.MeshStandardMaterial({ map: dineSignTex, emissiveMap: dineSignTex, emissive: 0xffffff, emissiveIntensity: 0.72 })
+  )
+  dineSign.position.set(0, 2.25, -RD / 2 + 0.16)
+  group.add(dineSign)
+
+  // MAIN BUFFET COUNTER (Back Wall)
+  const marbleTopMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.28 })
+  const counterBaseMat = new THREE.MeshStandardMaterial({ color: 0x3b2316, roughness: 0.6 })
+  const silverDishMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.75, roughness: 0.2 })
+
+  const buffetBase = new THREE.Mesh(new THREE.BoxGeometry(9.2, 0.88, 1.15), counterBaseMat)
+  buffetBase.position.set(0, 0.44, -4.7)
+  buffetBase.castShadow = true
+  group.add(buffetBase)
+
+  const buffetTop = new THREE.Mesh(new THREE.BoxGeometry(9.35, 0.08, 1.24), marbleTopMat)
+  buffetTop.position.set(0, 0.92, -4.7)
+  group.add(buffetTop)
+
+  // 6 Chafing Dishes on Main Buffet
+  for (let i = 0; i < 6; i++) {
+    const dish = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.26, 0.56), silverDishMat)
+    dish.position.set(-3.6 + i * 1.44, 1.09, -4.7)
+    group.add(dish)
+  }
+
+  // COFFEE & TEA / PASTRY STATION (Left Wall -X)
+  const coffeeBase = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.88, 5.2), counterBaseMat)
+  coffeeBase.position.set(-6.3, 0.44, -0.4)
+  coffeeBase.castShadow = true
+  group.add(coffeeBase)
+
+  const coffeeTop = new THREE.Mesh(new THREE.BoxGeometry(1.24, 0.08, 5.35), marbleTopMat)
+  coffeeTop.position.set(-6.3, 0.92, -0.4)
+  group.add(coffeeTop)
+
+  for (const cz of [-2.0, -0.4, 1.2]) {
+    const urn = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.22, 0.45, 14), silverDishMat)
+    urn.position.set(-6.3, 1.18, cz)
+    group.add(urn)
+  }
+
+  // 6 ROUND DINING TABLES + CHAIRS
+  const clothMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.7 })
+  const diningChairMat = new THREE.MeshStandardMaterial({ color: 0x5c3a24, roughness: 0.65 })
+  const tableLampMat = new THREE.MeshBasicMaterial({ color: 0xffe4a8 })
+  const roundCoords: [number, number][] = [
+    [-2.4, -1.2],
+    [1.4, -1.2],
+    [-2.4, 2.4],
+    [1.4, 2.4],
+  ]
+  roundCoords.forEach(([tx, tz]) => {
+    const tbl = new THREE.Mesh(new THREE.CylinderGeometry(1.02, 1.02, 0.78, 22), clothMat)
+    tbl.position.set(tx, 0.4, tz)
+    tbl.castShadow = true
+    group.add(tbl)
+    const lamp = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 0.22, 10), tableLampMat)
+    lamp.position.set(tx, 0.9, tz)
+    group.add(lamp)
+    for (let a = 0; a < 6; a++) {
+      const ang = (a / 6) * Math.PI * 2
+      const ch = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.56, 0.42), diningChairMat)
+      ch.position.set(tx + Math.cos(ang) * 1.38, 0.28, tz + Math.sin(ang) * 1.38)
+      ch.rotation.y = -ang
+      group.add(ch)
+    }
+  })
+
+  // VIP / LONG EXECUTIVE TABLE (Right Side +X)
+  const vipTbl = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.78, 5.2), clothMat)
+  vipTbl.position.set(5.3, 0.4, 0.6)
+  vipTbl.castShadow = true
+  group.add(vipTbl)
+
+  const vipRunner = new THREE.Mesh(
+    new THREE.BoxGeometry(0.48, 0.04, 5.22),
+    new THREE.MeshStandardMaterial({ color: 0x661190, roughness: 0.5 })
+  )
+  vipRunner.position.set(5.3, 0.81, 0.6)
+  group.add(vipRunner)
+
+  for (let i = 0; i < 4; i++) {
+    const cz = -1.35 + i * 1.3
+    for (const sx of [-1.15, 1.15]) {
+      const ch = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.58, 0.44), diningChairMat)
+      ch.position.set(5.3 + sx, 0.29, cz)
+      group.add(ch)
+    }
+  }
+
+  // PINTU LOBI & AKSES LIFT (Front +Z)
+  const lobbyDoor = new THREE.Mesh(
+    new THREE.BoxGeometry(3.4, 2.2, 0.16),
+    new THREE.MeshStandardMaterial({ color: 0x93c5fd, transparent: true, opacity: 0.42, roughness: 0.15 })
+  )
+  lobbyDoor.position.set(0, 1.1, RD / 2 - 0.1)
+  group.add(lobbyDoor)
+
+  activeAnchors = [
+    {
+      id: 'MK_BUFFET',
+      code: 'BUFFET',
+      title: 'Meja Prasmanan Utama',
+      sub: 'Sarapan, makan siang & makan malam buffet',
+      tag: 'RUANG MAKAN',
+      photoUrl: '',
+      isMine: false,
+      isLocked: false,
+      wx: 0,
+      wy: 1.85,
+      wz: -4.7,
+    },
+    {
+      id: 'MK_KOPI',
+      code: 'KOPI',
+      title: 'Coffee & Tea Station',
+      sub: 'Kopi, teh & kudapan coffee break',
+      tag: 'STATION',
+      photoUrl: '',
+      isMine: false,
+      isLocked: false,
+      wx: -6.2,
+      wy: 1.8,
+      wz: -0.4,
+    },
+    {
+      id: 'MK_MEJA',
+      code: 'MEJA',
+      title: 'Area Meja Peserta',
+      sub: 'Meja bundar makan bersama seluruh divisi',
+      tag: 'AREA MAKAN',
+      photoUrl: '',
+      isMine: true,
+      isLocked: false,
+      wx: -0.5,
+      wy: 1.55,
+      wz: 0.7,
+    },
+    {
+      id: 'MK_VIP',
+      code: 'VIP',
+      title: 'Meja Panjang Direksi / Tamu',
+      sub: 'Sayap kanan Ruang Makan Lantai 1',
+      tag: 'MEJA VIP',
+      photoUrl: '',
+      isMine: false,
+      isLocked: false,
+      wx: 5.3,
+      wy: 1.55,
+      wz: 0.6,
+    },
+    {
+      id: 'MK_PINTU',
+      code: 'LOBI',
+      title: 'Pintu Lobi & Lift',
+      sub: 'Akses langsung ke Lobi Utama & Lift ke Ballroom / Kamar',
+      tag: 'AKSES',
+      photoUrl: '',
+      isMine: false,
+      isLocked: false,
+      wx: 0,
+      wy: 2.35,
+      wz: RD / 2 - 0.2,
+    },
+  ]
 }
 
 function populateBallroomAnchorsAndAvatar(group: THREE.Group) {
@@ -1523,14 +2138,52 @@ function buildKamarScene(group: THREE.Group) {
   slab.receiveShadow = true
   group.add(slab)
 
-  // Central Luxury Hotel Corridor Carpet
+  // Central Luxury Hotel Corridor Carpet (Distinct accent per floor: Putri vs Putra vs Suite)
+  const isPutriFloor = activeFloor === 5
+  const isPutraFloor = activeFloor === 4
+  const corridorHex = isPutriFloor ? 0x4c2448 : isPutraFloor ? 0x1e2e52 : 0x342847
   const corridor = new THREE.Mesh(
     new THREE.BoxGeometry(FW, 0.05, isSingleSuiteFloor ? 1.9 : 2.35),
-    new THREE.MeshStandardMaterial({ color: 0x342847, roughness: 0.9 })
+    new THREE.MeshStandardMaterial({ color: corridorHex, roughness: 0.9 })
   )
   corridor.position.set(0, 0.025, isSingleSuiteFloor ? 2.65 : 0)
   corridor.receiveShadow = true
   group.add(corridor)
+
+  // Illuminated Floor Gender Zone Sign & Lift Lobby Marker at Corridor End (-X)
+  const zoneTitle = isPutriFloor
+    ? 'LANTAI KAMAR PUTRI'
+    : isPutraFloor
+      ? 'LANTAI KAMAR PUTRA'
+      : 'LANTAI SUITE · KELUARGA'
+  const zoneSub = isPutriFloor
+    ? 'KHUSUS PEREMPUAN · LANTAI 5'
+    : isPutraFloor
+      ? 'KHUSUS LAKI-LAKI · LANTAI 4'
+      : 'KAMAR SUITE · LANTAI 3'
+  const zoneAccent = isPutriFloor ? '#F472B6' : isPutraFloor ? '#38BDF8' : '#FFCB80'
+  const zoneSignTex = createSignBannerTexture(zoneTitle, zoneSub, '#111827', zoneAccent)
+  const zoneSign = new THREE.Mesh(
+    new THREE.PlaneGeometry(3.8, 0.85),
+    new THREE.MeshStandardMaterial({
+      map: zoneSignTex,
+      emissiveMap: zoneSignTex,
+      emissive: 0xffffff,
+      emissiveIntensity: 0.72,
+    })
+  )
+  zoneSign.position.set(0, WH + 0.48, -FD / 2 + 0.14)
+  group.add(zoneSign)
+
+  // Elevator Lobby Core Accent on Left Corridor Wall (-X)
+  const elevMat = new THREE.MeshStandardMaterial({
+    color: 0xcbd5e1,
+    metalness: 0.65,
+    roughness: 0.25,
+  })
+  const elevDoor = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.5, 1.4), elevMat)
+  elevDoor.position.set(-FW / 2 + 0.14, 0.78, isSingleSuiteFloor ? 2.65 : 0)
+  group.add(elevDoor)
 
   // Outer Low-Cut Architectural Facade Walls
   const outerWallMat = new THREE.MeshStandardMaterial({ color: 0x2c3448, roughness: 0.68 })
@@ -1933,6 +2586,14 @@ function buildKamarScene(group: THREE.Group) {
         ? rm.occupants.join(' & ')
         : rm.bed_type || 'Superior Twin'
 
+    const genderTag = isSuite
+      ? 'SUITE · LT. 3'
+      : isPutriFloor
+        ? 'PUTRI · PEREMPUAN'
+        : isPutraFloor
+          ? 'PUTRA · LAKI-LAKI'
+          : `KAMAR · LT. ${activeFloor}`
+
     activeAnchors.push({
       id: pinId,
       code: rm.room_number,
@@ -1940,7 +2601,7 @@ function buildKamarScene(group: THREE.Group) {
         ? `Kamar ${rm.room_number}`
         : `Kamar ${rm.room_number}${rm.physical_room_number ? ` · No. ${rm.physical_room_number}` : ''}`,
       sub: occSummary,
-      tag: isSuite ? 'SUITE · LT. 3' : isKingOrDeluxe ? `DELUXE · LT. ${activeFloor}` : `SUPERIOR · LT. ${activeFloor}`,
+      tag: genderTag,
       photoUrl: '',
       isMine,
       isLocked,
@@ -2027,6 +2688,10 @@ function rebuildActiveScene() {
 
   if (props.mode === 'gedung') {
     buildGedungScene(worldRoot)
+  } else if (props.mode === 'parkir') {
+    buildParkirScene(worldRoot)
+  } else if (props.mode === 'makan') {
+    buildMakanScene(worldRoot)
   } else if (props.mode === 'ballroom') {
     buildBallroomScene(worldRoot)
   } else if (props.mode === 'kamar') {
@@ -2041,7 +2706,7 @@ function focusAnchorIfSelected(pinId: string) {
   const hit = activeAnchors.find((a) => a.id === pinId)
   if (!hit) return
   const isPortrait = getViewportAspect() < 0.85
-  if (props.mode === 'ballroom') {
+  if (props.mode === 'ballroom' || props.mode === 'makan' || props.mode === 'parkir') {
     camTarget.tx = hit.wx * 0.36
     camTarget.tz = hit.wz * 0.36
     camTarget.pitch = Math.max(0.44, camTarget.pitch)
@@ -2182,11 +2847,23 @@ function updateProjectedPins() {
 
 function onPinClick(pin: ProjectedPin) {
   hoveredPin.value = null
+  if (pin.id === 'BLD_PARKIR') {
+    emit('select-floor', 0)
+    return
+  }
+  if (pin.id === 'BLD_MAKAN') {
+    emit('select-floor', 1)
+    return
+  }
   if (pin.id === 'BLD_BALLROOM') {
     emit('select-floor', 2)
     return
   }
-  if (pin.id === 'BLD_KAMAR') {
+  if (pin.id === 'BLD_KAMAR_PUTRA') {
+    emit('select-floor', 4)
+    return
+  }
+  if (pin.id === 'BLD_KAMAR_PUTRI' || pin.id === 'BLD_KAMAR') {
     emit('select-floor', 5)
     return
   }

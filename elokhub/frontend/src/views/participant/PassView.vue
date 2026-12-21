@@ -81,8 +81,19 @@ const compassDeg = computed(() => Math.round((compassYaw.value * 180) / Math.PI)
 const MODE_TABS: { key: KestrelMode; label: string }[] = [
   { key: 'gedung', label: 'Gedung' },
   { key: 'ballroom', label: 'Ballroom' },
+  { key: 'makan', label: 'Makan' },
   { key: 'kamar', label: 'Kamar' },
-  { key: 'kit', label: 'Starting Kit' },
+  { key: 'parkir', label: 'Parkir' },
+  { key: 'kit', label: 'Kit' },
+]
+
+const PASS_FLOOR_BUTTONS: { floor: number; label: string; title: string }[] = [
+  { floor: 12, label: 'L12', title: 'Sky Lounge' },
+  { floor: 5, label: 'Putri', title: 'Lantai Kamar Perempuan' },
+  { floor: 4, label: 'Putra', title: 'Lantai Kamar Laki-Laki' },
+  { floor: 2, label: 'L2', title: 'Ballroom Meeting' },
+  { floor: 1, label: 'L1', title: 'Ruang Makan' },
+  { floor: 0, label: 'B1', title: 'Parkiran Bawah Tanah' },
 ]
 
 const OUTFIT_KEYS: KitOutfitKey[] = ['pagi', 'malam', 'minggu']
@@ -208,6 +219,12 @@ function setMode(nextMode: KestrelMode) {
   if (nextMode === 'gedung') {
     floor.value = 2
     selectedPinId.value = ''
+  } else if (nextMode === 'parkir') {
+    floor.value = 0
+    selectedPinId.value = ''
+  } else if (nextMode === 'makan') {
+    floor.value = 1
+    selectedPinId.value = ''
   } else if (nextMode === 'ballroom') {
     floor.value = 2
     selectedPinId.value = myBallroomPin.value?.id || activeSpace.value?.pins?.[0]?.id || ''
@@ -223,11 +240,15 @@ function setMode(nextMode: KestrelMode) {
 
 function selectFloor(f: number) {
   floor.value = f
-  if (f === 1 || f === 12) {
+  if (f === 12) {
     mode.value = 'gedung'
     drawerOpen.value = false
     selectedPinId.value = ''
     floor.value = f
+  } else if (f === 0) {
+    setMode('parkir')
+  } else if (f === 1) {
+    setMode('makan')
   } else if (f === 2) {
     setMode('ballroom')
   } else {
@@ -522,20 +543,20 @@ onMounted(async () => {
       </div>
     </Transition>
 
-    <!-- RIGHT-EDGE VERTICAL FLOOR SWITCHER (L12 Sky Lounge, L5-L3 Kamar, L2 Ballroom, L1 Lobby) -->
+    <!-- RIGHT-EDGE VERTICAL FLOOR SWITCHER (L12, Putri, Putra, L2 Ballroom, L1 Makan, B1 Parkir) -->
     <aside
       v-if="pass && mode !== 'kit'"
-      class="fixed right-3 sm:right-4 top-1/2 -translate-y-1/2 z-20 rounded-full p-1 flex flex-col gap-1 shadow-2xl"
+      class="fixed right-3 sm:right-4 top-1/2 -translate-y-1/2 z-20 rounded-2xl p-1 flex flex-col gap-1 shadow-2xl"
       :class="isDark ? 'kestrel-glass' : 'kestrel-glass-light'"
     >
       <button
-        v-for="f in [12, 5, 4, 3, 2, 1]"
-        :key="f"
+        v-for="fb in PASS_FLOOR_BUTTONS"
+        :key="fb.floor"
         type="button"
-        :title="f === 12 ? 'Sky Lounge' : f === 2 ? 'Ballroom' : f === 1 ? 'Lobi' : `Kamar Lt. ${f}`"
-        class="w-8 h-8 sm:w-9 sm:h-9 rounded-full text-[10px] sm:text-[11px] font-extrabold tracking-wider transition-all"
+        :title="fb.title"
+        class="px-2 py-1.5 rounded-xl text-[10px] font-extrabold tracking-wide transition-all"
         :class="
-          floor === f
+          floor === fb.floor && (mode !== 'gedung' || fb.floor === 12)
             ? isDark
               ? 'bg-white text-[#0A0D14] shadow-md'
               : 'elok-purple-grad text-white shadow-sm'
@@ -543,9 +564,9 @@ onMounted(async () => {
               ? 'text-zinc-400 hover:text-white hover:bg-white/10'
               : 'text-[#6B5B7B] hover:text-[#2B0942] hover:bg-[#F4F2FA]'
         "
-        @click="selectFloor(f)"
+        @click="selectFloor(fb.floor)"
       >
-        L{{ f }}
+        {{ fb.label }}
       </button>
     </aside>
 
@@ -839,7 +860,49 @@ onMounted(async () => {
     </template>
 
     <!-- =======================================================================
-         MODE 3: KAMAR — 3D ROOM REVEAL & SWINGING DOOR
+         MODE 2B: PARKIR BASEMENT & RUANG MAKAN — COMPACT FLOATING SUMMARY BAR
+         ======================================================================= -->
+    <div
+      v-if="pass && (mode === 'parkir' || mode === 'makan')"
+      class="fixed bottom-[84px] sm:bottom-[90px] left-1/2 -translate-x-1/2 z-20 w-[calc(100vw-24px)] sm:w-auto sm:min-w-[400px] max-w-lg kestrel-glass rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-3 shadow-2xl"
+    >
+      <div class="min-w-0">
+        <button
+          type="button"
+          class="text-[10px] font-bold tracking-[0.14em] uppercase text-zinc-400 hover:text-white flex items-center gap-1 transition-colors"
+          @click="setMode('gedung')"
+        >
+          <PhArrowLeft :size="11" weight="bold" /> Gedung
+        </button>
+        <div class="flex items-baseline gap-2 mt-0.5">
+          <span class="text-lg font-black tabular-nums text-[#FFCB80] leading-none">
+            {{ mode === 'parkir' ? 'B1' : 'L1' }}
+          </span>
+          <div class="min-w-0">
+            <div class="text-xs font-extrabold text-white truncate">
+              {{ mode === 'parkir' ? 'Parkiran Bawah Tanah' : 'Ruang Makan & Buffet' }}
+            </div>
+            <div class="text-[11px] text-zinc-400 truncate">
+              {{
+                mode === 'parkir'
+                  ? 'Mobil, Motor, VIP & Lift langsung ke Lobi / Ballroom'
+                  : eventStore.info?.dining_location || 'Jade Restaurant · Lantai 1 Lobi'
+              }}
+            </div>
+          </div>
+        </div>
+      </div>
+      <button
+        type="button"
+        class="px-3.5 py-2 rounded-full bg-white text-[#0A0D14] text-[10px] font-extrabold tracking-[0.1em] uppercase hover:bg-[#FFCB80] transition-colors shrink-0"
+        @click="setMode(mode === 'parkir' ? 'makan' : 'ballroom')"
+      >
+        {{ mode === 'parkir' ? 'Ke L1' : 'Ballroom' }}
+      </button>
+    </div>
+
+    <!-- =======================================================================
+         MODE 3: KAMAR — 3D ROOM REVEAL & SWINGING DOOR (PUTRI & PUTRA)
          ======================================================================= -->
     <template v-if="pass && mode === 'kamar'">
       <!-- Bottom Floating Summary Pill when drawer closed -->
@@ -848,13 +911,31 @@ onMounted(async () => {
         class="fixed bottom-[84px] sm:bottom-[90px] left-1/2 -translate-x-1/2 z-20 w-[calc(100vw-24px)] sm:w-auto sm:min-w-[400px] max-w-lg kestrel-glass rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-3 shadow-2xl"
       >
         <div class="min-w-0">
-          <button
-            type="button"
-            class="text-[10px] font-bold tracking-[0.14em] uppercase text-zinc-400 hover:text-white flex items-center gap-1 transition-colors"
-            @click="setMode('gedung')"
-          >
-            <PhArrowLeft :size="11" weight="bold" /> Gedung · Lantai {{ floor }}
-          </button>
+          <div class="flex items-center gap-2">
+            <button
+              type="button"
+              class="text-[10px] font-bold tracking-[0.14em] uppercase text-zinc-400 hover:text-white flex items-center gap-1 transition-colors"
+              @click="setMode('gedung')"
+            >
+              <PhArrowLeft :size="11" weight="bold" /> Gedung
+            </button>
+            <button
+              type="button"
+              class="px-2 py-0.5 rounded-full text-[9px] font-extrabold uppercase tracking-wider"
+              :class="floor === 5 ? 'bg-pink-500 text-white' : 'bg-white/10 text-zinc-300'"
+              @click="selectFloor(5)"
+            >
+              Putri
+            </button>
+            <button
+              type="button"
+              class="px-2 py-0.5 rounded-full text-[9px] font-extrabold uppercase tracking-wider"
+              :class="floor === 4 ? 'bg-sky-500 text-white' : 'bg-white/10 text-zinc-300'"
+              @click="selectFloor(4)"
+            >
+              Putra
+            </button>
+          </div>
           <div v-if="!roomRevealed" class="flex items-center gap-2 mt-1">
             <PhLockKey :size="18" weight="duotone" class="text-[#FFCB80] shrink-0" />
             <div class="min-w-0">
