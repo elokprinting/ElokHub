@@ -2896,7 +2896,7 @@ function animate(nowMs: number) {
 
   const t = (nowMs - clockStart) * 0.001
 
-  if (props.autoRotate && !isDragging && props.mode === 'gedung') {
+  if (props.autoRotate && !isDragging && !hoveredPin.value && props.mode === 'gedung') {
     camTarget.yaw += 0.0015
   }
 
@@ -3203,35 +3203,39 @@ onBeforeUnmount(() => {
       Memuat Model 3D...
     </div>
 
-    <!-- 3D Projected Pins Layer -->
+    <!-- 3D Projected Pins Layer (Outer div handles 3D screen translation; inner button scales in-place with zero teleport!) -->
     <div v-if="!hidePins" class="fixed inset-0 pointer-events-none z-10 overflow-hidden">
       <template v-for="pin in projectedPins" :key="pin.id">
-        <button
+        <div
           v-if="pin.visible"
-          type="button"
           :style="{
             transform: `translate3d(${pin.screenX}px, ${pin.screenY}px, 0) translate(-50%, -50%)`,
           }"
-          class="pointer-events-auto absolute left-0 top-0 px-2.5 py-1 rounded-full text-[11px] font-extrabold tracking-wide flex items-center gap-1.5 transition-transform duration-150 hover:scale-110 active:scale-95 shadow-xl"
-          :class="
-            selectedPinId === pin.id
-              ? isLightMode
-                ? 'bg-[#661190] text-white ring-2 ring-[#FFCB80]'
-                : 'bg-white text-[#0A0D14] ring-2 ring-[#FFCB80]'
-              : pin.isMine
-                ? 'bg-[#661190]/95 text-[#FFCB80] border border-[#FFCB80]/80 shadow-[0_0_18px_rgba(145,28,203,0.35)]'
-                : isLightMode
-                  ? 'kestrel-glass-light text-[#2B0942] hover:border-[#661190]/50'
-                  : 'kestrel-glass text-white hover:border-white/40'
-          "
-          @click.stop="onPinClick(pin)"
-          @mouseenter="onPinHover(pin, $event)"
-          @mouseleave="onPinHover(null)"
+          class="pointer-events-none absolute left-0 top-0 will-change-transform"
         >
-          <PhStar v-if="pin.isMine" :size="11" weight="fill" class="text-[#FFCB80]" />
-          <PhLockKey v-else-if="pin.isLocked" :size="11" weight="bold" class="text-zinc-400" />
-          <span>{{ pin.code }}</span>
-        </button>
+          <button
+            type="button"
+            class="pointer-events-auto px-2.5 py-1 rounded-full text-[11px] font-extrabold tracking-wide whitespace-nowrap flex items-center gap-1.5 transition-transform duration-150 hover:scale-110 active:scale-95 shadow-xl cursor-pointer"
+            :class="
+              selectedPinId === pin.id
+                ? isLightMode
+                  ? 'bg-[#661190] text-white ring-2 ring-[#FFCB80]'
+                  : 'bg-white text-[#0A0D14] ring-2 ring-[#FFCB80]'
+                : pin.isMine
+                  ? 'bg-[#661190]/95 text-[#FFCB80] border border-[#FFCB80]/80 shadow-[0_0_18px_rgba(145,28,203,0.35)]'
+                  : isLightMode
+                    ? 'kestrel-glass-light text-[#2B0942] hover:border-[#661190]/50'
+                    : 'kestrel-glass text-white hover:border-white/40'
+            "
+            @click.stop="onPinClick(pin)"
+            @mouseenter="onPinHover(pin, $event)"
+            @mouseleave="onPinHover(null)"
+          >
+            <PhStar v-if="pin.isMine" :size="11" weight="fill" class="text-[#FFCB80]" />
+            <PhLockKey v-else-if="pin.isLocked" :size="11" weight="bold" class="text-zinc-400" />
+            <span>{{ pin.code }}</span>
+          </button>
+        </div>
       </template>
     </div>
 
