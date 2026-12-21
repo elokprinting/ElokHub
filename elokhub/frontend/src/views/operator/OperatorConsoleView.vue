@@ -69,6 +69,11 @@ const sound = useSoundEngine()
 
 type StudioTab = 'slides' | 'theme' | 'rundown' | 'quiz' | 'venue3d' | 'audio'
 const studioTab = ref<StudioTab>('slides')
+const layerSubTab = ref<'launching' | 'banner' | 'bg'>('launching')
+const showTimerAdvanced = ref(false)
+const showSlideImport = ref(false)
+const showRundownManage = ref(false)
+const showQuizManage = ref(false)
 
 const stageMode = ref('PPT_SLIDE')
 const customCue = ref('')
@@ -1397,21 +1402,26 @@ onUnmounted(() => {
               </div>
             </div>
 
-            <!-- Slide Step Controls -->
-            <div class="grid grid-cols-2 gap-2">
+            <!-- Slide Step Controls (Compact 1-word bar: < | Slide X/Y | >) -->
+            <div class="flex items-center gap-2">
               <button
                 @click="stepPPTSlide(-1)"
                 :disabled="!adminStore.activePPTSlides.length"
-                class="py-2.5 px-3 rounded-xl bg-[#F4F2FA] hover:bg-[#E9D5FF]/60 text-[#2B0942] font-bold flex items-center justify-center gap-1.5 disabled:opacity-50"
+                title="Slide Sebelumnya"
+                class="w-11 h-10 rounded-xl bg-[#F4F2FA] hover:bg-[#E9D5FF]/60 text-[#2B0942] font-bold flex items-center justify-center shrink-0 disabled:opacity-50"
               >
-                <PhCaretLeft weight="bold" class="w-4 h-4" /> Sebelumnya
+                <PhCaretLeft weight="bold" class="w-4 h-4" />
               </button>
+              <div class="flex-1 text-center py-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2] font-extrabold text-xs text-[#661190] tabular-nums">
+                Slide {{ adminStore.activePPTSlides.length ? `${activePPTSlideNum} / ${adminStore.activePPTSlides.length}` : '0 / 0' }}
+              </div>
               <button
                 @click="stepPPTSlide(1)"
                 :disabled="!adminStore.activePPTSlides.length"
-                class="py-2.5 px-3 rounded-xl elok-purple-grad text-white font-bold flex items-center justify-center gap-1.5 disabled:opacity-50"
+                title="Slide Berikutnya"
+                class="w-11 h-10 rounded-xl elok-purple-grad text-white font-bold flex items-center justify-center shrink-0 disabled:opacity-50"
               >
-                Berikutnya <PhCaretRight weight="bold" class="w-4 h-4" />
+                <PhCaretRight weight="bold" class="w-4 h-4" />
               </button>
             </div>
 
@@ -1494,13 +1504,24 @@ onUnmounted(() => {
                   <PhClock weight="duotone" class="w-4 h-4" />
                 </span>
                 <span>Timer</span>
+                <span class="font-ppt-num font-black text-sm text-[#661190] tabular-nums">{{ formattedTime }}</span>
               </h2>
-              <button
-                @click="switchMode('LIVE_AGENDA')"
-                class="px-2.5 py-1.5 rounded-lg bg-[#F3E8FF] hover:bg-[#E9D5FF] text-[#661190] font-bold text-[11px] shrink-0"
-              >
-                Tayangkan
-              </button>
+              <div class="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  @click="showTimerAdvanced = !showTimerAdvanced"
+                  class="px-2.5 py-1.5 rounded-lg border font-bold text-[11px]"
+                  :class="showTimerAdvanced ? 'bg-[#F3E8FF] border-[#911CCB] text-[#661190]' : 'bg-[#F4F2FA] border-[#DCDFF2] text-[#6B5B7B]'"
+                >
+                  Atur
+                </button>
+                <button
+                  @click="switchMode('LIVE_AGENDA')"
+                  class="px-2.5 py-1.5 rounded-lg bg-[#F3E8FF] hover:bg-[#E9D5FF] text-[#661190] font-bold text-[11px] shrink-0"
+                >
+                  Tayangkan
+                </button>
+              </div>
             </div>
 
             <!-- Active Session Card -->
@@ -1519,28 +1540,48 @@ onUnmounted(() => {
               <span>Otomatis tampilkan saat ganti sesi</span>
             </label>
 
-            <div class="grid grid-cols-2 gap-2">
+            <!-- Compact 1-word Session Stepper: < | Sesi X/Y | > -->
+            <div class="flex items-center gap-2">
               <button
                 @click="stepRundown(-1)"
-                class="py-2 px-3 rounded-xl border border-[#DCDFF2] hover:bg-[#F4F2FA] font-bold flex items-center justify-center gap-1.5"
+                title="Sesi Sebelumnya"
+                class="w-11 h-9 rounded-xl border border-[#DCDFF2] hover:bg-[#F4F2FA] font-bold flex items-center justify-center shrink-0"
               >
-                <PhCaretLeft weight="bold" class="w-4 h-4" /> Sebelumnya
+                <PhCaretLeft weight="bold" class="w-4 h-4" />
               </button>
+              <div class="flex-1 text-center py-1.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2] font-extrabold text-xs text-[#661190] tabular-nums">
+                Sesi {{ adminStore.rundown.length ? `${activeRundownIndex >= 0 ? activeRundownIndex + 1 : 1} / ${adminStore.rundown.length}` : '0 / 0' }}
+              </div>
               <button
                 @click="stepRundown(1)"
-                class="py-2 px-3 rounded-xl elok-purple-grad text-white font-bold flex items-center justify-center gap-1.5"
+                title="Sesi Berikutnya"
+                class="w-11 h-9 rounded-xl elok-purple-grad text-white font-bold flex items-center justify-center shrink-0"
               >
-                Berikutnya <PhCaretRight weight="bold" class="w-4 h-4" />
+                <PhCaretRight weight="bold" class="w-4 h-4" />
               </button>
             </div>
 
-            <!-- Custom Timer Duration Setter -->
-            <div class="pt-3 border-t border-[#DCDFF2] space-y-2.5">
-              <div class="flex items-center justify-between">
-                <span class="font-bold text-[#2B0942]">Atur Durasi</span>
-                <span class="font-ppt-num font-black text-base text-[#661190] tabular-nums">{{ formattedTime }}</span>
-              </div>
+            <!-- Always-Ready Playback Controls -->
+            <div class="grid grid-cols-5 gap-1.5">
+              <button @click="runTimer({ action: 'start' }, 'Timer dimulai')" class="py-2 rounded-xl bg-emerald-600 text-white font-bold flex items-center justify-center" title="Mulai">
+                <PhPlay weight="fill" class="w-4 h-4" />
+              </button>
+              <button @click="runTimer({ action: 'pause' }, 'Timer dijeda')" class="py-2 rounded-xl bg-amber-500 text-white font-bold flex items-center justify-center" title="Jeda">
+                <PhPause weight="fill" class="w-4 h-4" />
+              </button>
+              <button @click="runTimer({ action: 'reset' }, 'Timer di-reset')" class="py-2 rounded-xl bg-[#F4F2FA] text-[#2B0942] font-bold flex items-center justify-center" title="Reset">
+                <PhArrowCounterClockwise weight="bold" class="w-4 h-4" />
+              </button>
+              <button @click="runTimer({ action: 'adjust_sec', delta_sec: -60 }, '-1 menit')" class="py-2 rounded-xl border border-[#DCDFF2] font-bold">
+                -1m
+              </button>
+              <button @click="runTimer({ action: 'adjust_sec', delta_sec: 60 }, '+1 menit')" class="py-2 rounded-xl border border-[#DCDFF2] font-bold">
+                +1m
+              </button>
+            </div>
 
+            <!-- Collapsible Custom Duration, Projector Visibility & Cue -->
+            <div v-if="showTimerAdvanced" class="pt-3 border-t border-[#DCDFF2] space-y-2.5">
               <div class="flex flex-wrap gap-1.5">
                 <button
                   v-for="m in [3, 5, 10, 15, 30]"
@@ -1563,7 +1604,7 @@ onUnmounted(() => {
                 </div>
                 <input
                   v-model="customTimerTitle"
-                  placeholder="Label sesi (opsional)..."
+                  placeholder="Label sesi..."
                   class="col-span-6 p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]"
                 />
               </div>
@@ -1575,26 +1616,6 @@ onUnmounted(() => {
                 Terapkan
               </button>
 
-              <!-- Playback -->
-              <div class="grid grid-cols-5 gap-1.5 pt-1">
-                <button @click="runTimer({ action: 'start' }, 'Timer dimulai')" class="py-2 rounded-xl bg-emerald-600 text-white font-bold flex items-center justify-center" title="Start">
-                  <PhPlay weight="fill" class="w-4 h-4" />
-                </button>
-                <button @click="runTimer({ action: 'pause' }, 'Timer dijeda')" class="py-2 rounded-xl bg-amber-500 text-white font-bold flex items-center justify-center" title="Pause">
-                  <PhPause weight="fill" class="w-4 h-4" />
-                </button>
-                <button @click="runTimer({ action: 'reset' }, 'Timer di-reset')" class="py-2 rounded-xl bg-[#F4F2FA] text-[#2B0942] font-bold flex items-center justify-center" title="Reset">
-                  <PhArrowCounterClockwise weight="bold" class="w-4 h-4" />
-                </button>
-                <button @click="runTimer({ action: 'adjust_sec', delta_sec: -60 }, '-1 menit')" class="py-2 rounded-xl border border-[#DCDFF2] font-bold">
-                  -1m
-                </button>
-                <button @click="runTimer({ action: 'adjust_sec', delta_sec: 60 }, '+1 menit')" class="py-2 rounded-xl border border-[#DCDFF2] font-bold">
-                  +1m
-                </button>
-              </div>
-
-              <!-- Toggle Header Timer on /stage -->
               <button
                 @click="toggleStageHeaderTimer"
                 class="w-full py-2 px-3 rounded-xl border font-bold flex items-center justify-center gap-2"
@@ -1604,9 +1625,8 @@ onUnmounted(() => {
                 <span class="truncate">{{ hideStageTimer ? 'Timer Proyektor: Sembunyi' : 'Timer Proyektor: Tampil' }}</span>
               </button>
 
-              <!-- Flash Cue -->
-              <div class="flex gap-1.5 pt-1">
-                <input v-model="customCue" placeholder="Pesan cue ke pemateri..." class="flex-1 min-w-0 p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
+              <div class="flex gap-1.5">
+                <input v-model="customCue" placeholder="Pesan cue..." class="flex-1 min-w-0 p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
                 <button @click="runTimer({ action: 'flash_cue', flash_cue_text: customCue }, 'Cue terkirim')" class="px-3 py-2 rounded-xl bg-[#661190] text-white font-bold shrink-0">Kirim</button>
                 <button v-if="eventStore.timer.flash_cue_text" @click="runTimer({ action: 'flash_cue', flash_cue_text: '' }, 'Cue dibersihkan')" class="px-2.5 py-2 rounded-xl bg-rose-100 text-rose-700 font-bold shrink-0">Hapus</button>
               </div>
@@ -1632,7 +1652,7 @@ onUnmounted(() => {
               :class="studioTab === 'theme' ? 'elok-purple-grad text-white shadow-xs' : 'text-[#6B5B7B] hover:bg-[#F4F2FA]'"
             >
               <PhPalette weight="duotone" class="w-4 h-4 shrink-0" />
-              <span>Tema</span>
+              <span>Layar</span>
             </button>
             <button
               @click="studioTab = 'rundown'"
@@ -1710,19 +1730,20 @@ onUnmounted(() => {
             </div>
           </div>
 
-          <!-- TAB 1: SLIDE & MATERI (Auto Full-HD PPTX Render + Exported PNG/JPG + Theme Extractor) -->
+          <!-- TAB 1: SLIDE -->
           <Transition name="elok-tab" mode="out-in">
           <div v-if="studioTab === 'slides'" key="tab-slides" class="elok-stagger space-y-4">
-            <div class="bg-white rounded-2xl border border-[#DCDFF2] p-5 space-y-3.5 shadow-xs">
-              <div class="flex items-start justify-between gap-3">
-                <div class="flex items-start gap-2.5">
+            <div v-if="showSlideImport || adminStore.pptDecks.length === 0" class="bg-white rounded-2xl border border-[#DCDFF2] p-5 space-y-3.5 shadow-xs">
+              <div class="flex items-center justify-between gap-3">
+                <div class="flex items-center gap-2.5">
                   <span class="w-8 h-8 rounded-xl bg-[#F3E8FF] text-[#661190] flex items-center justify-center shrink-0">
                     <PhCloudArrowUp weight="duotone" class="w-4 h-4" />
                   </span>
-                  <div>
-                    <h2 class="text-sm font-extrabold">Import Slide</h2>
-                  </div>
+                  <h2 class="text-sm font-extrabold">Import Slide</h2>
                 </div>
+                <button v-if="adminStore.pptDecks.length > 0" type="button" @click="showSlideImport = false" class="p-1.5 rounded-lg bg-[#F4F2FA]">
+                  <PhX weight="bold" class="w-4 h-4" />
+                </button>
               </div>
 
               <label class="flex items-center gap-2 text-[11px] font-bold text-[#661190] cursor-pointer">
@@ -1796,15 +1817,13 @@ onUnmounted(() => {
                   </span>
                   <span>Daftar Slide ({{ adminStore.pptDecks.length }})</span>
                 </h2>
-                <div v-if="adminStore.activePPTSlides.length > 0" class="flex items-center gap-1.5">
-                  <button @click="stepPPTSlide(-1)" class="px-2.5 py-1.5 rounded-lg bg-[#F4F2FA] text-[#2B0942] font-bold flex items-center gap-1">
-                    <PhCaretLeft weight="bold" class="w-3.5 h-3.5" /> Prev
-                  </button>
-                  <span class="px-2.5 py-1.5 rounded-lg bg-[#F3E8FF] text-[#661190] font-extrabold tabular-nums">
-                    Slide {{ activePPTSlideNum }} / {{ adminStore.activePPTSlides.length }}
-                  </span>
-                  <button @click="stepPPTSlide(1)" class="px-2.5 py-1.5 rounded-lg elok-purple-grad text-white font-bold flex items-center gap-1">
-                    Next <PhCaretRight weight="bold" class="w-3.5 h-3.5" />
+                <div class="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    @click="showSlideImport = !showSlideImport"
+                    class="px-3 py-1.5 rounded-xl elok-purple-grad text-white font-extrabold flex items-center gap-1"
+                  >
+                    <PhPlus weight="bold" class="w-3.5 h-3.5" /> Import
                   </button>
                 </div>
               </div>
@@ -1907,10 +1926,37 @@ onUnmounted(() => {
             </div>
           </div>
 
-          <!-- TAB 2: TEMA BACKGROUND, REUSABLE GRAND LAUNCHING & BANNER -->
+          <!-- TAB 2: LAYAR (3 Sub-Tabs: Launching | Banner | Background) -->
           <div v-else-if="studioTab === 'theme'" key="tab-theme" class="elok-stagger space-y-4">
+            <div class="bg-white rounded-2xl border border-[#DCDFF2] p-1.5 grid grid-cols-3 gap-1.5 shadow-xs">
+              <button
+                type="button"
+                @click="layerSubTab = 'launching'"
+                class="py-2 px-3 rounded-xl font-extrabold flex items-center justify-center gap-1.5 transition-all"
+                :class="layerSubTab === 'launching' ? 'elok-purple-grad text-white' : 'text-[#6B5B7B] hover:bg-[#F4F2FA]'"
+              >
+                <PhSparkle weight="duotone" class="w-4 h-4" /> Launching
+              </button>
+              <button
+                type="button"
+                @click="layerSubTab = 'banner'"
+                class="py-2 px-3 rounded-xl font-extrabold flex items-center justify-center gap-1.5 transition-all"
+                :class="layerSubTab === 'banner' ? 'elok-purple-grad text-white' : 'text-[#6B5B7B] hover:bg-[#F4F2FA]'"
+              >
+                <PhMegaphone weight="duotone" class="w-4 h-4" /> Banner
+              </button>
+              <button
+                type="button"
+                @click="layerSubTab = 'bg'"
+                class="py-2 px-3 rounded-xl font-extrabold flex items-center justify-center gap-1.5 transition-all"
+                :class="layerSubTab === 'bg' ? 'elok-purple-grad text-white' : 'text-[#6B5B7B] hover:bg-[#F4F2FA]'"
+              >
+                <PhPalette weight="duotone" class="w-4 h-4" /> Background
+              </button>
+            </div>
+
             <!-- Stage Atmosphere & Theme From File -->
-            <div class="bg-white rounded-2xl border border-[#DCDFF2] p-5 space-y-4 shadow-xs">
+            <div v-if="layerSubTab === 'bg'" class="bg-white rounded-2xl border border-[#DCDFF2] p-5 space-y-4 shadow-xs">
               <div class="flex flex-wrap items-center justify-between gap-3">
                 <div class="flex items-start gap-2.5 min-w-0">
                   <span class="w-8 h-8 rounded-xl bg-[#F3E8FF] text-[#661190] flex items-center justify-center shrink-0">
@@ -1980,7 +2026,7 @@ onUnmounted(() => {
             </div>
 
             <!-- Reusable Custom Grand Launching Builder -->
-            <div class="bg-white rounded-2xl border border-[#DCDFF2] p-5 space-y-3.5 shadow-xs">
+            <div v-if="layerSubTab === 'launching'" class="bg-white rounded-2xl border border-[#DCDFF2] p-5 space-y-3.5 shadow-xs">
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <div class="flex items-start gap-2.5">
                   <span class="w-8 h-8 rounded-xl bg-[#2B0942] text-[#F5CB5C] flex items-center justify-center shrink-0">
@@ -2062,7 +2108,7 @@ onUnmounted(() => {
             </div>
 
             <!-- Quick Announcement Banner (Zero Overflow Grid) -->
-            <div class="bg-white rounded-2xl border border-[#DCDFF2] p-5 space-y-3 shadow-xs">
+            <div v-if="layerSubTab === 'banner'" class="bg-white rounded-2xl border border-[#DCDFF2] p-5 space-y-3 shadow-xs">
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <h2 class="text-sm font-extrabold flex items-center gap-2">
                   <span class="w-7 h-7 rounded-lg bg-[#F3E8FF] text-[#661190] flex items-center justify-center">
@@ -2089,9 +2135,9 @@ onUnmounted(() => {
             </div>
           </div>
 
-          <!-- TAB 3: RUNDOWN (IMPORT EXCEL XLSX / CSV + INLINE EDIT) -->
+          <!-- TAB 3: RUNDOWN -->
           <div v-else-if="studioTab === 'rundown'" key="tab-rundown" class="elok-stagger space-y-4">
-            <div class="bg-white rounded-2xl border border-[#DCDFF2] p-5 space-y-4 shadow-xs">
+            <div v-if="showRundownManage" class="bg-white rounded-2xl border border-[#DCDFF2] p-5 space-y-4 shadow-xs">
               <div class="flex flex-wrap items-start justify-between gap-3">
                 <div class="flex items-start gap-2.5">
                   <span class="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
@@ -2147,6 +2193,13 @@ onUnmounted(() => {
             <div class="bg-white rounded-2xl border border-[#DCDFF2] p-5 space-y-3 shadow-xs">
               <div class="flex items-center justify-between">
                 <h2 class="text-sm font-extrabold">Daftar Sesi ({{ adminStore.rundown.length }})</h2>
+                <button
+                  type="button"
+                  @click="showRundownManage = !showRundownManage"
+                  class="px-3 py-1.5 rounded-xl elok-purple-grad text-white font-extrabold flex items-center gap-1"
+                >
+                  <PhPlus weight="bold" class="w-3.5 h-3.5" /> {{ showRundownManage ? 'Tutup' : 'Kelola' }}
+                </button>
               </div>
               <div class="space-y-2 max-h-[460px] overflow-y-auto pr-1">
                 <div
@@ -2209,13 +2262,16 @@ onUnmounted(() => {
                     Siap
                   </button>
                   <button @click="runQuiz('reset_quiz', 0, 'Semua skor & jawaban quiz di-reset')" class="px-3 py-1.5 rounded-xl bg-rose-50 text-rose-700 font-bold flex items-center gap-1">
-                    <PhArrowsClockwise weight="bold" class="w-3.5 h-3.5" /> Reset Skor
+                    <PhArrowsClockwise weight="bold" class="w-3.5 h-3.5" /> Reset
+                  </button>
+                  <button type="button" @click="showQuizManage = !showQuizManage" class="px-3 py-1.5 rounded-xl elok-purple-grad text-white font-extrabold flex items-center gap-1">
+                    <PhPlus weight="bold" class="w-3.5 h-3.5" /> {{ showQuizManage ? 'Tutup' : 'Kelola' }}
                   </button>
                 </div>
               </div>
 
               <!-- Excel Quiz Importer -->
-              <div class="p-3.5 rounded-2xl bg-[#F4F2FA] border border-[#DCDFF2] flex flex-wrap items-center justify-between gap-3">
+              <div v-if="showQuizManage" class="p-3.5 rounded-2xl bg-[#F4F2FA] border border-[#DCDFF2] flex flex-wrap items-center justify-between gap-3">
                 <div class="flex flex-wrap items-center gap-3">
                   <span class="font-extrabold text-[#2B0942] flex items-center gap-1.5">
                     <PhFileXls weight="duotone" class="w-4 h-4 text-[#661190]" /> Import Soal
@@ -2241,7 +2297,7 @@ onUnmounted(() => {
             </div>
 
             <!-- Direct Question Creator / Editor -->
-            <div class="bg-white rounded-2xl border border-[#DCDFF2] p-5 space-y-3 shadow-xs">
+            <div v-if="showQuizManage || quizForm.id" class="bg-white rounded-2xl border border-[#DCDFF2] p-5 space-y-3 shadow-xs">
               <div class="flex items-center justify-between">
                 <h3 class="text-sm font-extrabold flex items-center gap-2">
                   <span class="w-7 h-7 rounded-lg bg-[#F3E8FF] text-[#661190] flex items-center justify-center">

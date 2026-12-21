@@ -6,7 +6,7 @@ import {
   SYNTH_SFX_PRESETS,
   formatAudioTime,
 } from '../composables/useSoundEngine'
-import type { AudioCuePayload, AudioTrack, SynthSfxKey } from '../types/elok'
+import type { AudioTrack, SynthSfxKey } from '../types/elok'
 import {
   PhArrowsClockwise,
   PhBell,
@@ -25,7 +25,6 @@ import {
   PhSpeakerSlash,
   PhStop,
   PhTrash,
-  PhWaveform,
   PhX,
 } from '@phosphor-icons/vue'
 
@@ -40,6 +39,8 @@ const emit = defineEmits<{
 const adminStore = useAdminStore()
 const sound = useSoundEngine()
 
+const showAdvanced = ref(false)
+const showUpload = ref(false)
 const uploading = ref(false)
 const uploadChannel = ref<'BGM' | 'SFX'>('BGM')
 const uploadCategory = ref('Latar')
@@ -75,60 +76,31 @@ const trimWidthPct = computed(() => {
   return Math.min(100 - trimStartPct.value, Math.max(1, (span / dur) * 100))
 })
 
-const shouldPlayLocally = () =>
-  sound.outputTarget.value === 'operator' || sound.outputTarget.value === 'both'
-const shouldRelayStage = () =>
-  sound.outputTarget.value === 'stage' || sound.outputTarget.value === 'both'
-
-async function relayCue(payload: AudioCuePayload) {
-  if (!shouldRelayStage()) return
-  try {
-    await adminStore.sendAudioCue(payload)
-  } catch (e: any) {
-    emit('notify', e?.message || 'Gagal mengirim cue audio ke panggung', true)
-  }
-}
-
 async function triggerPlayBgm(track: AudioTrack) {
   try {
-    if (shouldPlayLocally()) {
-      await sound.playBgm(track)
-    }
-    await relayCue({
-      action: 'play_bgm',
-      track,
-      crossfade_sec: sound.crossfadeSec.value,
-    })
+    await sound.playBgm(track)
   } catch (e: any) {
-    emit('notify', e?.message || 'Gagal memutar audio BGM', true)
+    emit('notify', e?.message || 'Gagal memutar BGM', true)
   }
 }
 
 async function triggerToggleBgm() {
   if (sound.bgmPlaying.value) {
-    if (shouldPlayLocally()) sound.pauseBgm()
-    await relayCue({ action: 'pause_bgm' })
+    sound.pauseBgm()
   } else if (sound.activeBgmTrack.value) {
-    if (shouldPlayLocally()) await sound.resumeBgm()
-    await relayCue({
-      action: 'play_bgm',
-      track: sound.activeBgmTrack.value,
-      seek_sec: sound.bgmCurrentSec.value,
-    })
+    await sound.resumeBgm()
   } else if (bgmTracks.value.length > 0) {
     await triggerPlayBgm(bgmTracks.value[0])
   }
 }
 
-async function triggerStopBgm(fadeSec = 0.25) {
-  if (shouldPlayLocally()) sound.stopBgm(fadeSec)
-  await relayCue({ action: 'stop_bgm', fade_sec: fadeSec })
+function triggerStopBgm(fadeSec = 0.25) {
+  sound.stopBgm(fadeSec)
 }
 
-async function triggerFadeAll() {
-  if (shouldPlayLocally()) sound.fadeOutAll(2.0)
-  await relayCue({ action: 'fade_all', fade_sec: 2.0 })
-  emit('notify', 'Fade out semua audio (2 detik)')
+function triggerFadeAll() {
+  sound.fadeOutAll(2.0)
+  emit('notify', 'Fade out semua audio')
 }
 
 async function triggerSeek(ev: MouseEvent) {
@@ -136,51 +108,40 @@ async function triggerSeek(ev: MouseEvent) {
   const rect = el.getBoundingClientRect()
   const ratio = Math.min(1, Math.max(0, (ev.clientX - rect.left) / Math.max(1, rect.width)))
   const targetSec = ratio * (sound.bgmDurationSec.value || 0)
-  if (shouldPlayLocally()) await sound.seekBgm(targetSec)
-  await relayCue({ action: 'seek_bgm', seek_sec: targetSec })
+  await sound.seekBgm(targetSec)
 }
 
-async function triggerDuckToggle() {
-  const next = !sound.isDucking.value
-  sound.setDucking(next)
-  await relayCue({ action: 'duck', ducking: next, duck_level: sound.duckLevel.value })
+function triggerDuckToggle() {
+  sound.setDucking(!sound.isDucking.value)
 }
 
-async function onDuckLevelInput(val: number) {
+function onDuckLevelInput(val: number) {
   sound.setDucking(sound.isDucking.value, val)
-  await relayCue({ action: 'duck', ducking: sound.isDucking.value, duck_level: val })
 }
 
-async function onMasterVolInput(val: number) {
+function onMasterVolInput(val: number) {
   sound.setMasterVolume(val)
-  await relayCue({ action: 'master', master_vol: val, muted: sound.isMuted.value })
 }
 
-async function triggerMuteToggle() {
-  const next = !sound.isMuted.value
-  sound.setMuted(next)
-  await relayCue({ action: 'master', master_vol: sound.masterVolume.value, muted: next })
+function triggerMuteToggle() {
+  sound.setMuted(!sound.isMuted.value)
 }
 
-async function onEqChange(bass: number, mid: number, treble: number) {
+function onEqChange(bass: number, mid: number, treble: number) {
   sound.setEq(bass, mid, treble)
-  await relayCue({ action: 'eq', bass, mid, treble })
 }
 
-async function triggerResetEq() {
+function triggerResetEq() {
   sound.resetEq()
-  await relayCue({ action: 'eq', bass: 0, mid: 0, treble: 0 })
 }
 
-async function triggerSynthSfx(key: SynthSfxKey) {
-  if (shouldPlayLocally()) sound.playSynthSfx(key)
-  await relayCue({ action: 'play_synth', synth: key })
+function triggerSynthSfx(key: SynthSfxKey) {
+  sound.playSynthSfx(key)
 }
 
 async function triggerPlaySfx(track: AudioTrack) {
   try {
-    if (shouldPlayLocally()) await sound.playSfxTrack(track)
-    await relayCue({ action: 'play_sfx', track })
+    await sound.playSfxTrack(track)
   } catch (e: any) {
     emit('notify', e?.message || 'Gagal memutar SFX', true)
   }
@@ -220,9 +181,10 @@ async function handleAudioUpload(ev: Event) {
         duration_sec: dur,
       })
     }
-    emit('notify', `${files.length} file audio berhasil diunggah`)
+    showUpload.value = false
+    emit('notify', `${files.length} audio diunggah`)
   } catch (e: any) {
-    emit('notify', e?.message || 'Gagal mengunggah file audio', true)
+    emit('notify', e?.message || 'Gagal mengunggah audio', true)
   } finally {
     uploading.value = false
   }
@@ -237,22 +199,21 @@ async function saveEdit() {
   savingEdit.value = true
   try {
     await adminStore.updateAudioTrack(editingTrack.value.id, editingTrack.value)
-    // Sync live playback parameters if this track is currently active
     if (sound.activeBgmTrack.value?.id === editingTrack.value.id) {
       sound.setLiveBgmVolume(editingTrack.value.default_vol)
       sound.setLiveBgmRate(editingTrack.value.playback_rate)
     }
-    emit('notify', `Pengaturan "${editingTrack.value.title}" disimpan`)
+    emit('notify', `"${editingTrack.value.title}" disimpan`)
     editingTrack.value = null
   } catch (e: any) {
-    emit('notify', e?.message || 'Gagal menyimpan pengaturan audio', true)
+    emit('notify', e?.message || 'Gagal menyimpan audio', true)
   } finally {
     savingEdit.value = false
   }
 }
 
 async function removeTrack(track: AudioTrack) {
-  if (!confirm(`Hapus audio "${track.title}" secara permanen?`)) return
+  if (!confirm(`Hapus audio "${track.title}"?`)) return
   try {
     if (sound.activeBgmTrack.value?.id === track.id) {
       sound.stopBgm(0.15)
@@ -303,424 +264,328 @@ onUnmounted(() => {
 
 <template>
   <div class="space-y-4">
-    <!-- =======================================================================
-         1. MASTER CONSOLE BAR (Output Routing, MC Bicara Ducking, VU Meter, EQ)
-         ======================================================================= -->
-    <div class="bg-white rounded-2xl border border-[#DCDFF2] p-4 shadow-xs space-y-4">
-      <div class="flex flex-wrap items-center justify-between gap-3">
-        <div class="flex items-center gap-2.5">
-          <div class="w-9 h-9 rounded-xl elok-purple-grad text-white flex items-center justify-center shrink-0">
-            <PhSpeakerHigh :size="19" weight="duotone" />
+    <!-- 1. MASTER BAR (1 Output Langsung: MC Bicara, Master Volume, VU Meter, Fade All) -->
+    <div class="bg-white rounded-2xl border border-[#DCDFF2] p-4 shadow-xs space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <div class="w-8 h-8 rounded-xl elok-purple-grad text-white flex items-center justify-center shrink-0">
+            <PhSpeakerHigh :size="17" weight="duotone" />
           </div>
-          <div>
-            <h2 class="text-sm font-extrabold text-[#2B0942]">Sound Desk</h2>
-            <p class="text-[11px] text-[#6B5B7B]">
-              Pintasan: tombol <span class="font-bold">D</span> (MC Bicara) · <span class="font-bold">1–6</span> (SFX)
-            </p>
-          </div>
+          <h2 class="text-sm font-extrabold text-[#2B0942]">Audio</h2>
         </div>
 
-        <!-- Output Routing Switcher -->
-        <div class="flex flex-wrap items-center gap-2">
-          <div class="inline-flex items-center rounded-xl bg-[#F4F2FA] border border-[#DCDFF2] p-1 text-[11px] font-bold">
-            <button
-              type="button"
-              class="px-2.5 py-1 rounded-lg transition-all"
-              :class="sound.outputTarget.value === 'operator' ? 'elok-purple-grad text-white' : 'text-[#6B5B7B]'"
-              @click="sound.outputTarget.value = 'operator'"
-            >
-              Laptop Operator
-            </button>
-            <button
-              type="button"
-              class="px-2.5 py-1 rounded-lg transition-all"
-              :class="sound.outputTarget.value === 'stage' ? 'elok-purple-grad text-white' : 'text-[#6B5B7B]'"
-              @click="sound.outputTarget.value = 'stage'"
-            >
-              Panggung
-            </button>
-            <button
-              type="button"
-              class="px-2.5 py-1 rounded-lg transition-all"
-              :class="sound.outputTarget.value === 'both' ? 'elok-purple-grad text-white' : 'text-[#6B5B7B]'"
-              @click="sound.outputTarget.value = 'both'"
-            >
-              Keduanya
-            </button>
-          </div>
-
+        <div class="flex items-center gap-1.5">
+          <button
+            type="button"
+            class="px-3 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-colors"
+            :class="showAdvanced ? 'bg-[#F3E8FF] border-[#911CCB] text-[#661190]' : 'bg-[#F4F2FA] border-[#DCDFF2] text-[#6B5B7B]'"
+            @click="showAdvanced = !showAdvanced"
+          >
+            <PhEqualizer :size="14" weight="duotone" />
+            Lanjutan
+          </button>
           <button
             type="button"
             class="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-xs transition-colors"
             @click="triggerFadeAll"
           >
-            <PhStop :size="14" weight="fill" /> Fade Out All (2s)
+            <PhStop :size="13" weight="fill" /> Fade All
           </button>
         </div>
       </div>
 
-      <!-- Master Controls Grid -->
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-3 pt-2 border-t border-[#DCDFF2]/70">
+      <div class="grid grid-cols-1 md:grid-cols-12 gap-3 pt-2 border-t border-[#DCDFF2]/70 items-center">
         <!-- MC Bicara (Auto-Ducking) -->
-        <div class="lg:col-span-4 p-3 rounded-2xl bg-[#F4F2FA] border border-[#DCDFF2] space-y-2.5">
-          <div class="flex items-center justify-between gap-2">
-            <span class="text-xs font-extrabold text-[#2B0942] flex items-center gap-1.5">
-              <PhMicrophoneStage :size="15" weight="duotone" class="text-[#911CCB]" />
-              Auto-Ducking
-            </span>
-            <span class="text-[11px] font-bold text-[#6B5B7B]">
-              Turun ke {{ Math.round(sound.duckLevel.value * 100) }}%
-            </span>
-          </div>
+        <div class="md:col-span-5">
           <button
             type="button"
             class="w-full py-2.5 px-4 rounded-xl text-xs font-extrabold flex items-center justify-center gap-2 transition-all shadow-xs"
             :class="
               sound.isDucking.value
                 ? 'bg-amber-500 text-[#0A0D14] ring-2 ring-amber-300'
-                : 'bg-white border border-[#DCDFF2] text-[#2B0942] hover:border-[#911CCB]'
+                : 'bg-[#F4F2FA] border border-[#DCDFF2] text-[#2B0942] hover:border-[#911CCB]'
             "
             @click="triggerDuckToggle"
           >
             <PhMicrophoneStage :size="16" weight="fill" />
-            {{ sound.isDucking.value ? 'MC Bicara Aktif (BGM Turun)' : 'MC Bicara (Turunkan BGM)' }}
+            {{ sound.isDucking.value ? 'MC Bicara · Aktif' : 'MC Bicara' }}
           </button>
-          <input
-            type="range"
-            min="0.05"
-            max="0.55"
-            step="0.01"
-            :value="sound.duckLevel.value"
-            class="w-full accent-[#661190]"
-            @input="onDuckLevelInput(Number(($event.target as HTMLInputElement).value))"
-          />
         </div>
 
         <!-- Master Volume & Live VU Meter -->
-        <div class="lg:col-span-4 p-3 rounded-2xl bg-[#F4F2FA] border border-[#DCDFF2] space-y-2.5">
-          <div class="flex items-center justify-between gap-2">
-            <span class="text-xs font-extrabold text-[#2B0942] flex items-center gap-1.5">
-              <PhWaveform :size="15" weight="duotone" class="text-[#911CCB]" />
-              Master Volume
+        <div class="md:col-span-7 p-2.5 rounded-2xl bg-[#F4F2FA] border border-[#DCDFF2] space-y-2">
+          <div class="flex items-center gap-2.5">
+            <button
+              type="button"
+              class="p-1.5 rounded-lg border border-[#DCDFF2] bg-white text-[#661190] shrink-0"
+              :title="sound.isMuted.value ? 'Unmute' : 'Mute'"
+              @click="triggerMuteToggle"
+            >
+              <PhSpeakerSlash v-if="sound.isMuted.value" :size="15" weight="bold" class="text-rose-500" />
+              <PhSpeakerHigh v-else :size="15" weight="bold" />
+            </button>
+            <input
+              type="range"
+              min="0"
+              max="1.2"
+              step="0.02"
+              :value="sound.masterVolume.value"
+              class="flex-1 accent-[#661190]"
+              @input="onMasterVolInput(Number(($event.target as HTMLInputElement).value))"
+            />
+            <span class="text-xs font-extrabold tabular-nums text-[#661190] w-11 text-right">
+              {{ sound.isMuted.value ? 'MUTE' : `${Math.round(sound.masterVolume.value * 100)}%` }}
             </span>
-            <div class="flex items-center gap-2">
-              <span class="text-xs font-extrabold tabular-nums text-[#661190]">
-                {{ sound.isMuted.value ? 'MUTE' : `${Math.round(sound.masterVolume.value * 100)}%` }}
-              </span>
-              <button
-                type="button"
-                class="p-1.5 rounded-lg border border-[#DCDFF2] bg-white text-[#661190]"
-                :title="sound.isMuted.value ? 'Unmute' : 'Mute'"
-                @click="triggerMuteToggle"
-              >
-                <PhSpeakerSlash v-if="sound.isMuted.value" :size="15" weight="bold" class="text-rose-500" />
-                <PhSpeakerHigh v-else :size="15" weight="bold" />
-              </button>
-            </div>
           </div>
 
-          <input
-            type="range"
-            min="0"
-            max="1.2"
-            step="0.02"
-            :value="sound.masterVolume.value"
-            class="w-full accent-[#661190]"
-            @input="onMasterVolInput(Number(($event.target as HTMLInputElement).value))"
-          />
+          <div class="h-2 w-full rounded-full bg-black/25 overflow-hidden p-0.5 flex gap-0.5">
+            <div
+              v-for="seg in 20"
+              :key="seg"
+              class="flex-1 rounded-xs transition-opacity duration-75"
+              :class="seg <= 13 ? 'bg-emerald-400' : seg <= 17 ? 'bg-amber-400' : 'bg-rose-500'"
+              :style="{ opacity: sound.vuLevel.value >= seg * 5 ? 1 : 0.14 }"
+            ></div>
+          </div>
+        </div>
+      </div>
 
-          <!-- Live VU Level Meter -->
-          <div class="space-y-1">
-            <div class="flex items-center justify-between text-[10px] font-bold text-[#6B5B7B]">
-              <span>VU Level</span>
-              <span class="tabular-nums">{{ sound.vuLevel.value }}%</span>
+      <!-- Collapsible Advanced Panel (EQ, Ducking Depth, Crossfade, Tempo, Auto-Cue) -->
+      <div
+        v-if="showAdvanced"
+        class="p-3 rounded-2xl bg-[#F4F2FA] border border-[#DCDFF2] space-y-3 text-xs"
+      >
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <div class="flex justify-between font-bold text-[#6B5B7B] text-[11px]">
+              <span>Bass</span>
+              <span>{{ sound.eqBass.value > 0 ? `+${sound.eqBass.value}` : sound.eqBass.value }}dB</span>
             </div>
-            <div class="h-2.5 w-full rounded-full bg-black/25 overflow-hidden p-0.5 flex gap-0.5">
-              <div
-                v-for="seg in 20"
-                :key="seg"
-                class="flex-1 rounded-xs transition-opacity duration-75"
-                :class="
-                  seg <= 13
-                    ? 'bg-emerald-400'
-                    : seg <= 17
-                      ? 'bg-amber-400'
-                      : 'bg-rose-500'
-                "
-                :style="{ opacity: sound.vuLevel.value >= seg * 5 ? 1 : 0.14 }"
-              ></div>
+            <input
+              type="range"
+              min="-12"
+              max="12"
+              step="1"
+              :value="sound.eqBass.value"
+              class="w-full accent-[#661190]"
+              @input="onEqChange(Number(($event.target as HTMLInputElement).value), sound.eqMid.value, sound.eqTreble.value)"
+            />
+          </div>
+          <div>
+            <div class="flex justify-between font-bold text-[#6B5B7B] text-[11px]">
+              <span>Mid</span>
+              <span>{{ sound.eqMid.value > 0 ? `+${sound.eqMid.value}` : sound.eqMid.value }}dB</span>
             </div>
+            <input
+              type="range"
+              min="-12"
+              max="12"
+              step="1"
+              :value="sound.eqMid.value"
+              class="w-full accent-[#661190]"
+              @input="onEqChange(sound.eqBass.value, Number(($event.target as HTMLInputElement).value), sound.eqTreble.value)"
+            />
+          </div>
+          <div>
+            <div class="flex justify-between font-bold text-[#6B5B7B] text-[11px]">
+              <span>Treble</span>
+              <span>{{ sound.eqTreble.value > 0 ? `+${sound.eqTreble.value}` : sound.eqTreble.value }}dB</span>
+            </div>
+            <input
+              type="range"
+              min="-12"
+              max="12"
+              step="1"
+              :value="sound.eqTreble.value"
+              class="w-full accent-[#661190]"
+              @input="onEqChange(sound.eqBass.value, sound.eqMid.value, Number(($event.target as HTMLInputElement).value))"
+            />
           </div>
         </div>
 
-        <!-- 3-Band Ballroom EQ + Auto-Cue Toggles -->
-        <div class="lg:col-span-4 p-3 rounded-2xl bg-[#F4F2FA] border border-[#DCDFF2] space-y-2">
-          <div class="flex items-center justify-between">
-            <span class="text-xs font-extrabold text-[#2B0942] flex items-center gap-1.5">
-              <PhEqualizer :size="15" weight="duotone" class="text-[#911CCB]" />
-              EQ Ballroom
-            </span>
-            <button
-              type="button"
-              class="text-[10px] font-bold text-[#661190] hover:underline flex items-center gap-1"
-              @click="triggerResetEq"
-            >
-              <PhArrowsClockwise :size="11" weight="bold" /> Reset
-            </button>
-          </div>
-          <div class="grid grid-cols-3 gap-2 text-[10px] font-bold">
-            <div>
-              <div class="flex justify-between text-[#6B5B7B]">
-                <span>Bass</span>
-                <span>{{ sound.eqBass.value > 0 ? `+${sound.eqBass.value}` : sound.eqBass.value }}dB</span>
-              </div>
+        <div class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[#DCDFF2]/70 text-[11px] font-bold">
+          <div class="flex flex-wrap items-center gap-3">
+            <label class="flex items-center gap-1.5 text-[#6B5B7B]">
+              <span>Duck {{ Math.round(sound.duckLevel.value * 100) }}%</span>
               <input
                 type="range"
-                min="-12"
-                max="12"
-                step="1"
-                :value="sound.eqBass.value"
-                class="w-full accent-[#661190]"
-                @input="onEqChange(Number(($event.target as HTMLInputElement).value), sound.eqMid.value, sound.eqTreble.value)"
+                min="0.05"
+                max="0.55"
+                step="0.01"
+                :value="sound.duckLevel.value"
+                class="w-20 accent-[#661190]"
+                @input="onDuckLevelInput(Number(($event.target as HTMLInputElement).value))"
               />
-            </div>
-            <div>
-              <div class="flex justify-between text-[#6B5B7B]">
-                <span>Mid</span>
-                <span>{{ sound.eqMid.value > 0 ? `+${sound.eqMid.value}` : sound.eqMid.value }}dB</span>
-              </div>
-              <input
-                type="range"
-                min="-12"
-                max="12"
-                step="1"
-                :value="sound.eqMid.value"
-                class="w-full accent-[#661190]"
-                @input="onEqChange(sound.eqBass.value, Number(($event.target as HTMLInputElement).value), sound.eqTreble.value)"
-              />
-            </div>
-            <div>
-              <div class="flex justify-between text-[#6B5B7B]">
-                <span>Treble</span>
-                <span>{{ sound.eqTreble.value > 0 ? `+${sound.eqTreble.value}` : sound.eqTreble.value }}dB</span>
-              </div>
-              <input
-                type="range"
-                min="-12"
-                max="12"
-                step="1"
-                :value="sound.eqTreble.value"
-                class="w-full accent-[#661190]"
-                @input="onEqChange(sound.eqBass.value, sound.eqMid.value, Number(($event.target as HTMLInputElement).value))"
-              />
-            </div>
-          </div>
-
-          <div class="pt-1.5 border-t border-[#DCDFF2]/70 flex flex-wrap items-center gap-3 text-[11px] font-semibold">
-            <label class="flex items-center gap-1.5 cursor-pointer select-none">
+            </label>
+            <label class="flex items-center gap-1.5 text-[#6B5B7B]">
+              <span>Fade</span>
+              <select v-model.number="sound.crossfadeSec.value" class="px-2 py-1 rounded-lg border border-[#DCDFF2] bg-white">
+                <option :value="0">0s</option>
+                <option :value="1">1s</option>
+                <option :value="2">2s</option>
+                <option :value="3">3s</option>
+                <option :value="5">5s</option>
+              </select>
+            </label>
+            <label class="flex items-center gap-1.5 text-[#6B5B7B]">
+              <span>Tempo</span>
+              <select
+                :value="sound.bgmRate.value"
+                class="px-2 py-1 rounded-lg border border-[#DCDFF2] bg-white"
+                @change="sound.setLiveBgmRate(Number(($event.target as HTMLSelectElement).value))"
+              >
+                <option :value="0.85">0.85x</option>
+                <option :value="1.0">1.0x</option>
+                <option :value="1.1">1.1x</option>
+                <option :value="1.2">1.2x</option>
+              </select>
+            </label>
+            <label class="flex items-center gap-1 cursor-pointer">
               <input v-model="sound.autoCueTimerBell.value" type="checkbox" class="accent-[#661190]" />
               <PhBell :size="13" weight="duotone" class="text-[#911CCB]" />
-              <span>Auto Bell Timer</span>
+              <span>Bell Timer</span>
             </label>
-            <label class="flex items-center gap-1.5 cursor-pointer select-none">
+            <label class="flex items-center gap-1 cursor-pointer">
               <input v-model="sound.autoCueLaunching.value" type="checkbox" class="accent-[#661190]" />
               <PhLightning :size="13" weight="duotone" class="text-[#911CCB]" />
-              <span>Auto SFX Launching</span>
+              <span>SFX Launching</span>
             </label>
           </div>
+          <button type="button" class="text-[#661190] hover:underline flex items-center gap-1" @click="triggerResetEq">
+            <PhArrowsClockwise :size="12" weight="bold" /> Reset EQ
+          </button>
         </div>
       </div>
     </div>
 
-    <!-- =======================================================================
-         2. DUAL-DECK SPLIT: ACTIVE BGM DECK (LEFT) + SFX SOUNDBOARD (RIGHT)
-         ======================================================================= -->
+    <!-- 2. BGM PLAYER & SFX SOUNDBOARD -->
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
-      <!-- BGM DECK NOW PLAYING -->
-      <div class="lg:col-span-7 bg-white rounded-2xl border border-[#DCDFF2] p-4 shadow-xs space-y-3">
+      <!-- BGM DECK -->
+      <div class="lg:col-span-6 bg-white rounded-2xl border border-[#DCDFF2] p-4 shadow-xs space-y-3">
         <div class="flex items-center justify-between gap-2">
           <div class="flex items-center gap-2 min-w-0">
-            <PhMusicNotes :size="18" weight="duotone" class="text-[#911CCB] shrink-0" />
+            <PhMusicNotes :size="17" weight="duotone" class="text-[#911CCB] shrink-0" />
             <div class="min-w-0">
               <div class="text-xs font-extrabold text-[#2B0942] truncate">
-                {{ sound.activeBgmTrack.value?.title || 'Deck BGM Siap' }}
+                {{ sound.activeBgmTrack.value?.title || 'BGM' }}
               </div>
               <div class="text-[11px] text-[#6B5B7B] truncate">
                 {{
                   sound.activeBgmTrack.value
-                    ? `${sound.activeBgmTrack.value.category} · Trim ${formatAudioTime(sound.bgmClipStart.value)}–${formatAudioTime(sound.bgmClipEnd.value)}`
-                    : 'Pilih lagu BGM dari perpustakaan di bawah untuk memutar'
+                    ? `${formatAudioTime(sound.bgmClipStart.value)}–${formatAudioTime(sound.bgmClipEnd.value)}`
+                    : 'Pilih lagu di bawah'
                 }}
               </div>
             </div>
           </div>
           <span
-            class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase shrink-0"
-            :class="
-              sound.bgmPlaying.value
-                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                : 'bg-[#F4F2FA] text-[#6B5B7B]'
-            "
+            class="px-2 py-0.5 rounded-full text-[10px] font-extrabold shrink-0"
+            :class="sound.bgmPlaying.value ? 'bg-emerald-50 text-emerald-700' : 'bg-[#F4F2FA] text-[#6B5B7B]'"
           >
-            {{ sound.bgmLoading.value ? 'Memuat...' : sound.bgmPlaying.value ? 'Diputar' : sound.bgmPaused.value ? 'Jeda' : 'Berhenti' }}
+            {{ sound.bgmLoading.value ? 'Muat...' : sound.bgmPlaying.value ? 'Aktif' : 'Siap' }}
           </span>
         </div>
 
-        <!-- Interactive Seek & Trim Window Bar -->
-        <div class="space-y-1.5">
+        <div class="space-y-1">
           <div
-            class="relative h-6 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2] overflow-hidden cursor-pointer"
+            class="relative h-5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2] overflow-hidden cursor-pointer"
             @click="triggerSeek"
           >
-            <!-- Active Trim Window Highlight -->
             <div
               v-if="sound.bgmDurationSec.value > 0"
               class="absolute inset-y-0 bg-[#911CCB]/20 border-x-2 border-[#911CCB]/70"
               :style="{ left: `${trimStartPct}%`, width: `${trimWidthPct}%` }"
             ></div>
-            <!-- Live Playhead Fill -->
             <div
               class="absolute inset-y-0 left-0 elok-purple-grad opacity-75 transition-all duration-100"
               :style="{ width: `${progressPct}%` }"
             ></div>
           </div>
-          <div class="flex items-center justify-between text-[11px] font-bold tabular-nums text-[#6B5B7B]">
+          <div class="flex items-center justify-between text-[10px] font-bold tabular-nums text-[#6B5B7B]">
             <span>{{ formatAudioTime(sound.bgmCurrentSec.value) }}</span>
-            <span>Total {{ formatAudioTime(sound.bgmDurationSec.value) }}</span>
+            <span>{{ formatAudioTime(sound.bgmDurationSec.value) }}</span>
           </div>
         </div>
 
-        <!-- Transport & Live Adjusters -->
-        <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
-          <div class="flex items-center gap-2">
-            <button
-              type="button"
-              :disabled="!sound.activeBgmTrack.value && bgmTracks.length === 0"
-              class="px-4 py-2 rounded-xl elok-purple-grad text-white text-xs font-extrabold flex items-center gap-1.5 shadow-xs disabled:opacity-50"
-              @click="triggerToggleBgm"
-            >
-              <PhPause v-if="sound.bgmPlaying.value" :size="15" weight="fill" />
-              <PhPlay v-else :size="15" weight="fill" />
-              {{ sound.bgmPlaying.value ? 'Jeda' : 'Putar' }}
-            </button>
-            <button
-              type="button"
-              :disabled="!sound.bgmPlaying.value && !sound.bgmPaused.value"
-              class="px-3 py-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2] text-xs font-bold text-[#2B0942] disabled:opacity-50"
-              @click="triggerStopBgm(0.2)"
-            >
-              Stop
-            </button>
-            <button
-              type="button"
-              :disabled="!sound.bgmPlaying.value"
-              class="px-3 py-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2] text-xs font-bold text-[#661190] disabled:opacity-50"
-              @click="triggerStopBgm(sound.activeBgmTrack.value?.fade_out_sec || 2.5)"
-            >
-              Fade Out
-            </button>
-          </div>
-
-          <div class="flex flex-wrap items-center gap-3 text-[11px] font-bold text-[#6B5B7B]">
-            <label class="flex items-center gap-1.5">
-              <span>Crossfade</span>
-              <select
-                v-model.number="sound.crossfadeSec.value"
-                class="px-2 py-1 rounded-lg border border-[#DCDFF2] bg-white text-xs font-bold"
-              >
-                <option :value="0">0 dtk</option>
-                <option :value="1">1 dtk</option>
-                <option :value="2">2 dtk</option>
-                <option :value="3">3 dtk</option>
-                <option :value="5">5 dtk</option>
-              </select>
-            </label>
-            <label class="flex items-center gap-1.5">
-              <span>Tempo</span>
-              <select
-                :value="sound.bgmRate.value"
-                class="px-2 py-1 rounded-lg border border-[#DCDFF2] bg-white text-xs font-bold"
-                @change="sound.setLiveBgmRate(Number(($event.target as HTMLSelectElement).value))"
-              >
-                <option :value="0.85">0.85x</option>
-                <option :value="0.95">0.95x</option>
-                <option :value="1.0">1.0x</option>
-                <option :value="1.05">1.05x</option>
-                <option :value="1.15">1.15x</option>
-              </select>
-            </label>
-          </div>
+        <div class="flex items-center gap-2">
+          <button
+            type="button"
+            :disabled="!sound.activeBgmTrack.value && bgmTracks.length === 0"
+            class="flex-1 py-2 px-3 rounded-xl elok-purple-grad text-white text-xs font-extrabold flex items-center justify-center gap-1.5 shadow-xs disabled:opacity-50"
+            @click="triggerToggleBgm"
+          >
+            <PhPause v-if="sound.bgmPlaying.value" :size="14" weight="fill" />
+            <PhPlay v-else :size="14" weight="fill" />
+            {{ sound.bgmPlaying.value ? 'Jeda' : 'Putar' }}
+          </button>
+          <button
+            type="button"
+            :disabled="!sound.bgmPlaying.value && !sound.bgmPaused.value"
+            class="px-3 py-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2] text-xs font-bold text-[#2B0942] disabled:opacity-50"
+            @click="triggerStopBgm(0.2)"
+          >
+            Stop
+          </button>
+          <button
+            type="button"
+            :disabled="!sound.bgmPlaying.value"
+            class="px-3 py-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2] text-xs font-bold text-[#661190] disabled:opacity-50"
+            @click="triggerStopBgm(sound.activeBgmTrack.value?.fade_out_sec || 2.5)"
+          >
+            Fade
+          </button>
         </div>
       </div>
 
-      <!-- SFX INSTANT SOUNDBOARD PADS -->
-      <div class="lg:col-span-5 bg-white rounded-2xl border border-[#DCDFF2] p-4 shadow-xs space-y-3">
-        <div class="flex items-center justify-between">
-          <h3 class="text-xs font-extrabold text-[#2B0942] flex items-center gap-1.5">
-            <PhLightning :size="16" weight="duotone" class="text-[#911CCB]" />
-            Soundboard SFX Instan
-          </h3>
-          <span class="text-[10px] font-bold text-[#6B5B7B]">Bisa menimpa BGM</span>
-        </div>
+      <!-- SFX PADS -->
+      <div class="lg:col-span-6 bg-white rounded-2xl border border-[#DCDFF2] p-4 shadow-xs space-y-2.5">
+        <h3 class="text-xs font-extrabold text-[#2B0942] flex items-center gap-1.5">
+          <PhLightning :size="15" weight="duotone" class="text-[#911CCB]" />
+          SFX
+        </h3>
 
-        <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+        <div class="grid grid-cols-3 gap-2">
           <button
             v-for="preset in SYNTH_SFX_PRESETS"
             :key="preset.key"
             type="button"
-            class="p-2.5 rounded-xl bg-[#F4F2FA] hover:bg-[#F3E8FF] border border-[#DCDFF2] hover:border-[#911CCB] text-left transition-all active:scale-95"
+            class="p-2 rounded-xl bg-[#F4F2FA] hover:bg-[#F3E8FF] border border-[#DCDFF2] hover:border-[#911CCB] text-left transition-all active:scale-95"
             @click="triggerSynthSfx(preset.key)"
           >
             <div class="flex items-center justify-between gap-1">
-              <span class="text-xs font-extrabold text-[#2B0942] truncate">{{ preset.label }}</span>
-              <span class="px-1.5 py-0.5 rounded bg-white border border-[#DCDFF2] text-[9px] font-black text-[#661190]">
-                {{ preset.hotkey }}
-              </span>
+              <span class="text-[11px] font-extrabold text-[#2B0942] truncate">{{ preset.label }}</span>
+              <span class="text-[9px] font-black text-[#661190]">{{ preset.hotkey }}</span>
             </div>
-            <div class="text-[10px] text-[#6B5B7B] truncate mt-0.5">{{ preset.sub }}</div>
           </button>
 
-          <!-- Custom Uploaded SFX Pads -->
           <button
             v-for="sf in sfxTracks"
             :key="sf.id"
             type="button"
-            class="p-2.5 rounded-xl bg-amber-50 border border-amber-200 hover:border-[#911CCB] text-left transition-all active:scale-95"
+            class="p-2 rounded-xl bg-amber-50 border border-amber-200 hover:border-[#911CCB] text-left transition-all active:scale-95"
             @click="triggerPlaySfx(sf)"
           >
             <div class="flex items-center justify-between gap-1">
-              <span class="text-xs font-extrabold text-[#2B0942] truncate">{{ sf.title }}</span>
-              <span
-                v-if="sf.hotkey"
-                class="px-1.5 py-0.5 rounded bg-white border border-[#DCDFF2] text-[9px] font-black text-[#661190]"
-              >
-                {{ sf.hotkey }}
-              </span>
-            </div>
-            <div class="text-[10px] text-[#6B5B7B] truncate mt-0.5">
-              Custom · {{ formatAudioTime(sf.trim_end_sec || sf.duration_sec) }}
+              <span class="text-[11px] font-extrabold text-[#2B0942] truncate">{{ sf.title }}</span>
+              <span v-if="sf.hotkey" class="text-[9px] font-black text-[#661190]">{{ sf.hotkey }}</span>
             </div>
           </button>
         </div>
       </div>
     </div>
 
-    <!-- =======================================================================
-         3. AUDIO LIBRARY: UPLOAD, TRACK LIST & TRIM/FADE/VOLUME EDITOR
-         ======================================================================= -->
-    <div class="bg-white rounded-2xl border border-[#DCDFF2] p-4 shadow-xs space-y-4">
-      <div class="flex flex-wrap items-center justify-between gap-3">
+    <!-- 3. AUDIO LIBRARY -->
+    <div class="bg-white rounded-2xl border border-[#DCDFF2] p-4 shadow-xs space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
         <div class="flex items-center gap-2">
-          <PhFaders :size="18" weight="duotone" class="text-[#911CCB]" />
-          <h3 class="text-sm font-extrabold text-[#2B0942]">
-            Daftar Audio ({{ adminStore.audioTracks.length }})
-          </h3>
+          <PhFaders :size="17" weight="duotone" class="text-[#911CCB]" />
+          <h3 class="text-sm font-extrabold text-[#2B0942]">Daftar ({{ adminStore.audioTracks.length }})</h3>
           <div class="inline-flex rounded-xl bg-[#F4F2FA] border border-[#DCDFF2] p-0.5 text-[11px] font-bold">
             <button
               v-for="f in (['ALL', 'BGM', 'SFX'] as const)"
               :key="f"
               type="button"
-              class="px-2.5 py-1 rounded-lg"
+              class="px-2 py-0.5 rounded-lg"
               :class="listFilter === f ? 'elok-purple-grad text-white' : 'text-[#6B5B7B]'"
               @click="listFilter = f"
             >
@@ -729,21 +594,31 @@ onUnmounted(() => {
           </div>
         </div>
 
-        <!-- Upload Controls -->
+        <button
+          type="button"
+          class="px-3 py-1.5 rounded-xl elok-purple-grad text-white text-xs font-extrabold flex items-center gap-1.5 shadow-xs"
+          @click="showUpload = !showUpload"
+        >
+          <PhCloudArrowUp :size="15" weight="bold" />
+          Upload
+        </button>
+      </div>
+
+      <!-- Collapsible Upload Bar -->
+      <div
+        v-if="showUpload"
+        class="p-3 rounded-2xl bg-[#F4F2FA] border border-[#DCDFF2] flex flex-wrap items-center justify-between gap-2 text-xs"
+      >
         <div class="flex flex-wrap items-center gap-2">
-          <select
-            v-model="uploadChannel"
-            class="px-2.5 py-2 rounded-xl border border-[#DCDFF2] bg-white text-xs font-bold"
-          >
-            <option value="BGM">Jalur BGM</option>
-            <option value="SFX">Jalur SFX</option>
+          <select v-model="uploadChannel" class="px-2.5 py-1.5 rounded-xl border border-[#DCDFF2] bg-white font-bold">
+            <option value="BGM">BGM</option>
+            <option value="SFX">SFX</option>
           </select>
-          <select
-            v-model="uploadCategory"
-            class="px-2.5 py-2 rounded-xl border border-[#DCDFF2] bg-white text-xs font-bold"
-          >
+          <select v-model="uploadCategory" class="px-2.5 py-1.5 rounded-xl border border-[#DCDFF2] bg-white font-bold">
             <option v-for="cat in CATEGORIES" :key="cat" :value="cat">{{ cat }}</option>
           </select>
+        </div>
+        <div class="flex items-center gap-2">
           <input
             ref="fileInputRef"
             type="file"
@@ -755,33 +630,27 @@ onUnmounted(() => {
           <button
             type="button"
             :disabled="uploading"
-            class="px-3.5 py-2 rounded-xl elok-purple-grad text-white text-xs font-extrabold flex items-center gap-1.5 shadow-xs disabled:opacity-60"
+            class="px-3.5 py-1.5 rounded-xl elok-purple-grad text-white font-extrabold flex items-center gap-1.5 disabled:opacity-60"
             @click="fileInputRef?.click()"
           >
-            <PhCloudArrowUp :size="16" weight="bold" />
-            {{ uploading ? 'Mengunggah...' : 'Upload Audio' }}
+            <PhCloudArrowUp :size="15" weight="bold" />
+            {{ uploading ? 'Mengunggah...' : 'Pilih File' }}
           </button>
         </div>
       </div>
 
-      <!-- Empty State -->
       <div
         v-if="filteredTracks.length === 0"
-        class="p-6 rounded-2xl bg-[#F4F2FA] border border-dashed border-[#DCDFF2] text-center space-y-1.5"
+        class="p-5 rounded-2xl bg-[#F4F2FA] border border-dashed border-[#DCDFF2] text-center text-xs text-[#6B5B7B]"
       >
-        <PhMusicNotes :size="26" weight="duotone" class="mx-auto text-[#911CCB]" />
-        <div class="text-xs font-extrabold text-[#2B0942]">Belum ada file audio diunggah</div>
-        <p class="text-[11px] text-[#6B5B7B]">
-          Unggah file .MP3, .WAV, .OGG, atau .M4A (maks. 35 MB) untuk BGM atau SFX khusus acara.
-        </p>
+        Belum ada file audio. Klik <strong>Upload</strong> untuk menambah MP3/WAV.
       </div>
 
-      <!-- Track Cards -->
-      <div v-else class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+      <div v-else class="grid grid-cols-1 md:grid-cols-2 gap-2">
         <div
           v-for="tr in filteredTracks"
           :key="tr.id"
-          class="p-3 rounded-2xl border transition-all flex items-center justify-between gap-3"
+          class="p-2.5 rounded-2xl border transition-all flex items-center justify-between gap-2.5"
           :class="
             sound.activeBgmTrack.value?.id === tr.id && sound.bgmPlaying.value
               ? 'bg-[#F3E8FF] border-[#911CCB]'
@@ -791,10 +660,10 @@ onUnmounted(() => {
           <div class="flex items-center gap-2.5 min-w-0">
             <button
               type="button"
-              class="w-9 h-9 rounded-xl elok-purple-grad text-white flex items-center justify-center shrink-0 shadow-xs active:scale-95"
+              class="w-8 h-8 rounded-xl elok-purple-grad text-white flex items-center justify-center shrink-0 active:scale-95"
               @click="tr.channel === 'SFX' ? triggerPlaySfx(tr) : triggerPlayBgm(tr)"
             >
-              <PhPlay :size="16" weight="fill" />
+              <PhPlay :size="14" weight="fill" />
             </button>
             <div class="min-w-0">
               <div class="flex items-center gap-1.5">
@@ -802,12 +671,10 @@ onUnmounted(() => {
                 <span class="px-1.5 py-0.5 rounded bg-white border border-[#DCDFF2] text-[9px] font-black text-[#661190] shrink-0">
                   {{ tr.channel }}
                 </span>
-                <PhRepeat v-if="tr.loop_enabled" :size="12" weight="bold" class="text-[#911CCB] shrink-0" />
+                <PhRepeat v-if="tr.loop_enabled" :size="11" weight="bold" class="text-[#911CCB] shrink-0" />
               </div>
-              <div class="text-[11px] text-[#6B5B7B] truncate">
-                {{ tr.category }} · Vol {{ Math.round(tr.default_vol * 100) }}% ·
-                {{ formatAudioTime(tr.trim_start_sec) }}–{{ formatAudioTime(tr.trim_end_sec || tr.duration_sec) }} ·
-                Fade {{ tr.fade_in_sec }}s/{{ tr.fade_out_sec }}s
+              <div class="text-[10px] text-[#6B5B7B] truncate">
+                {{ Math.round(tr.default_vol * 100) }}% · {{ formatAudioTime(tr.trim_start_sec) }}–{{ formatAudioTime(tr.trim_end_sec || tr.duration_sec) }}
               </div>
             </div>
           </div>
@@ -815,8 +682,8 @@ onUnmounted(() => {
           <div class="flex items-center gap-1 shrink-0">
             <button
               type="button"
-              title="Atur Volume, Durasi & Fade"
-              class="p-2 rounded-xl bg-white border border-[#DCDFF2] text-[#661190] hover:border-[#911CCB]"
+              title="Edit"
+              class="p-1.5 rounded-lg bg-white border border-[#DCDFF2] text-[#661190]"
               @click="openEdit(tr)"
             >
               <PhPencilSimple :size="14" weight="bold" />
@@ -824,7 +691,7 @@ onUnmounted(() => {
             <button
               type="button"
               title="Hapus"
-              class="p-2 rounded-xl bg-white border border-[#DCDFF2] text-rose-600 hover:bg-rose-50"
+              class="p-1.5 rounded-lg bg-white border border-[#DCDFF2] text-rose-600"
               @click="removeTrack(tr)"
             >
               <PhTrash :size="14" weight="bold" />
@@ -833,137 +700,68 @@ onUnmounted(() => {
         </div>
       </div>
 
-      <!-- Inline Track Editor Panel (Volume, Trim Start/End, Fade In/Out, Speed, Loop, Hotkey) -->
+      <!-- Inline Track Editor -->
       <div
         v-if="editingTrack"
-        class="p-4 rounded-2xl bg-[#F4F2FA] border-2 border-[#911CCB]/50 space-y-3"
+        class="p-3.5 rounded-2xl bg-[#F4F2FA] border-2 border-[#911CCB]/50 space-y-3 text-xs"
       >
         <div class="flex items-center justify-between">
-          <div class="text-xs font-extrabold text-[#2B0942] flex items-center gap-1.5">
-            <PhSlidersHorizontal :size="15" weight="duotone" class="text-[#911CCB]" />
-            Atur Track: {{ editingTrack.title }}
+          <div class="font-extrabold text-[#2B0942] flex items-center gap-1.5">
+            <PhSlidersHorizontal :size="14" weight="duotone" class="text-[#911CCB]" />
+            Edit · {{ editingTrack.title }}
           </div>
-          <button
-            type="button"
-            class="p-1.5 rounded-lg bg-white border border-[#DCDFF2] text-[#6B5B7B]"
-            @click="editingTrack = null"
-          >
-            <PhX :size="14" weight="bold" />
+          <button type="button" class="p-1 rounded-lg bg-white border border-[#DCDFF2]" @click="editingTrack = null">
+            <PhX :size="13" weight="bold" />
           </button>
         </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <input v-model="editingTrack.title" placeholder="Judul" class="px-3 py-1.5 rounded-xl border border-[#DCDFF2] bg-white font-semibold" />
+          <select v-model="editingTrack.channel" class="px-3 py-1.5 rounded-xl border border-[#DCDFF2] bg-white font-semibold">
+            <option value="BGM">BGM</option>
+            <option value="SFX">SFX</option>
+          </select>
+          <select v-model="editingTrack.category" class="px-3 py-1.5 rounded-xl border border-[#DCDFF2] bg-white font-semibold">
+            <option v-for="cat in CATEGORIES" :key="cat" :value="cat">{{ cat }}</option>
+          </select>
+        </div>
+
+        <div class="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
           <label class="space-y-1">
-            <span class="font-bold text-[#6B5B7B]">Judul Audio</span>
-            <input
-              v-model="editingTrack.title"
-              type="text"
-              class="w-full px-3 py-2 rounded-xl border border-[#DCDFF2] bg-white font-semibold"
-            />
+            <span class="font-bold text-[#6B5B7B] text-[11px]">Vol {{ Math.round(editingTrack.default_vol * 100) }}%</span>
+            <input v-model.number="editingTrack.default_vol" type="range" min="0" max="1.5" step="0.05" class="w-full accent-[#661190] mt-1.5" />
           </label>
           <label class="space-y-1">
-            <span class="font-bold text-[#6B5B7B]">Jalur</span>
-            <select
-              v-model="editingTrack.channel"
-              class="w-full px-3 py-2 rounded-xl border border-[#DCDFF2] bg-white font-semibold"
-            >
-              <option value="BGM">BGM (Musik Latar)</option>
-              <option value="SFX">SFX (Efek Instan)</option>
-            </select>
+            <span class="font-bold text-[#6B5B7B] text-[11px]">Mulai (dtk)</span>
+            <input v-model.number="editingTrack.trim_start_sec" type="number" min="0" step="0.5" class="w-full px-2 py-1 rounded-xl border border-[#DCDFF2] bg-white font-semibold" />
           </label>
           <label class="space-y-1">
-            <span class="font-bold text-[#6B5B7B]">Kategori</span>
-            <select
-              v-model="editingTrack.category"
-              class="w-full px-3 py-2 rounded-xl border border-[#DCDFF2] bg-white font-semibold"
-            >
-              <option v-for="cat in CATEGORIES" :key="cat" :value="cat">{{ cat }}</option>
-            </select>
+            <span class="font-bold text-[#6B5B7B] text-[11px]">Akhir (dtk)</span>
+            <input v-model.number="editingTrack.trim_end_sec" type="number" min="0" step="0.5" class="w-full px-2 py-1 rounded-xl border border-[#DCDFF2] bg-white font-semibold" />
+          </label>
+          <label class="space-y-1">
+            <span class="font-bold text-[#6B5B7B] text-[11px]">Fade In</span>
+            <input v-model.number="editingTrack.fade_in_sec" type="number" min="0" max="12" step="0.5" class="w-full px-2 py-1 rounded-xl border border-[#DCDFF2] bg-white font-semibold" />
+          </label>
+          <label class="space-y-1">
+            <span class="font-bold text-[#6B5B7B] text-[11px]">Fade Out</span>
+            <input v-model.number="editingTrack.fade_out_sec" type="number" min="0" max="12" step="0.5" class="w-full px-2 py-1 rounded-xl border border-[#DCDFF2] bg-white font-semibold" />
           </label>
         </div>
 
-        <div class="grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs">
-          <label class="space-y-1">
-            <span class="font-bold text-[#6B5B7B]">Volume ({{ Math.round(editingTrack.default_vol * 100) }}%)</span>
-            <input
-              v-model.number="editingTrack.default_vol"
-              type="range"
-              min="0"
-              max="1.5"
-              step="0.05"
-              class="w-full accent-[#661190] mt-2"
-            />
-          </label>
-          <label class="space-y-1">
-            <span class="font-bold text-[#6B5B7B]">Mulai (detik)</span>
-            <input
-              v-model.number="editingTrack.trim_start_sec"
-              type="number"
-              min="0"
-              step="0.5"
-              class="w-full px-2.5 py-1.5 rounded-xl border border-[#DCDFF2] bg-white font-semibold"
-            />
-          </label>
-          <label class="space-y-1">
-            <span class="font-bold text-[#6B5B7B]">Selesai (0=akhir)</span>
-            <input
-              v-model.number="editingTrack.trim_end_sec"
-              type="number"
-              min="0"
-              step="0.5"
-              class="w-full px-2.5 py-1.5 rounded-xl border border-[#DCDFF2] bg-white font-semibold"
-            />
-          </label>
-          <label class="space-y-1">
-            <span class="font-bold text-[#6B5B7B]">Fade In (detik)</span>
-            <input
-              v-model.number="editingTrack.fade_in_sec"
-              type="number"
-              min="0"
-              max="12"
-              step="0.5"
-              class="w-full px-2.5 py-1.5 rounded-xl border border-[#DCDFF2] bg-white font-semibold"
-            />
-          </label>
-          <label class="space-y-1">
-            <span class="font-bold text-[#6B5B7B]">Fade Out (detik)</span>
-            <input
-              v-model.number="editingTrack.fade_out_sec"
-              type="number"
-              min="0"
-              max="12"
-              step="0.5"
-              class="w-full px-2.5 py-1.5 rounded-xl border border-[#DCDFF2] bg-white font-semibold"
-            />
-          </label>
-        </div>
-
-        <div class="flex flex-wrap items-center justify-between gap-3 pt-1 text-xs">
-          <div class="flex flex-wrap items-center gap-4">
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+          <div class="flex flex-wrap items-center gap-3">
             <label class="flex items-center gap-1.5 font-bold cursor-pointer">
               <input v-model="editingTrack.loop_enabled" type="checkbox" class="accent-[#661190]" />
-              <span>Loop Otomatis</span>
+              <span>Loop</span>
             </label>
             <label class="flex items-center gap-1.5 font-bold">
               <span class="text-[#6B5B7B]">Tempo</span>
-              <input
-                v-model.number="editingTrack.playback_rate"
-                type="number"
-                min="0.5"
-                max="1.5"
-                step="0.05"
-                class="w-20 px-2 py-1 rounded-lg border border-[#DCDFF2] bg-white"
-              />
+              <input v-model.number="editingTrack.playback_rate" type="number" min="0.5" max="1.5" step="0.05" class="w-16 px-2 py-1 rounded-lg border border-[#DCDFF2] bg-white" />
             </label>
             <label v-if="editingTrack.channel === 'SFX'" class="flex items-center gap-1.5 font-bold">
-              <span class="text-[#6B5B7B]">Hotkey (1–9)</span>
-              <input
-                v-model="editingTrack.hotkey"
-                type="text"
-                maxlength="1"
-                placeholder="-"
-                class="w-12 px-2 py-1 rounded-lg border border-[#DCDFF2] bg-white text-center"
-              />
+              <span class="text-[#6B5B7B]">Tombol</span>
+              <input v-model="editingTrack.hotkey" type="text" maxlength="1" placeholder="-" class="w-10 px-2 py-1 rounded-lg border border-[#DCDFF2] bg-white text-center" />
             </label>
           </div>
 
@@ -973,15 +771,15 @@ onUnmounted(() => {
               class="px-3 py-1.5 rounded-xl bg-white border border-[#DCDFF2] font-bold text-[#661190]"
               @click="editingTrack.channel === 'SFX' ? triggerPlaySfx(editingTrack) : triggerPlayBgm(editingTrack)"
             >
-              Tes Putar
+              Tes
             </button>
             <button
               type="button"
               :disabled="savingEdit"
-              class="px-4 py-1.5 rounded-xl elok-purple-grad text-white font-extrabold shadow-xs disabled:opacity-60"
+              class="px-4 py-1.5 rounded-xl elok-purple-grad text-white font-extrabold disabled:opacity-60"
               @click="saveEdit"
             >
-              {{ savingEdit ? 'Menyimpan...' : 'Simpan Pengaturan' }}
+              Simpan
             </button>
           </div>
         </div>
