@@ -13,7 +13,6 @@ import {
   PhCamera,
   PhCheckCircle,
   PhCircle,
-  PhClipboardText,
   PhClock,
   PhCloudArrowUp,
   PhDownloadSimple,
@@ -22,12 +21,9 @@ import {
   PhMagnifyingGlass,
   PhMegaphone,
   PhMonitorPlay,
-  PhPackage,
   PhPencilSimple,
-  PhPlay,
   PhPlus,
   PhQrCode,
-  PhShieldCheck,
   PhSignOut,
   PhSkipForward,
   PhSlidersHorizontal,
@@ -48,6 +44,16 @@ const { isDark, toggleTheme } = useTheme()
 
 type AcaraTab = 'attendance' | 'rundown' | 'seating' | 'rooms' | 'checklist'
 const activeTab = ref<AcaraTab>('attendance')
+const showVenueInfoModal = ref(false)
+const activeImportModal = ref<'none' | 'participants' | 'rundown' | 'checklist'>('none')
+
+const ACARA_TAB_TITLE: Record<AcaraTab, string> = {
+  attendance: 'Presensi',
+  rundown: 'Rundown',
+  seating: 'Meja',
+  rooms: 'Kamar',
+  checklist: 'Persiapan',
+}
 
 const statusMsg = ref('')
 const statusIsError = ref(false)
@@ -788,784 +794,561 @@ onUnmounted(() => {
 
 <template>
   <div
-    class="min-h-[100dvh] p-3 sm:p-6 pb-20 transition-colors duration-300"
+    class="min-h-[100dvh] lg:h-[100dvh] lg:overflow-hidden flex flex-col text-xs transition-colors duration-300"
     :class="isDark ? 'elok-studio-dark' : 'elok-grid-bg text-[#2B0942]'"
   >
-    <div class="max-w-7xl mx-auto space-y-4">
-      <!-- Header Acara & LO Studio -->
-      <header style="--d: 0ms" class="elok-card-in bg-white rounded-3xl border border-[#DCDFF2] p-4 sm:p-5 shadow-xs space-y-3">
-        <div class="flex flex-wrap items-center justify-between gap-3">
-          <div class="flex items-center gap-3 min-w-0">
-            <div class="w-11 h-11 rounded-2xl elok-purple-grad text-white flex items-center justify-center shrink-0 shadow-sm">
-              <PhCalendarCheck weight="duotone" class="w-5 h-5" />
-            </div>
-            <div class="min-w-0">
-              <h1 class="text-base sm:text-xl font-extrabold truncate">Acara</h1>
-            </div>
-          </div>
+    <!-- =======================================================================
+         TOP OBS MENU BAR (Compact Single Strip)
+         ======================================================================= -->
+    <header class="shrink-0 bg-white border-b border-[#DCDFF2] px-3 py-1.5 flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-2 min-w-0">
+        <div class="w-7 h-7 rounded-lg elok-purple-grad text-white flex items-center justify-center shrink-0">
+          <PhCalendarCheck weight="duotone" class="w-4 h-4" />
+        </div>
+        <h1 class="text-sm font-extrabold">Acara</h1>
+        <div class="hidden sm:flex items-center gap-1 ml-1 pl-2 border-l border-[#DCDFF2]">
+          <RouterLink to="/operator" class="px-2.5 py-1 rounded-lg hover:bg-[#F4F2FA] text-[#661190] font-bold flex items-center gap-1">
+            <PhMonitorPlay weight="duotone" class="w-3.5 h-3.5" /> Operator
+          </RouterLink>
+          <RouterLink to="/dokumentasi" class="px-2.5 py-1 rounded-lg hover:bg-[#F4F2FA] text-[#661190] font-bold flex items-center gap-1">
+            <PhCamera weight="duotone" class="w-3.5 h-3.5" /> Dokumentasi
+          </RouterLink>
+          <RouterLink to="/admin" class="px-2.5 py-1 rounded-lg hover:bg-[#F4F2FA] text-[#661190] font-bold flex items-center gap-1">
+            <PhSlidersHorizontal weight="duotone" class="w-3.5 h-3.5" /> Panel
+          </RouterLink>
+        </div>
+      </div>
 
-          <div class="flex flex-wrap items-center gap-2">
+      <div class="flex flex-wrap items-center gap-1.5">
+        <span
+          class="px-2.5 py-1 rounded-lg font-extrabold flex items-center gap-1 text-[11px]"
+          :class="quorumReached ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'"
+        >
+          <PhUsers weight="duotone" class="w-3.5 h-3.5" />
+          {{ quorumReached ? `Kuorum ${morningCount}/${totalPax}` : `Kuorum ${morningCount}/${quorumHalfTarget}` }}
+        </span>
+        <span class="hidden md:inline-flex px-2.5 py-1 rounded-lg bg-[#F4F2FA] border border-[#DCDFF2] text-[#661190] font-bold items-center gap-1 text-[11px] max-w-[220px] truncate">
+          <PhTimer weight="duotone" class="w-3.5 h-3.5 shrink-0" />
+          <span class="truncate">{{ eventStore.timer.session_title || 'Siap' }}</span>
+        </span>
+        <button
+          type="button"
+          class="px-2.5 py-1 rounded-lg border border-[#DCDFF2] bg-white hover:bg-[#F4F2FA] text-[#661190] font-bold flex items-center gap-1"
+          @click="refreshAllAcara()"
+        >
+          <PhArrowsClockwise weight="bold" class="w-3.5 h-3.5" /> Sync
+        </button>
+        <button
+          type="button"
+          class="px-2.5 py-1 rounded-lg border border-[#DCDFF2] bg-white hover:bg-[#F4F2FA] text-[#661190] font-bold flex items-center gap-1"
+          @click="toggleTheme"
+        >
+          <PhSun v-if="isDark" weight="duotone" class="w-3.5 h-3.5 text-[#FFCB80]" />
+          <PhMoon v-else weight="duotone" class="w-3.5 h-3.5" />
+          <span class="hidden sm:inline">{{ isDark ? 'Terang' : 'Gelap' }}</span>
+        </button>
+        <button
+          type="button"
+          class="px-2.5 py-1 rounded-lg border border-[#DCDFF2] hover:bg-rose-50 hover:text-rose-700 text-[#6B5B7B] font-bold flex items-center gap-1"
+          @click="handleLogout"
+        >
+          <PhSignOut weight="duotone" class="w-3.5 h-3.5" /> Keluar
+        </button>
+      </div>
+    </header>
+
+    <!-- =======================================================================
+         TOP COMPACT STRIP: 4 KPI TILES + LIVE PENGUMUMAN BAR
+         ======================================================================= -->
+    <section class="shrink-0 px-2 pt-2 grid grid-cols-1 lg:grid-cols-12 gap-2">
+      <!-- 4 Compact Metric Tiles -->
+      <div class="lg:col-span-6 grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+        <button
+          type="button"
+          class="bg-white rounded-xl border p-2 text-left transition-colors"
+          :class="activeTab === 'attendance' ? 'border-[#911CCB]' : 'border-[#DCDFF2] hover:border-[#911CCB]'"
+          @click="activeTab = 'attendance'"
+        >
+          <div class="flex items-center justify-between text-[10px] font-bold text-[#6B5B7B]">
+            <span>Pagi</span>
+            <span class="text-[#661190]">{{ morningPct }}%</span>
+          </div>
+          <div class="text-base font-black text-[#661190] tabular-nums leading-tight mt-0.5">
+            {{ morningCount }}<span class="text-[11px] font-bold text-[#6B5B7B]">/{{ totalPax }}</span>
+          </div>
+          <div class="mt-1 h-1.5 rounded-full bg-[#F4F2FA] overflow-hidden">
+            <div class="h-full elok-purple-grad" :style="{ width: `${morningPct}%` }"></div>
+          </div>
+        </button>
+
+        <button
+          type="button"
+          class="bg-white rounded-xl border border-[#DCDFF2] hover:border-[#911CCB] p-2 text-left transition-colors"
+          @click="activeTab = 'attendance'"
+        >
+          <div class="flex items-center justify-between text-[10px] font-bold text-[#6B5B7B]">
+            <span>Malam · ATK</span>
+            <span class="text-emerald-700">{{ atkPct }}%</span>
+          </div>
+          <div class="text-base font-black text-[#911CCB] tabular-nums leading-tight mt-0.5">
+            {{ nightCount }} <span class="text-[11px] font-bold text-emerald-700">· {{ atkCount }}</span>
+          </div>
+          <div class="mt-1 h-1.5 rounded-full bg-[#F4F2FA] overflow-hidden">
+            <div class="h-full bg-emerald-500" :style="{ width: `${atkPct}%` }"></div>
+          </div>
+        </button>
+
+        <button
+          type="button"
+          class="bg-white rounded-xl border p-2 text-left transition-colors"
+          :class="activeTab === 'rooms' ? 'border-[#911CCB]' : 'border-[#DCDFF2] hover:border-[#911CCB]'"
+          @click="activeTab = 'rooms'"
+        >
+          <div class="flex items-center justify-between text-[10px] font-bold text-[#6B5B7B]">
+            <span>Kamar</span>
+            <span :class="adminStore.dashboard?.settings?.room_reveal_enabled === 'true' ? 'text-emerald-700' : 'text-amber-700'">
+              {{ adminStore.dashboard?.settings?.room_reveal_enabled === 'true' ? 'Buka' : 'Kunci' }}
+            </span>
+          </div>
+          <div class="text-base font-black text-[#661190] tabular-nums leading-tight mt-0.5">
+            {{ adminStore.dashboard?.handed_rooms || 0 }}<span class="text-[11px] font-bold text-[#6B5B7B]">/{{ adminStore.dashboard?.total_rooms || 17 }}</span>
+          </div>
+          <div class="text-[10px] text-[#6B5B7B] truncate mt-0.5">
+            Out: {{ adminStore.dashboard?.returned_rooms || 0 }}
+          </div>
+        </button>
+
+        <button
+          type="button"
+          class="bg-white rounded-xl border p-2 text-left transition-colors"
+          :class="activeTab === 'rundown' || activeTab === 'checklist' ? 'border-[#911CCB]' : 'border-[#DCDFF2] hover:border-[#911CCB]'"
+          @click="activeTab = 'rundown'"
+        >
+          <div class="flex items-center justify-between text-[10px] font-bold text-[#6B5B7B]">
+            <span>Sesi · Prep</span>
+            <span class="text-amber-600">{{ checklistProgress.pct }}%</span>
+          </div>
+          <div class="text-base font-black text-[#661190] tabular-nums leading-tight mt-0.5">
+            {{ rundownStats.done }}/{{ rundownStats.total }}
+            <span class="text-[11px] font-bold text-amber-600">· {{ checklistProgress.done }}</span>
+          </div>
+          <div class="mt-1 h-1.5 rounded-full bg-[#F4F2FA] overflow-hidden">
+            <div class="h-full bg-amber-500" :style="{ width: `${checklistProgress.pct}%` }"></div>
+          </div>
+        </button>
+      </div>
+
+      <!-- Compact Live Pengumuman Strip -->
+      <div class="lg:col-span-6 bg-white rounded-xl border border-[#DCDFF2] p-2 flex flex-col justify-between gap-1.5">
+        <div class="flex items-center gap-1 overflow-x-auto no-scrollbar">
+          <PhMegaphone weight="duotone" class="w-3.5 h-3.5 text-[#911CCB] shrink-0" />
+          <button
+            v-for="pre in quickBroadcastPresets"
+            :key="pre.label"
+            type="button"
+            class="px-2 py-0.5 rounded bg-[#F4F2FA] hover:bg-[#F3E8FF] border border-[#DCDFF2] text-[#661190] font-bold text-[10px] shrink-0"
+            @click="sendQuickBanner(pre.text)"
+          >
+            {{ pre.label }}
+          </button>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <input
+            v-model="settingsDraft.live_announcement"
+            type="text"
+            placeholder="Ketik pengumuman langsung ke HP peserta..."
+            class="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-[#F4F2FA] border border-[#DCDFF2] focus:outline-none focus:border-[#911CCB]"
+            @keyup.enter="saveVenueSettings()"
+          />
+          <button
+            type="button"
+            :disabled="savingSettings"
+            class="px-3 py-1.5 rounded-lg elok-purple-grad text-white font-extrabold shrink-0 disabled:opacity-60"
+            @click="saveVenueSettings()"
+          >
+            Kirim
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- =======================================================================
+         MAIN 3-DOCK OBS WORKSPACE (Menu & Kontrol | Utama | QR & Info)
+         ======================================================================= -->
+    <section class="flex-1 min-h-0 p-2 grid grid-cols-1 lg:grid-cols-12 gap-2">
+      <!-- DOCK 1: MENU & KONTROL -->
+      <div class="lg:col-span-2 bg-white rounded-xl border border-[#DCDFF2] flex flex-col min-h-0 overflow-hidden">
+        <div class="px-2.5 py-1.5 border-b border-[#DCDFF2] font-extrabold text-[11px] uppercase tracking-wider text-[#6B5B7B] shrink-0">
+          Menu
+        </div>
+        <div class="flex-1 overflow-y-auto p-1.5 space-y-2">
+          <!-- Vertical OBS Scene-Style Tabs -->
+          <div class="space-y-0.5">
             <button
               type="button"
-              :title="isDark ? 'Tema Terang' : 'Tema Gelap'"
-              class="px-3 py-2 rounded-xl border border-[#DCDFF2] bg-white hover:bg-[#F4F2FA] text-[#661190] text-xs font-bold flex items-center gap-1.5"
-              @click="toggleTheme"
+              class="w-full px-2.5 py-1.5 rounded-lg text-left font-bold flex items-center justify-between transition-colors"
+              :class="activeTab === 'attendance' ? 'elok-purple-grad text-white' : 'hover:bg-[#F4F2FA] text-[#2B0942]'"
+              @click="activeTab = 'attendance'"
             >
-              <PhSun v-if="isDark" weight="duotone" class="w-4 h-4 text-[#FFCB80]" />
-              <PhMoon v-else weight="duotone" class="w-4 h-4" />
-              <span>{{ isDark ? 'Terang' : 'Gelap' }}</span>
+              <span class="flex items-center gap-1.5 truncate"><PhQrCode weight="duotone" class="w-3.5 h-3.5 shrink-0" /> Presensi</span>
+              <span class="text-[10px] opacity-80 tabular-nums">{{ adminStore.participants.length }}</span>
             </button>
             <button
-              @click="refreshAllAcara()"
-              class="px-3 py-2 rounded-xl border border-[#DCDFF2] bg-white hover:bg-[#F4F2FA] text-[#661190] text-xs font-bold flex items-center gap-1.5"
-              title="Muat ulang"
+              type="button"
+              class="w-full px-2.5 py-1.5 rounded-lg text-left font-bold flex items-center justify-between transition-colors"
+              :class="activeTab === 'rundown' ? 'elok-purple-grad text-white' : 'hover:bg-[#F4F2FA] text-[#2B0942]'"
+              @click="activeTab = 'rundown'"
             >
-              <PhArrowsClockwise weight="bold" class="w-3.5 h-3.5" /> Sync
+              <span class="flex items-center gap-1.5 truncate"><PhClock weight="duotone" class="w-3.5 h-3.5 shrink-0" /> Rundown</span>
+              <span class="text-[10px] opacity-80 tabular-nums">{{ rundownStats.done }}/{{ rundownStats.total }}</span>
             </button>
-            <RouterLink
-              to="/operator"
-              class="px-3 py-2 rounded-xl bg-[#F4F2FA] hover:bg-[#E9D5FF]/60 text-[#661190] text-xs font-bold flex items-center gap-1.5"
-            >
-              <PhMonitorPlay weight="duotone" class="w-4 h-4" /> Operator
-            </RouterLink>
-            <RouterLink
-              to="/dokumentasi"
-              class="px-3 py-2 rounded-xl bg-[#F4F2FA] hover:bg-[#E9D5FF]/60 text-[#661190] text-xs font-bold flex items-center gap-1.5"
-            >
-              <PhCamera weight="duotone" class="w-4 h-4" /> Dokumentasi
-            </RouterLink>
-            <RouterLink
-              to="/admin"
-              class="px-3 py-2 rounded-xl bg-[#F4F2FA] hover:bg-[#E9D5FF]/60 text-[#661190] text-xs font-bold flex items-center gap-1.5"
-            >
-              <PhSlidersHorizontal weight="duotone" class="w-4 h-4" /> Panel
-            </RouterLink>
             <button
-              @click="handleLogout"
-              class="px-3 py-2 rounded-xl border border-[#DCDFF2] hover:bg-rose-50 hover:text-rose-700 text-[#6B5B7B] text-xs font-bold flex items-center gap-1.5"
+              type="button"
+              class="w-full px-2.5 py-1.5 rounded-lg text-left font-bold flex items-center justify-between transition-colors"
+              :class="activeTab === 'seating' ? 'elok-purple-grad text-white' : 'hover:bg-[#F4F2FA] text-[#2B0942]'"
+              @click="activeTab = 'seating'"
             >
-              <PhSignOut weight="duotone" class="w-4 h-4" /> Keluar
+              <span class="flex items-center gap-1.5 truncate"><PhSquaresFour weight="duotone" class="w-3.5 h-3.5 shrink-0" /> Meja</span>
+              <span class="text-[10px] opacity-80 tabular-nums">{{ seatingGroups.length }}</span>
             </button>
-          </div>
-        </div>
-
-        <!-- Status Toast & Live Bar -->
-        <div class="pt-3 border-t border-[#DCDFF2]/70 flex flex-wrap items-center justify-between gap-2 text-xs">
-          <div class="flex flex-wrap items-center gap-2">
-            <span
-              class="px-3 py-1.5 rounded-xl font-bold flex items-center gap-1.5"
-              :class="quorumReached ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'"
-            >
-              <PhUsers weight="duotone" class="w-3.5 h-3.5" />
-              {{
-                quorumReached
-                  ? `Kuorum 50% Pembukaan Tercapai (${morningCount}/${totalPax} hadir)`
-                  : `Menuju Kuorum 50%: ${morningCount}/${quorumHalfTarget} hadir (${morningPct}%)`
-              }}
-            </span>
-            <span class="px-3 py-1.5 rounded-xl bg-[#F4F2FA] text-[#661190] font-bold flex items-center gap-1.5">
-              <PhTimer weight="duotone" class="w-3.5 h-3.5" />
-              Timer: {{ eventStore.timer.session_title || 'Siap' }} ({{ eventStore.timer.status === 'RUNNING' ? 'Jalan' : eventStore.timer.status === 'PAUSED' ? 'Jeda' : 'Siap' }})
-            </span>
-          </div>
-
-          <div
-            v-if="statusMsg"
-            class="px-3 py-1.5 rounded-xl font-bold flex items-center gap-1.5"
-            :class="statusIsError ? 'bg-rose-100 text-rose-800' : 'bg-emerald-100 text-emerald-800'"
-          >
-            <PhWarning weight="duotone" v-if="statusIsError" class="w-3.5 h-3.5 shrink-0" />
-            <PhCheckCircle weight="duotone" v-else class="w-3.5 h-3.5 shrink-0" />
-            {{ statusMsg }}
-          </div>
-        </div>
-      </header>
-
-      <!-- 4 Bento KPI Live Strip -->
-      <section class="elok-stagger grid grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
-        <button
-          @click="activeTab = 'attendance'"
-          class="bg-white p-4 rounded-2xl border border-[#DCDFF2] hover:border-[#911CCB] text-left shadow-xs space-y-2 transition-all"
-        >
-          <div class="flex items-center justify-between text-[#6B5B7B] font-semibold">
-            <span>Pagi</span>
-            <PhUsers weight="duotone" class="w-4 h-4 text-[#661190]" />
-          </div>
-          <div class="text-2xl font-black text-[#661190] tabular-nums">
-            {{ morningCount }} <span class="text-sm font-bold text-[#6B5B7B]">/ {{ totalPax }}</span>
-          </div>
-          <div class="relative w-full h-2 rounded-full bg-[#F4F2FA] overflow-hidden">
-            <div class="h-full rounded-full elok-purple-grad transition-all" :style="{ width: `${morningPct}%` }"></div>
-            <div class="absolute top-0 bottom-0 left-1/2 w-0.5 bg-amber-500" title="Batas Kuorum 50%"></div>
-          </div>
-          <div class="text-[11px] text-[#6B5B7B]">
-            {{ morningPct }}% hadir · Target pembukaan min. {{ quorumHalfTarget }} org
-          </div>
-        </button>
-
-        <button
-          @click="activeTab = 'attendance'"
-          class="bg-white p-4 rounded-2xl border border-[#DCDFF2] hover:border-[#911CCB] text-left shadow-xs space-y-2 transition-all"
-        >
-          <div class="flex items-center justify-between text-[#6B5B7B] font-semibold">
-            <span>Malam &amp; ATK</span>
-            <PhPackage weight="duotone" class="w-4 h-4 text-[#911CCB]" />
-          </div>
-          <div class="flex items-baseline gap-3">
-            <div class="text-2xl font-black text-[#911CCB] tabular-nums">
-              {{ nightCount }}<span class="text-xs font-bold text-[#6B5B7B]">/{{ totalPax }} Mlm</span>
-            </div>
-            <div class="text-lg font-extrabold text-emerald-700 tabular-nums">
-              {{ atkCount }}<span class="text-xs font-bold text-[#6B5B7B]">/{{ totalPax }} ATK</span>
-            </div>
-          </div>
-          <div class="w-full h-2 rounded-full bg-[#F4F2FA] overflow-hidden flex">
-            <div class="h-full bg-emerald-500 transition-all" :style="{ width: `${atkPct}%` }"></div>
-          </div>
-          <div class="text-[11px] text-[#6B5B7B]">
-            QR Aktif: <b>{{ adminStore.dashboard?.settings?.active_checkin_session === 'NIGHT' ? 'Malam' : 'Pagi' }}</b> · ATK {{ atkPct }}%
-          </div>
-        </button>
-
-        <button
-          @click="activeTab = 'rooms'"
-          class="bg-white p-4 rounded-2xl border border-[#DCDFF2] hover:border-[#911CCB] text-left shadow-xs space-y-2 transition-all"
-        >
-          <div class="flex items-center justify-between text-[#6B5B7B] font-semibold">
-            <span>Kamar</span>
-            <PhKey weight="duotone" class="w-4 h-4 text-[#661190]" />
-          </div>
-          <div class="text-2xl font-black text-[#661190] tabular-nums">
-            {{ adminStore.dashboard?.handed_rooms || 0 }}
-            <span class="text-sm font-bold text-[#6B5B7B]">/ {{ adminStore.dashboard?.total_rooms || 17 }}</span>
-          </div>
-          <div class="text-[11px] font-bold" :class="adminStore.dashboard?.settings?.room_reveal_enabled === 'true' ? 'text-emerald-700' : 'text-amber-700'">
-            Info Kamar: {{ adminStore.dashboard?.settings?.room_reveal_enabled === 'true' ? 'Terbuka' : 'Terkunci' }}
-          </div>
-          <div class="text-[11px] text-[#6B5B7B]">
-            Check-out kembali: {{ adminStore.dashboard?.returned_rooms || 0 }} kamar
-          </div>
-        </button>
-
-        <button
-          @click="activeTab = 'rundown'"
-          class="bg-white p-4 rounded-2xl border border-[#DCDFF2] hover:border-[#911CCB] text-left shadow-xs space-y-2 transition-all"
-        >
-          <div class="flex items-center justify-between text-[#6B5B7B] font-semibold">
-            <span>Rundown</span>
-            <PhClipboardText weight="duotone" class="w-4 h-4 text-[#661190]" />
-          </div>
-          <div class="flex items-baseline gap-3">
-            <div class="text-2xl font-black text-[#661190] tabular-nums">
-              {{ rundownStats.done }}<span class="text-xs font-bold text-[#6B5B7B]">/{{ rundownStats.total }} Sesi</span>
-            </div>
-            <div class="text-lg font-extrabold text-amber-600 tabular-nums">
-              {{ checklistProgress.done }}<span class="text-xs font-bold text-[#6B5B7B]">/{{ checklistProgress.total }} Prep</span>
-            </div>
-          </div>
-          <div class="w-full h-2 rounded-full bg-[#F4F2FA] overflow-hidden">
-            <div class="h-full bg-amber-500 transition-all" :style="{ width: `${checklistProgress.pct}%` }"></div>
-          </div>
-          <div class="text-[11px] text-[#6B5B7B]">
-            {{ rundownStats.running }} berjalan · Kesiapan {{ checklistProgress.pct }}%
-          </div>
-        </button>
-      </section>
-
-      <!-- Workspace Navigation Tabs -->
-      <nav class="bg-white rounded-2xl border border-[#DCDFF2] p-2 shadow-xs grid grid-cols-1 sm:grid-cols-2 lg:flex lg:flex-wrap gap-2">
-        <button
-          @click="activeTab = 'attendance'"
-          class="px-4 py-2.5 rounded-xl text-xs font-extrabold flex items-center justify-center sm:justify-start gap-2 transition-all shrink-0"
-          :class="activeTab === 'attendance' ? 'elok-purple-grad text-white shadow-sm' : 'text-[#6B5B7B] hover:bg-[#F4F2FA] hover:text-[#2B0942]'"
-        >
-          <PhQrCode weight="duotone" class="w-4 h-4 shrink-0" /> Presensi
-        </button>
-        <button
-          @click="activeTab = 'rundown'"
-          class="px-4 py-2.5 rounded-xl text-xs font-extrabold flex items-center justify-center sm:justify-start gap-2 transition-all shrink-0"
-          :class="activeTab === 'rundown' ? 'elok-purple-grad text-white shadow-sm' : 'text-[#6B5B7B] hover:bg-[#F4F2FA] hover:text-[#2B0942]'"
-        >
-          <PhClock weight="duotone" class="w-4 h-4 shrink-0" /> Rundown ({{ rundownStats.done }}/{{ rundownStats.total }})
-        </button>
-        <button
-          @click="activeTab = 'seating'"
-          class="px-4 py-2.5 rounded-xl text-xs font-extrabold flex items-center justify-center sm:justify-start gap-2 transition-all shrink-0"
-          :class="activeTab === 'seating' ? 'elok-purple-grad text-white shadow-sm' : 'text-[#6B5B7B] hover:bg-[#F4F2FA] hover:text-[#2B0942]'"
-        >
-          <PhSquaresFour weight="duotone" class="w-4 h-4 shrink-0" /> Meja
-        </button>
-        <button
-          @click="activeTab = 'rooms'"
-          class="px-4 py-2.5 rounded-xl text-xs font-extrabold flex items-center justify-center sm:justify-start gap-2 transition-all shrink-0"
-          :class="activeTab === 'rooms' ? 'elok-purple-grad text-white shadow-sm' : 'text-[#6B5B7B] hover:bg-[#F4F2FA] hover:text-[#2B0942]'"
-        >
-          <PhKey weight="duotone" class="w-4 h-4 shrink-0" /> Kamar
-        </button>
-        <button
-          @click="activeTab = 'checklist'"
-          class="px-4 py-2.5 rounded-xl text-xs font-extrabold flex items-center justify-center sm:justify-start gap-2 transition-all shrink-0"
-          :class="activeTab === 'checklist' ? 'elok-purple-grad text-white shadow-sm' : 'text-[#6B5B7B] hover:bg-[#F4F2FA] hover:text-[#2B0942]'"
-        >
-          <PhBuildings weight="duotone" class="w-4 h-4 shrink-0" /> Persiapan ({{ checklistProgress.done }}/{{ checklistProgress.total }})
-        </button>
-      </nav>
-
-      <!-- ================= TAB 1: PRESENSI, ATK, QR & BROADCAST ================= -->
-      <Transition name="elok-tab" mode="out-in">
-      <div v-if="activeTab === 'attendance'" key="acara-attendance" class="grid grid-cols-1 lg:grid-cols-12 gap-4 text-xs">
-        <!-- Left Rail: Sakelar Hari-H, 1-QR Poster, Broadcast & Breakdown Divisi -->
-        <div class="elok-stagger lg:col-span-4 space-y-4">
-          <div v-if="adminStore.dashboard" class="bg-white rounded-3xl border border-[#DCDFF2] p-5 space-y-3 shadow-xs">
-            <h2 class="text-sm font-extrabold flex items-center gap-2">
-              <PhShieldCheck weight="duotone" class="w-4 h-4 text-[#661190]" /> Pengaturan
-            </h2>
-
-            <div class="grid grid-cols-2 gap-2">
-              <button
-                @click="toggleSetting('checkin_enabled', adminStore.dashboard.settings.checkin_enabled || 'true')"
-                class="p-3 rounded-2xl border text-left transition-all"
-                :class="(adminStore.dashboard.settings.checkin_enabled || 'true') === 'true' ? 'bg-emerald-50 border-emerald-300' : 'bg-rose-50 border-rose-300'"
-              >
-                <div class="text-[11px] font-bold text-[#6B5B7B]">Scan QR</div>
-                <div class="font-extrabold mt-0.5 text-[#2B0942]">
-                  {{ (adminStore.dashboard.settings.checkin_enabled || 'true') === 'true' ? 'Dibuka' : 'Ditutup' }}
-                </div>
-              </button>
-
-              <button
-                @click="toggleSetting('room_reveal_enabled', adminStore.dashboard.settings.room_reveal_enabled)"
-                class="p-3 rounded-2xl border text-left transition-all"
-                :class="adminStore.dashboard.settings.room_reveal_enabled === 'true' ? 'bg-emerald-50 border-emerald-300' : 'bg-[#F4F2FA] border-[#DCDFF2]'"
-              >
-                <div class="text-[11px] font-bold text-[#6B5B7B]">Kamar</div>
-                <div class="font-extrabold mt-0.5 text-[#2B0942]">
-                  {{ adminStore.dashboard.settings.room_reveal_enabled === 'true' ? 'Terbuka' : 'Terkunci' }}
-                </div>
-              </button>
-
-              <button
-                @click="toggleSetting('reveal_venue_name', adminStore.dashboard.settings.reveal_venue_name)"
-                class="p-3 rounded-2xl border text-left transition-all col-span-2"
-                :class="adminStore.dashboard.settings.reveal_venue_name === 'true' ? 'bg-emerald-50 border-emerald-300' : 'bg-[#F4F2FA] border-[#DCDFF2]'"
-              >
-                <div class="text-[11px] font-bold text-[#6B5B7B]">Tampilkan Nama Hotel</div>
-                <div class="font-extrabold mt-0.5 text-[#2B0942]">
-                  {{ adminStore.dashboard.settings.reveal_venue_name === 'true' ? 'ASTON Jambi' : 'Disamarkan' }}
-                </div>
-              </button>
-            </div>
-
-            <div class="pt-1 flex items-center justify-between gap-2">
-              <span class="font-bold text-[#6B5B7B]">Sesi QR:</span>
-              <div class="flex gap-1.5">
-                <button
-                  @click="switchCheckinSession('MORNING')"
-                  class="px-3 py-1.5 rounded-xl font-bold border transition-all"
-                  :class="adminStore.dashboard.settings.active_checkin_session !== 'NIGHT' ? 'bg-[#661190] text-white border-[#661190]' : 'bg-white border-[#DCDFF2] text-[#6B5B7B]'"
-                >
-                  Pagi
-                </button>
-                <button
-                  @click="switchCheckinSession('NIGHT')"
-                  class="px-3 py-1.5 rounded-xl font-bold border transition-all"
-                  :class="adminStore.dashboard.settings.active_checkin_session === 'NIGHT' ? 'bg-[#661190] text-white border-[#661190]' : 'bg-white border-[#DCDFF2] text-[#6B5B7B]'"
-                >
-                  Malam
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <!-- Broadcast Banner Cepat ke HP Peserta -->
-          <div class="bg-white rounded-3xl border border-[#DCDFF2] p-5 space-y-3 shadow-xs">
-            <h2 class="text-sm font-extrabold flex items-center gap-2">
-              <PhMegaphone weight="duotone" class="w-4 h-4 text-[#911CCB]" /> Pengumuman
-            </h2>
-            <div class="flex flex-wrap gap-1.5">
-              <button
-                v-for="pre in quickBroadcastPresets"
-                :key="pre.label"
-                @click="sendQuickBanner(pre.text)"
-                class="px-2.5 py-1.5 rounded-lg bg-[#F4F2FA] hover:bg-[#E9D5FF] text-[#661190] font-bold text-[11px]"
-              >
-                {{ pre.label }}
-              </button>
-            </div>
-            <textarea
-              v-model="settingsDraft.live_announcement"
-              rows="2"
-              placeholder="Ketik pengumuman langsung untuk semua peserta..."
-              class="w-full p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2] focus:outline-none focus:border-[#911CCB]"
-            ></textarea>
             <button
-              @click="saveVenueSettings()"
-              :disabled="savingSettings"
-              class="w-full py-2.5 rounded-xl elok-purple-grad text-white font-bold shadow-xs disabled:opacity-60"
+              type="button"
+              class="w-full px-2.5 py-1.5 rounded-lg text-left font-bold flex items-center justify-between transition-colors"
+              :class="activeTab === 'rooms' ? 'elok-purple-grad text-white' : 'hover:bg-[#F4F2FA] text-[#2B0942]'"
+              @click="activeTab = 'rooms'"
             >
-              Kirim
+              <span class="flex items-center gap-1.5 truncate"><PhKey weight="duotone" class="w-3.5 h-3.5 shrink-0" /> Kamar</span>
+              <span class="text-[10px] opacity-80 tabular-nums">{{ adminStore.rooms.length }}</span>
+            </button>
+            <button
+              type="button"
+              class="w-full px-2.5 py-1.5 rounded-lg text-left font-bold flex items-center justify-between transition-colors"
+              :class="activeTab === 'checklist' ? 'elok-purple-grad text-white' : 'hover:bg-[#F4F2FA] text-[#2B0942]'"
+              @click="activeTab = 'checklist'"
+            >
+              <span class="flex items-center gap-1.5 truncate"><PhBuildings weight="duotone" class="w-3.5 h-3.5 shrink-0" /> Persiapan</span>
+              <span class="text-[10px] opacity-80 tabular-nums">{{ checklistProgress.done }}/{{ checklistProgress.total }}</span>
             </button>
           </div>
 
-          <!-- 1-QR Poster -->
-          <div class="bg-white rounded-3xl border border-[#DCDFF2] p-5 flex flex-col items-center text-center space-y-3 shadow-xs">
-            <div class="text-xs font-extrabold text-[#911CCB] flex items-center gap-1.5">
-              <PhQrCode weight="duotone" class="w-4 h-4" /> QR Presensi
-            </div>
-            <img v-if="qrPosterDataUrl" :src="qrPosterDataUrl" class="w-44 h-44 rounded-2xl border border-[#DCDFF2] p-2 bg-white" />
-            <a
-              v-if="qrPosterDataUrl"
-              :href="qrPosterDataUrl"
-              download="QR_Presensi_Elok2027.png"
-              class="w-full py-2.5 rounded-xl bg-[#F4F2FA] hover:bg-[#E9D5FF] text-[#661190] font-bold flex items-center justify-center gap-1.5"
+          <!-- Quick Live Switches -->
+          <div v-if="adminStore.dashboard" class="pt-2 border-t border-[#DCDFF2] space-y-1.5">
+            <div class="px-1 text-[10px] font-extrabold uppercase tracking-wider text-[#6B5B7B]">Kontrol</div>
+
+            <button
+              type="button"
+              class="w-full px-2.5 py-1.5 rounded-lg border flex items-center justify-between font-bold"
+              :class="(adminStore.dashboard.settings.checkin_enabled || 'true') === 'true' ? 'bg-emerald-50 border-emerald-300 text-emerald-800' : 'bg-rose-50 border-rose-300 text-rose-800'"
+              @click="toggleSetting('checkin_enabled', adminStore.dashboard.settings.checkin_enabled || 'true')"
             >
-              <PhDownloadSimple weight="bold" class="w-4 h-4" /> Unduh QR
-            </a>
-          </div>
+              <span>Scan QR</span>
+              <span>{{ (adminStore.dashboard.settings.checkin_enabled || 'true') === 'true' ? 'Buka' : 'Tutup' }}</span>
+            </button>
 
-          <!-- Breakdown Hadir per Divisi -->
-          <div v-if="adminStore.dashboard?.division_stats?.length" class="bg-white rounded-3xl border border-[#DCDFF2] p-5 space-y-3 shadow-xs">
-            <h2 class="text-sm font-extrabold">Kehadiran per Divisi</h2>
-            <div v-for="d in adminStore.dashboard.division_stats" :key="d.division" class="space-y-1">
-              <div class="flex items-center justify-between text-[11px]">
-                <span class="font-bold truncate pr-2">{{ d.division }}</span>
-                <span class="text-[#6B5B7B] tabular-nums shrink-0">
-                  Pagi {{ d.morning_in }}/{{ d.total }} · ATK {{ d.atk_in ?? 0 }}/{{ d.total }}
-                </span>
-              </div>
-              <div class="w-full h-1.5 rounded-full bg-[#F4F2FA] overflow-hidden">
-                <div
-                  class="h-full elok-purple-grad transition-all"
-                  :style="{ width: `${d.total ? Math.round((d.morning_in / d.total) * 100) : 0}%` }"
-                ></div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Right Column: Checklist Peserta Pagi / Malam / ATK + Import Excel -->
-        <div class="elok-stagger lg:col-span-8 space-y-4">
-          <!-- Import Excel Peserta & Kamar Card -->
-          <div class="bg-white rounded-3xl border border-[#DCDFF2] p-4 sm:p-5 space-y-3 shadow-xs">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h2 class="text-sm font-extrabold flex items-center gap-1.5">
-                  <PhFileXls weight="duotone" class="w-4 h-4 text-[#661190]" /> Import Peserta
-                </h2>
-              </div>
+            <div class="grid grid-cols-2 gap-1">
               <button
-                @click="downloadAuthenticatedFile('/api/admin/templates/participants.xlsx', 'template_peserta_elokhub.xlsx')"
-                class="px-3 py-2 rounded-xl bg-[#F4F2FA] hover:bg-[#E9D5FF] text-[#661190] font-bold flex items-center gap-1.5"
+                type="button"
+                class="py-1.5 rounded-lg font-extrabold border"
+                :class="adminStore.dashboard.settings.active_checkin_session !== 'NIGHT' ? 'bg-[#661190] text-white border-[#661190]' : 'bg-[#F4F2FA] border-[#DCDFF2] text-[#6B5B7B]'"
+                @click="switchCheckinSession('MORNING')"
               >
-                <PhDownloadSimple weight="bold" class="w-4 h-4" /> Template
+                Pagi
+              </button>
+              <button
+                type="button"
+                class="py-1.5 rounded-lg font-extrabold border"
+                :class="adminStore.dashboard.settings.active_checkin_session === 'NIGHT' ? 'bg-[#661190] text-white border-[#661190]' : 'bg-[#F4F2FA] border-[#DCDFF2] text-[#6B5B7B]'"
+                @click="switchCheckinSession('NIGHT')"
+              >
+                Malam
               </button>
             </div>
 
-            <div class="flex flex-wrap items-center gap-2 pt-1">
-              <select v-model="pImportMode" class="px-3 py-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2] font-bold">
-                <option value="upsert">Update / Gabung</option>
-                <option value="replace">Ganti Semua</option>
-              </select>
-              <label class="px-4 py-2 rounded-xl elok-purple-grad text-white font-bold flex items-center gap-1.5 cursor-pointer shadow-xs">
-                <PhCloudArrowUp weight="duotone" class="w-4 h-4" />
-                {{ importingParticipants ? 'Mengimpor...' : 'Upload File' }}
-                <input
-                  ref="pImportRef"
-                  type="file"
-                  accept=".xlsx,.csv"
-                  class="hidden"
-                  :disabled="importingParticipants"
-                  @change="onParticipantFilePicked"
-                />
-              </label>
-              <button
-                @click="openAddParticipant"
-                class="px-3.5 py-2 rounded-xl border border-[#DCDFF2] hover:bg-[#F4F2FA] text-[#2B0942] font-bold flex items-center gap-1.5"
-              >
-                <PhPlus weight="bold" class="w-4 h-4" /> Tambah
-              </button>
-              <button
-                @click="downloadAuthenticatedFile('/api/admin/attendance/export', 'rekap_kehadiran_elok2027.csv')"
-                class="px-3.5 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-bold flex items-center gap-1.5 ml-auto"
-              >
-                <PhDownloadSimple weight="bold" class="w-4 h-4" /> Export
-              </button>
-            </div>
-          </div>
+            <button
+              type="button"
+              class="w-full px-2.5 py-1.5 rounded-lg border flex items-center justify-between font-bold"
+              :class="adminStore.dashboard.settings.room_reveal_enabled === 'true' ? 'bg-emerald-50 border-emerald-300 text-emerald-800' : 'bg-[#F4F2FA] border-[#DCDFF2] text-[#2B0942]'"
+              @click="toggleSetting('room_reveal_enabled', adminStore.dashboard.settings.room_reveal_enabled)"
+            >
+              <span>Kamar</span>
+              <span>{{ adminStore.dashboard.settings.room_reveal_enabled === 'true' ? 'Terbuka' : 'Terkunci' }}</span>
+            </button>
 
-          <!-- Participant Checklist Table -->
-          <div class="bg-white rounded-3xl border border-[#DCDFF2] p-4 sm:p-5 space-y-4 shadow-xs">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <div class="relative flex-1 min-w-[200px]">
-                <PhMagnifyingGlass weight="bold" class="w-4 h-4 text-[#6B5B7B] absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  v-model="searchParticipant"
-                  type="text"
-                  placeholder="Cari nama, divisi, meja, atau no. kamar..."
-                  class="w-full pl-9 pr-3 py-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2] focus:outline-none focus:border-[#911CCB]"
-                />
-              </div>
-              <select v-model="attendanceFilter" class="p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2] font-bold">
-                <option value="ALL">Semua ({{ adminStore.participants.length }})</option>
-                <option value="UNCHECKED_MORNING">Belum Absen Pagi</option>
-                <option value="UNCHECKED_NIGHT">Belum Absen Malam</option>
-                <option value="UNCHECKED_ATK">Belum Terima ATK</option>
-                <option value="PENDAMPING">Khusus Pendamping / Keluarga</option>
-              </select>
-            </div>
-
-            <div class="overflow-x-auto">
-              <table class="w-full text-left border-collapse">
-                <thead>
-                  <tr class="border-b border-[#DCDFF2] text-[#6B5B7B] text-[11px] uppercase">
-                    <th class="py-2.5 pr-3">Peserta &amp; Kedatangan</th>
-                    <th class="py-2.5 pr-3">Divisi, Meja &amp; Kamar</th>
-                    <th class="py-2.5 px-2 text-center">Pagi</th>
-                    <th class="py-2.5 px-2 text-center">Malam</th>
-                    <th class="py-2.5 px-2 text-center">Terima ATK</th>
-                    <th class="py-2.5 pl-2 text-right">Aksi</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr
-                    v-for="p in filteredParticipants"
-                    :key="p.id"
-                    class="border-b border-[#DCDFF2]/60 hover:bg-[#F4F2FA]/50 transition-colors"
-                  >
-                    <td class="py-2.5 pr-3">
-                      <div class="font-bold text-[#2B0942]">{{ p.full_name }}</div>
-                      <div class="text-[11px] text-[#6B5B7B] flex items-center gap-1.5 mt-0.5">
-                        <span
-                          class="px-1.5 py-0.5 rounded-md font-bold text-[10px]"
-                          :class="p.participant_type === 'PENDAMPING' ? 'bg-amber-100 text-amber-900' : 'bg-[#F3E8FF] text-[#661190]'"
-                        >
-                          {{ p.participant_type }}
-                        </span>
-                        <span>Datang {{ p.arrival_slot }}</span>
-                      </div>
-                    </td>
-                    <td class="py-2.5 pr-3">
-                      <div class="font-semibold text-[#2B0942]">{{ p.division }}</div>
-                      <div class="text-[11px] text-[#6B5B7B]">
-                        {{ p.table_label || 'Meja belum diatur' }} · <b>Kamar {{ p.room_number || '-' }}</b>
-                      </div>
-                    </td>
-                    <td class="py-2.5 px-2 text-center">
-                      <span
-                        v-if="p.participant_type === 'PENDAMPING'"
-                        class="px-2 py-1 rounded-lg bg-amber-50 text-amber-800 text-[11px] font-semibold"
-                      >
-                        Bebas Absen
-                      </span>
-                      <button
-                        v-else
-                        @click="adminStore.toggleAttendance(p.id, 'MORNING', !p.morning_checked_in)"
-                        class="px-2.5 py-1.5 rounded-lg font-bold transition-all"
-                        :class="p.morning_checked_in ? 'bg-emerald-100 text-emerald-800' : 'bg-[#F4F2FA] text-[#6B5B7B] hover:bg-emerald-50'"
-                      >
-                        {{ p.morning_checked_in ? 'Hadir' : 'Belum' }}
-                      </button>
-                    </td>
-                    <td class="py-2.5 px-2 text-center">
-                      <span
-                        v-if="p.participant_type === 'PENDAMPING'"
-                        class="px-2 py-1 rounded-lg bg-amber-50 text-amber-800 text-[11px] font-semibold"
-                      >
-                        Bebas Absen
-                      </span>
-                      <button
-                        v-else
-                        @click="adminStore.toggleAttendance(p.id, 'NIGHT', !p.night_checked_in)"
-                        class="px-2.5 py-1.5 rounded-lg font-bold transition-all"
-                        :class="p.night_checked_in ? 'bg-[#F3E8FF] text-[#661190]' : 'bg-[#F4F2FA] text-[#6B5B7B] hover:bg-[#F3E8FF]/60'"
-                      >
-                        {{ p.night_checked_in ? 'Hadir' : 'Belum' }}
-                      </button>
-                    </td>
-                    <td class="py-2.5 px-2 text-center">
-                      <button
-                        @click="adminStore.toggleAttendance(p.id, 'ATK', !p.atk_received)"
-                        class="px-2.5 py-1.5 rounded-lg font-bold transition-all"
-                        :class="p.atk_received ? 'bg-amber-100 text-amber-900' : 'bg-[#F4F2FA] text-[#6B5B7B] hover:bg-amber-50'"
-                      >
-                        {{ p.atk_received ? 'Sudah' : 'Belum' }}
-                      </button>
-                    </td>
-                    <td class="py-2.5 pl-2 text-right whitespace-nowrap">
-                      <button @click="openParticipantQR(p)" class="p-1.5 rounded-lg text-[#661190] hover:bg-[#F3E8FF]" title="Kartu QR Unik">
-                        <PhQrCode weight="duotone" class="w-4 h-4" />
-                      </button>
-                      <button @click="openEditParticipant(p)" class="p-1.5 rounded-lg text-[#661190] hover:bg-[#F3E8FF]" title="Edit">
-                        <PhPencilSimple weight="duotone" class="w-4 h-4" />
-                      </button>
-                      <button @click="removeParticipant(p)" class="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50" title="Hapus">
-                        <PhTrash weight="duotone" class="w-4 h-4" />
-                      </button>
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
+            <button
+              type="button"
+              class="w-full px-2.5 py-1.5 rounded-lg border flex items-center justify-between font-bold"
+              :class="adminStore.dashboard.settings.reveal_venue_name === 'true' ? 'bg-emerald-50 border-emerald-300 text-emerald-800' : 'bg-[#F4F2FA] border-[#DCDFF2] text-[#2B0942]'"
+              @click="toggleSetting('reveal_venue_name', adminStore.dashboard.settings.reveal_venue_name)"
+            >
+              <span>Hotel</span>
+              <span>{{ adminStore.dashboard.settings.reveal_venue_name === 'true' ? 'ASTON' : 'Samarkan' }}</span>
+            </button>
           </div>
         </div>
       </div>
 
-      <!-- ================= TAB 2: CHECKLIST & PELAKSANAAN RUNDOWN ================= -->
-      <div v-else-if="activeTab === 'rundown'" key="acara-rundown" class="elok-stagger space-y-4 text-xs">
-        <div class="bg-white rounded-3xl border border-[#DCDFF2] p-4 sm:p-5 space-y-4 shadow-xs">
-          <div class="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 class="text-sm font-extrabold">Rundown</h2>
-            </div>
-            <div class="flex flex-wrap items-center gap-2">
-              <button
-                @click="downloadAuthenticatedFile('/api/admin/templates/rundown.xlsx', 'template_rundown_elokhub.xlsx')"
-                class="px-3 py-2 rounded-xl bg-[#F4F2FA] hover:bg-[#E9D5FF] text-[#661190] font-bold flex items-center gap-1.5"
-              >
-                <PhDownloadSimple weight="bold" class="w-4 h-4" /> Template
-              </button>
-              <select v-model="rundownImportMode" class="px-2.5 py-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2] font-bold">
-                <option value="replace">Ganti Rundown</option>
-                <option value="append">Tambah Baris</option>
-              </select>
-              <label class="px-3.5 py-2 rounded-xl bg-[#2B0942] text-[#FDE68A] font-bold flex items-center gap-1.5 cursor-pointer">
-                <PhCloudArrowUp weight="duotone" class="w-4 h-4" />
-                {{ importingRundown ? 'Mengimpor...' : 'Import Excel' }}
-                <input ref="rundownFileRef" type="file" accept=".xlsx,.csv" class="hidden" :disabled="importingRundown" @change="onRundownFilePicked" />
-              </label>
-              <button
-                @click="showNewRundownModal = true"
-                class="px-3.5 py-2 rounded-xl elok-purple-grad text-white font-bold flex items-center gap-1.5"
-              >
-                <PhPlus weight="bold" class="w-4 h-4" /> Tambah Sesi
-              </button>
-            </div>
-          </div>
+      <!-- DOCK 2: WORKSPACE UTAMA -->
+      <div class="lg:col-span-7 bg-white rounded-xl border border-[#DCDFF2] flex flex-col min-h-0 overflow-hidden">
+        <!-- Dock 2 Header Bar -->
+        <div class="px-2.5 py-1.5 border-b border-[#DCDFF2] flex flex-wrap items-center justify-between gap-2 shrink-0">
+          <span class="font-extrabold text-[11px] uppercase tracking-wider text-[#6B5B7B]">
+            {{ ACARA_TAB_TITLE[activeTab] }}
+          </span>
 
-          <!-- Filter & Search Rundown -->
-          <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-[#DCDFF2]/70">
-            <div class="relative flex-1 min-w-[200px]">
-              <PhMagnifyingGlass weight="bold" class="w-4 h-4 text-[#6B5B7B] absolute left-3 top-1/2 -translate-y-1/2" />
+          <div class="flex flex-wrap items-center gap-1">
+            <template v-if="activeTab === 'attendance'">
+              <button type="button" class="px-2 py-1 rounded-lg elok-purple-grad text-white font-bold flex items-center gap-1" @click="openAddParticipant">
+                <PhPlus weight="bold" class="w-3 h-3" /> Tambah
+              </button>
+              <button type="button" class="px-2 py-1 rounded-lg bg-[#F3E8FF] text-[#661190] font-bold flex items-center gap-1" @click="activeImportModal = 'participants'">
+                <PhFileXls weight="duotone" class="w-3.5 h-3.5" /> Import
+              </button>
+              <button type="button" class="px-2 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 font-bold flex items-center gap-1" @click="downloadAuthenticatedFile('/api/admin/attendance/export', 'rekap_kehadiran_elok2027.csv')">
+                <PhDownloadSimple weight="bold" class="w-3 h-3" /> Export
+              </button>
+            </template>
+            <template v-else-if="activeTab === 'rundown'">
+              <button type="button" class="px-2 py-1 rounded-lg elok-purple-grad text-white font-bold flex items-center gap-1" @click="showNewRundownModal = true">
+                <PhPlus weight="bold" class="w-3 h-3" /> Tambah
+              </button>
+              <button type="button" class="px-2 py-1 rounded-lg bg-[#F3E8FF] text-[#661190] font-bold flex items-center gap-1" @click="activeImportModal = 'rundown'">
+                <PhFileXls weight="duotone" class="w-3.5 h-3.5" /> Import
+              </button>
+            </template>
+            <template v-else-if="activeTab === 'seating'">
+              <select v-model="selectedDivisionSeating" class="px-2 py-1 rounded-lg bg-[#F4F2FA] border border-[#DCDFF2] font-bold text-[11px]">
+                <option value="ALL">Semua Divisi</option>
+                <option v-for="div in divisionOptions" :key="div" :value="div">{{ div }}</option>
+              </select>
+            </template>
+            <template v-else-if="activeTab === 'rooms'">
+              <div class="flex items-center gap-1">
+                <button
+                  v-for="rf in [
+                    { id: 'ALL', label: 'Semua' },
+                    { id: 'WAITING', label: 'Belum' },
+                    { id: 'HANDED_OVER', label: 'Serah' },
+                    { id: 'RETURNED', label: 'Out' },
+                  ]"
+                  :key="rf.id"
+                  type="button"
+                  class="px-2 py-0.5 rounded font-bold text-[10px] border"
+                  :class="roomFilter === rf.id ? 'bg-[#661190] text-white border-[#661190]' : 'bg-[#F4F2FA] text-[#6B5B7B] border-[#DCDFF2]'"
+                  @click="roomFilter = rf.id as any"
+                >
+                  {{ rf.label }}
+                </button>
+              </div>
+            </template>
+            <template v-else-if="activeTab === 'checklist'">
+              <button type="button" class="px-2 py-1 rounded-lg elok-purple-grad text-white font-bold flex items-center gap-1" @click="openAddChecklist">
+                <PhPlus weight="bold" class="w-3 h-3" /> Tambah
+              </button>
+              <button type="button" class="px-2 py-1 rounded-lg bg-[#F3E8FF] text-[#661190] font-bold flex items-center gap-1" @click="activeImportModal = 'checklist'">
+                <PhFileXls weight="duotone" class="w-3.5 h-3.5" /> Import
+              </button>
+            </template>
+          </div>
+        </div>
+
+        <!-- TAB 1: PRESENSI -->
+        <template v-if="activeTab === 'attendance'">
+          <div class="p-2 border-b border-[#DCDFF2] flex flex-wrap items-center gap-1.5 shrink-0">
+            <div class="relative flex-1 min-w-[160px]">
+              <PhMagnifyingGlass weight="bold" class="w-3.5 h-3.5 text-[#6B5B7B] absolute left-2.5 top-1/2 -translate-y-1/2" />
               <input
-                v-model="searchRundown"
+                v-model="searchParticipant"
                 type="text"
-                placeholder="Cari kegiatan, PIC, atau blok sesi..."
-                class="w-full pl-9 pr-3 py-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2] focus:outline-none focus:border-[#911CCB]"
+                placeholder="Cari nama, divisi, meja, kamar..."
+                class="w-full pl-8 pr-2.5 py-1.5 rounded-lg bg-[#F4F2FA] border border-[#DCDFF2] focus:outline-none focus:border-[#911CCB]"
               />
             </div>
-            <div class="flex flex-wrap gap-1.5">
+            <select v-model="attendanceFilter" class="px-2.5 py-1.5 rounded-lg bg-[#F4F2FA] border border-[#DCDFF2] font-bold">
+              <option value="ALL">Semua ({{ adminStore.participants.length }})</option>
+              <option value="UNCHECKED_MORNING">Belum Pagi</option>
+              <option value="UNCHECKED_NIGHT">Belum Malam</option>
+              <option value="UNCHECKED_ATK">Belum ATK</option>
+              <option value="PENDAMPING">Keluarga</option>
+            </select>
+          </div>
+          <div class="flex-1 overflow-y-auto px-2">
+            <table class="w-full text-left border-collapse">
+              <thead class="sticky top-0 bg-white z-10">
+                <tr class="border-b border-[#DCDFF2] text-[#6B5B7B] text-[10px] uppercase">
+                  <th class="py-2 pr-2">Peserta</th>
+                  <th class="py-2 pr-2">Divisi · Meja · Kamar</th>
+                  <th class="py-2 px-1 text-center">Pagi</th>
+                  <th class="py-2 px-1 text-center">Malam</th>
+                  <th class="py-2 px-1 text-center">ATK</th>
+                  <th class="py-2 pl-1 text-right">Aksi</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="p in filteredParticipants" :key="p.id" class="border-b border-[#DCDFF2]/60 hover:bg-[#F4F2FA]/60">
+                  <td class="py-1.5 pr-2">
+                    <div class="font-bold leading-tight">{{ p.full_name }}</div>
+                    <div class="text-[10px] text-[#6B5B7B]">{{ p.participant_type }} · {{ p.arrival_slot }}</div>
+                  </td>
+                  <td class="py-1.5 pr-2">
+                    <div class="font-semibold leading-tight">{{ p.division }}</div>
+                    <div class="text-[10px] text-[#6B5B7B]">{{ p.table_label || '-' }} · Kmr {{ p.room_number || '-' }}</div>
+                  </td>
+                  <td class="py-1.5 px-1 text-center">
+                    <span v-if="p.participant_type === 'PENDAMPING'" class="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 text-[10px] font-bold">Bebas</span>
+                    <button
+                      v-else
+                      type="button"
+                      class="px-2 py-1 rounded font-bold text-[10px]"
+                      :class="p.morning_checked_in ? 'bg-emerald-100 text-emerald-800' : 'bg-[#F4F2FA] text-[#6B5B7B]'"
+                      @click="adminStore.toggleAttendance(p.id, 'MORNING', !p.morning_checked_in)"
+                    >
+                      {{ p.morning_checked_in ? 'Hadir' : 'Belum' }}
+                    </button>
+                  </td>
+                  <td class="py-1.5 px-1 text-center">
+                    <span v-if="p.participant_type === 'PENDAMPING'" class="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 text-[10px] font-bold">Bebas</span>
+                    <button
+                      v-else
+                      type="button"
+                      class="px-2 py-1 rounded font-bold text-[10px]"
+                      :class="p.night_checked_in ? 'bg-[#F3E8FF] text-[#661190]' : 'bg-[#F4F2FA] text-[#6B5B7B]'"
+                      @click="adminStore.toggleAttendance(p.id, 'NIGHT', !p.night_checked_in)"
+                    >
+                      {{ p.night_checked_in ? 'Hadir' : 'Belum' }}
+                    </button>
+                  </td>
+                  <td class="py-1.5 px-1 text-center">
+                    <button
+                      type="button"
+                      class="px-2 py-1 rounded font-bold text-[10px]"
+                      :class="p.atk_received ? 'bg-amber-100 text-amber-900' : 'bg-[#F4F2FA] text-[#6B5B7B]'"
+                      @click="adminStore.toggleAttendance(p.id, 'ATK', !p.atk_received)"
+                    >
+                      {{ p.atk_received ? 'Sudah' : 'Belum' }}
+                    </button>
+                  </td>
+                  <td class="py-1.5 pl-1 text-right whitespace-nowrap">
+                    <button type="button" class="p-1 rounded text-[#661190] hover:bg-[#F3E8FF]" title="QR" @click="openParticipantQR(p)">
+                      <PhQrCode weight="duotone" class="w-3.5 h-3.5" />
+                    </button>
+                    <button type="button" class="p-1 rounded text-[#661190] hover:bg-[#F3E8FF]" title="Edit" @click="openEditParticipant(p)">
+                      <PhPencilSimple weight="duotone" class="w-3.5 h-3.5" />
+                    </button>
+                    <button type="button" class="p-1 rounded text-rose-600 hover:bg-rose-50" title="Hapus" @click="removeParticipant(p)">
+                      <PhTrash weight="duotone" class="w-3.5 h-3.5" />
+                    </button>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </template>
+
+        <!-- TAB 2: RUNDOWN -->
+        <template v-else-if="activeTab === 'rundown'">
+          <div class="p-2 border-b border-[#DCDFF2] flex flex-wrap items-center gap-1.5 shrink-0">
+            <div class="relative flex-1 min-w-[150px]">
+              <PhMagnifyingGlass weight="bold" class="w-3.5 h-3.5 text-[#6B5B7B] absolute left-2.5 top-1/2 -translate-y-1/2" />
+              <input v-model="searchRundown" type="text" placeholder="Cari sesi atau PIC..." class="w-full pl-8 pr-2.5 py-1.5 rounded-lg bg-[#F4F2FA] border border-[#DCDFF2]" />
+            </div>
+            <div class="flex flex-wrap gap-1">
               <button
                 v-for="f in [
-                  { id: 'ALL', label: `Semua (${rundownStats.total})` },
-                  { id: 'DAY1', label: 'Hari 1' },
-                  { id: 'DAY2', label: 'Hari 2' },
-                  { id: 'INTERNAL', label: 'Khusus Panitia' },
-                  { id: 'PENDING', label: `Belum (${rundownStats.pending})` },
-                  { id: 'RUNNING', label: `Berjalan (${rundownStats.running})` },
-                  { id: 'DONE', label: `Selesai (${rundownStats.done})` },
+                  { id: 'ALL', label: 'Semua' },
+                  { id: 'DAY1', label: 'H1' },
+                  { id: 'DAY2', label: 'H2' },
+                  { id: 'RUNNING', label: 'Jalan' },
+                  { id: 'DONE', label: 'Selesai' },
                 ]"
                 :key="f.id"
-                @click="rundownFilter = f.id as any"
-                class="px-3 py-1.5 rounded-xl font-bold border transition-all"
+                type="button"
+                class="px-2 py-1 rounded font-bold text-[10px] border"
                 :class="rundownFilter === f.id ? 'bg-[#661190] text-white border-[#661190]' : 'bg-[#F4F2FA] text-[#6B5B7B] border-[#DCDFF2]'"
+                @click="rundownFilter = f.id as any"
               >
                 {{ f.label }}
               </button>
             </div>
           </div>
-
-          <!-- Rundown Rows -->
-          <div class="space-y-2.5">
+          <div class="flex-1 overflow-y-auto p-2 space-y-1.5">
             <div
               v-for="r in filteredRundown"
               :key="r.id"
-              class="p-3.5 rounded-2xl border transition-all space-y-2"
+              class="p-2.5 rounded-xl border space-y-1.5"
               :class="
                 r.exec_status === 'RUNNING'
-                  ? 'bg-[#F3E8FF]/70 border-[#911CCB] shadow-xs'
+                  ? 'bg-[#F3E8FF]/70 border-[#911CCB]'
                   : r.exec_status === 'DONE'
                   ? 'bg-emerald-50/60 border-emerald-200'
-                  : r.exec_status === 'SKIPPED'
-                  ? 'bg-slate-50 border-slate-200 opacity-75'
-                  : 'bg-white border-[#DCDFF2]'
+                  : 'bg-[#F4F2FA]/60 border-[#DCDFF2]'
               "
             >
-              <div class="flex flex-wrap items-start justify-between gap-3">
-                <div class="min-w-0 flex-1 space-y-1">
-                  <div class="flex flex-wrap items-center gap-1.5">
-                    <span class="px-2 py-0.5 rounded-md bg-[#2B0942] text-[#FDE68A] font-bold tabular-nums">
-                      {{ r.start_time }}–{{ r.end_time }} ({{ r.duration_mins }} mnt)
-                    </span>
-                    <span class="px-2 py-0.5 rounded-md bg-[#F4F2FA] text-[#661190] font-bold">{{ r.day_label }}</span>
-                    <span
-                      v-if="!r.is_public"
-                      class="px-2 py-0.5 rounded-md bg-amber-100 text-amber-900 font-bold"
-                    >
-                      Internal Panitia
-                    </span>
-                    <span
-                      v-if="r.actual_start || r.actual_end"
-                      class="px-2 py-0.5 rounded-md bg-white border border-[#DCDFF2] text-[#2B0942] font-bold tabular-nums"
-                    >
-                      Aktual: {{ r.actual_start || '—' }} → {{ r.actual_end || 'Berlangsung' }}
-                    </span>
-                    <span
-                      v-if="getRundownDrift(r)"
-                      class="px-2 py-0.5 rounded-md font-extrabold"
-                      :class="getRundownDrift(r)?.cls"
-                    >
-                      {{ getRundownDrift(r)?.label }}
-                    </span>
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="min-w-0 flex-1">
+                  <div class="flex flex-wrap items-center gap-1 text-[10px]">
+                    <span class="px-1.5 py-0.5 rounded bg-[#2B0942] text-[#FDE68A] font-bold tabular-nums">{{ r.start_time }}–{{ r.end_time }}</span>
+                    <span class="font-bold text-[#6B5B7B]">{{ r.pic_label }}</span>
+                    <span v-if="!r.is_public" class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 font-bold">Internal</span>
+                    <span v-if="getRundownDrift(r)" class="px-1.5 py-0.5 rounded font-bold" :class="getRundownDrift(r)?.cls">{{ getRundownDrift(r)?.label }}</span>
                   </div>
-
-                  <div class="text-sm font-extrabold text-[#2B0942]">{{ r.title }}</div>
-                  <div class="text-[11px] text-[#6B5B7B] flex flex-wrap gap-3">
-                    <span>PIC: <b class="text-[#2B0942]">{{ r.pic_label || 'Panitia' }}</b></span>
-                    <span v-if="r.block_name">Blok: {{ r.block_name }}</span>
-                    <span v-if="r.dress_code">Dress Code: {{ r.dress_code }}</span>
-                  </div>
-                  <div v-if="r.committee_note" class="text-[11px] text-[#661190] font-semibold bg-white/80 px-2.5 py-1 rounded-lg border border-[#DCDFF2]/70 inline-block">
-                    Catatan: {{ r.committee_note }}
-                  </div>
+                  <div class="font-extrabold mt-0.5">{{ r.title }}</div>
+                  <div v-if="r.committee_note" class="text-[10px] text-[#661190] font-semibold">Catatan: {{ r.committee_note }}</div>
                 </div>
-
-                <!-- Checklist Action Buttons -->
-                <div class="flex flex-wrap items-center gap-1.5 shrink-0">
-                  <button
-                    @click="setRundownExecStatus(r, 'PENDING')"
-                    class="px-2.5 py-1.5 rounded-xl font-bold border flex items-center gap-1"
-                    :class="(!r.exec_status || r.exec_status === 'PENDING') ? 'bg-[#2B0942] text-white border-[#2B0942]' : 'bg-white text-[#6B5B7B] border-[#DCDFF2]'"
-                  >
-                    <PhCircle weight="bold" class="w-3.5 h-3.5" /> Belum
-                  </button>
-                  <button
-                    @click="setRundownExecStatus(r, 'RUNNING')"
-                    class="px-2.5 py-1.5 rounded-xl font-bold border flex items-center gap-1"
-                    :class="r.exec_status === 'RUNNING' ? 'bg-[#911CCB] text-white border-[#911CCB]' : 'bg-white text-[#661190] border-[#DCDFF2]'"
-                  >
-                    <PhPlay weight="bold" class="w-3.5 h-3.5" /> Berjalan
-                  </button>
-                  <button
-                    @click="setRundownExecStatus(r, 'DONE')"
-                    class="px-2.5 py-1.5 rounded-xl font-bold border flex items-center gap-1"
-                    :class="r.exec_status === 'DONE' ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-white text-emerald-700 border-[#DCDFF2]'"
-                  >
-                    <PhCheckCircle weight="duotone" class="w-3.5 h-3.5" /> Selesai
-                  </button>
-                  <button
-                    @click="setRundownExecStatus(r, 'SKIPPED')"
-                    class="px-2.5 py-1.5 rounded-xl font-bold border flex items-center gap-1"
-                    :class="r.exec_status === 'SKIPPED' ? 'bg-slate-600 text-white border-slate-600' : 'bg-white text-[#6B5B7B] border-[#DCDFF2]'"
-                    title="Lewati sesi"
-                  >
-                    <PhSkipForward weight="bold" class="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    @click="pushRundownToTimer(r)"
-                    class="px-2.5 py-1.5 rounded-xl bg-[#F5CB5C] hover:bg-amber-300 text-[#2B0942] font-bold flex items-center gap-1"
-                    title="Kirim durasi sesi ke Timer Operator & tandai berjalan"
-                  >
-                    <PhTimer weight="duotone" class="w-3.5 h-3.5" /> Timer
-                  </button>
-                  <button
-                    @click="openInlineNote(r)"
-                    class="px-2.5 py-1.5 rounded-xl bg-[#F4F2FA] text-[#661190] font-bold"
-                    title="Catatan kendala/penyesuaian sesi"
-                  >
-                    Catatan
-                  </button>
-                  <button @click="editingRundown = { ...r }" class="p-1.5 rounded-lg bg-[#F4F2FA] text-[#661190]" title="Edit sesi">
-                    <PhPencilSimple weight="duotone" class="w-3.5 h-3.5" />
-                  </button>
-                  <button @click="removeRundownRow(r)" class="p-1.5 rounded-lg bg-rose-50 text-rose-600" title="Hapus sesi">
-                    <PhTrash weight="duotone" class="w-3.5 h-3.5" />
-                  </button>
+                <div class="flex flex-wrap items-center gap-1 shrink-0">
+                  <button type="button" class="px-2 py-1 rounded font-bold text-[10px] border" :class="(!r.exec_status || r.exec_status === 'PENDING') ? 'bg-[#2B0942] text-white border-[#2B0942]' : 'bg-white border-[#DCDFF2]'" @click="setRundownExecStatus(r, 'PENDING')">Belum</button>
+                  <button type="button" class="px-2 py-1 rounded font-bold text-[10px] border" :class="r.exec_status === 'RUNNING' ? 'bg-[#911CCB] text-white border-[#911CCB]' : 'bg-white border-[#DCDFF2]'" @click="setRundownExecStatus(r, 'RUNNING')">Jalan</button>
+                  <button type="button" class="px-2 py-1 rounded font-bold text-[10px] border" :class="r.exec_status === 'DONE' ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-white border-[#DCDFF2]'" @click="setRundownExecStatus(r, 'DONE')">Selesai</button>
+                  <button type="button" class="p-1 rounded bg-white border border-[#DCDFF2]" title="Lewati" @click="setRundownExecStatus(r, 'SKIPPED')"><PhSkipForward weight="bold" class="w-3 h-3" /></button>
+                  <button type="button" class="px-2 py-1 rounded bg-[#F5CB5C] text-[#2B0942] font-bold text-[10px]" @click="pushRundownToTimer(r)">Timer</button>
+                  <button type="button" class="px-2 py-1 rounded bg-white border border-[#DCDFF2] font-bold text-[10px]" @click="openInlineNote(r)">Catatan</button>
+                  <button type="button" class="p-1 rounded text-[#661190]" @click="editingRundown = { ...r }"><PhPencilSimple weight="duotone" class="w-3.5 h-3.5" /></button>
+                  <button type="button" class="p-1 rounded text-rose-600" @click="removeRundownRow(r)"><PhTrash weight="duotone" class="w-3.5 h-3.5" /></button>
                 </div>
               </div>
-
-              <div v-if="noteEditingId === r.id" class="pt-2 border-t border-[#DCDFF2]/70 flex flex-wrap gap-2">
-                <input
-                  v-model="noteDraft"
-                  type="text"
-                  placeholder="Tulis catatan lapangan (mis. peserta masih registrasi, tunggu MC)..."
-                  class="flex-1 min-w-[220px] p-2 rounded-xl bg-white border border-[#DCDFF2]"
-                />
-                <button @click="saveInlineNote(r)" class="px-3 py-1.5 rounded-xl elok-purple-grad text-white font-bold">
-                  Simpan Catatan
-                </button>
-                <button @click="noteEditingId = null" class="px-3 py-1.5 rounded-xl bg-white border border-[#DCDFF2] font-bold">
-                  Batal
-                </button>
+              <div v-if="noteEditingId === r.id" class="flex gap-1.5 pt-1 border-t border-[#DCDFF2]">
+                <input v-model="noteDraft" type="text" placeholder="Catatan sesi..." class="flex-1 px-2 py-1 rounded bg-white border border-[#DCDFF2]" />
+                <button type="button" class="px-2.5 py-1 rounded elok-purple-grad text-white font-bold" @click="saveInlineNote(r)">Simpan</button>
+                <button type="button" class="px-2 py-1 rounded bg-white border border-[#DCDFF2]" @click="noteEditingId = null">Batal</button>
               </div>
             </div>
           </div>
-        </div>
-      </div>
+        </template>
 
-      <!-- ================= TAB 3: DENAH MEJA & FASILITAS ASTON ================= -->
-      <div v-else-if="activeTab === 'seating'" key="acara-seating" class="elok-stagger space-y-4 text-xs">
-        <div class="bg-white rounded-3xl border border-[#DCDFF2] p-4 sm:p-5 space-y-4 shadow-xs">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 class="text-sm font-extrabold flex items-center gap-1.5">
-                <PhSquaresFour weight="duotone" class="w-4 h-4 text-[#661190]" /> Denah Meja
-              </h2>
-            </div>
-            <select v-model="selectedDivisionSeating" class="p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2] font-bold">
-              <option value="ALL">Semua Divisi ({{ adminStore.participants.length }} orang)</option>
-              <option v-for="div in divisionOptions" :key="div" :value="div">{{ div }}</option>
-            </select>
-          </div>
-
-          <div class="elok-stagger grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-            <div
-              v-for="g in seatingGroups"
-              :key="g.tableLabel"
-              class="rounded-2xl border border-[#DCDFF2] bg-[#F4F2FA]/60 p-4 space-y-3"
-            >
-              <div class="flex items-start justify-between gap-2">
+        <!-- TAB 3: MEJA -->
+        <template v-else-if="activeTab === 'seating'">
+          <div class="flex-1 overflow-y-auto p-2 grid grid-cols-1 md:grid-cols-2 gap-2 content-start">
+            <div v-for="g in seatingGroups" :key="g.tableLabel" class="rounded-xl border border-[#DCDFF2] bg-[#F4F2FA]/60 p-2.5 space-y-2">
+              <div class="flex items-center justify-between gap-2">
                 <div>
-                  <div class="text-sm font-extrabold text-[#2B0942]">{{ g.tableLabel }}</div>
-                  <div class="text-[11px] font-bold text-[#911CCB]">{{ g.divisions.join(' · ') || 'Campuran' }}</div>
+                  <div class="font-extrabold">{{ g.tableLabel }}</div>
+                  <div class="text-[10px] font-bold text-[#911CCB]">{{ g.divisions.join(' · ') || 'Campuran' }}</div>
                 </div>
-                <div class="text-right shrink-0">
-                  <span class="px-2 py-0.5 rounded-lg bg-white border border-[#DCDFF2] font-extrabold text-[#661190]">
-                    Hadir {{ g.morningCount }}/{{ g.timElokCount || g.members.length }}
-                  </span>
-                </div>
+                <span class="px-2 py-0.5 rounded bg-white border border-[#DCDFF2] font-extrabold text-[10px] text-[#661190]">
+                  {{ g.morningCount }}/{{ g.timElokCount || g.members.length }}
+                </span>
               </div>
-
-              <div class="space-y-1.5">
-                <div
-                  v-for="m in g.members"
-                  :key="m.id"
-                  class="flex items-center justify-between gap-2 p-2 rounded-xl bg-white border border-[#DCDFF2]"
-                >
-                  <button @click="openEditParticipant(m)" class="text-left min-w-0 flex-1">
-                    <div class="font-bold text-[#2B0942] truncate">{{ m.full_name }}</div>
-                    <div class="text-[10px] text-[#6B5B7B] truncate">
-                      {{ m.role_title || m.participant_type }} · Kamar {{ m.room_number || '-' }}
-                    </div>
+              <div class="space-y-1">
+                <div v-for="m in g.members" :key="m.id" class="flex items-center justify-between gap-1.5 px-2 py-1 rounded-lg bg-white border border-[#DCDFF2]">
+                  <button type="button" class="text-left min-w-0 flex-1" @click="openEditParticipant(m)">
+                    <div class="font-bold truncate">{{ m.full_name }}</div>
+                    <div class="text-[10px] text-[#6B5B7B] truncate">Kmr {{ m.room_number || '-' }}</div>
                   </button>
                   <div class="flex items-center gap-1 shrink-0">
-                    <span
-                      v-if="m.participant_type === 'PENDAMPING'"
-                      class="px-2 py-1 rounded-md text-[10px] font-bold bg-slate-100 text-slate-600"
-                    >
-                      Keluarga
-                    </span>
+                    <span v-if="m.participant_type === 'PENDAMPING'" class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-600">Klg</span>
                     <button
                       v-else
-                      @click="adminStore.toggleAttendance(m.id, 'MORNING', !m.morning_checked_in)"
-                      class="px-2 py-1 rounded-md text-[10px] font-bold"
+                      type="button"
+                      class="px-1.5 py-0.5 rounded text-[10px] font-bold"
                       :class="m.morning_checked_in ? 'bg-emerald-100 text-emerald-800' : 'bg-[#F4F2FA] text-[#6B5B7B]'"
+                      @click="adminStore.toggleAttendance(m.id, 'MORNING', !m.morning_checked_in)"
                     >
                       {{ m.morning_checked_in ? 'Hadir' : 'Belum' }}
                     </button>
                     <button
-                      @click="adminStore.toggleAttendance(m.id, 'ATK', !m.atk_received)"
-                      class="px-2 py-1 rounded-md text-[10px] font-bold"
+                      type="button"
+                      class="px-1.5 py-0.5 rounded text-[10px] font-bold"
                       :class="m.atk_received ? 'bg-amber-100 text-amber-900' : 'bg-[#F4F2FA] text-[#6B5B7B]'"
+                      @click="adminStore.toggleAttendance(m.id, 'ATK', !m.atk_received)"
                     >
                       ATK
                     </button>
@@ -1574,469 +1357,460 @@ onUnmounted(() => {
               </div>
             </div>
           </div>
-        </div>
+        </template>
 
-        <!-- Info Fasilitas Ruang Meeting & Hotel ke Kartu Peserta -->
-        <div class="bg-white rounded-3xl border border-[#DCDFF2] p-5 space-y-3 shadow-xs">
-          <h2 class="text-sm font-extrabold flex items-center gap-1.5">
-            <PhBuildings weight="duotone" class="w-4 h-4 text-[#661190]" /> Info Lokasi
-          </h2>
-          <div class="elok-stagger grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-            <div>
-              <label class="font-bold block mb-1">Nama Ruang Meeting</label>
-              <input v-model="settingsDraft.default_hall_name" type="text" class="w-full p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
-            </div>
-            <div>
-              <label class="font-bold block mb-1">Lantai Meeting</label>
-              <input v-model="settingsDraft.default_hall_floor" type="text" class="w-full p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
-            </div>
-            <div>
-              <label class="font-bold block mb-1">Lokasi Makan / Buffet</label>
-              <input v-model="settingsDraft.dining_location" type="text" class="w-full p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
-            </div>
-            <div>
-              <label class="font-bold block mb-1">Lokasi Salat</label>
-              <input v-model="settingsDraft.prayer_location" type="text" class="w-full p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
-            </div>
-            <div>
-              <label class="font-bold block mb-1">Penitipan Barang</label>
-              <input v-model="settingsDraft.luggage_location" type="text" class="w-full p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
-            </div>
-            <div>
-              <label class="font-bold block mb-1">Tanggal Acara</label>
-              <input v-model="settingsDraft.event_dates" type="text" placeholder="Sabtu–Minggu, 2–3 Januari 2027" class="w-full p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
-            </div>
-            <div>
-              <label class="font-bold block mb-1">Info Check-Out Minggu</label>
-              <input v-model="settingsDraft.checkout_info" type="text" class="w-full p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
-            </div>
-          </div>
-          <div class="pt-2 border-t border-[#DCDFF2] space-y-2">
-            <div class="flex items-center justify-between">
-              <label class="font-bold text-[#2B0942]">Kontak LO</label>
-              <button
-                type="button"
-                @click="addLOContact"
-                class="px-2.5 py-1 rounded-lg bg-[#F3E8FF] text-[#661190] font-bold flex items-center gap-1"
-              >
-                <PhPlus weight="bold" class="w-3.5 h-3.5" /> Tambah LO
-              </button>
-            </div>
-            <div v-for="(c, idx) in contactsDraft" :key="idx" class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
-              <input v-model="c.name" placeholder="Nama LO" class="sm:col-span-4 p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
-              <input v-model="c.role" placeholder="Peran LO" class="sm:col-span-4 p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
-              <input v-model="c.phone" placeholder="62812..." class="sm:col-span-3 p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
-              <button type="button" @click="removeLOContact(idx)" class="sm:col-span-1 p-2 rounded-xl text-rose-600 hover:bg-rose-50 flex justify-center">
-                <PhTrash weight="duotone" class="w-4 h-4" />
-              </button>
-            </div>
-          </div>
-          <button
-            @click="saveVenueSettings('Info lokasi & kontak LO disimpan')"
-            class="px-5 py-2.5 rounded-xl elok-purple-grad text-white font-bold shadow-xs"
-          >
-            Simpan
-          </button>
-        </div>
-      </div>
-
-      <!-- ================= TAB 4: 17 KAMAR & KELUARGA ================= -->
-      <div v-else-if="activeTab === 'rooms'" key="acara-rooms" class="elok-stagger space-y-4 text-xs">
-        <div class="bg-white rounded-3xl border border-[#DCDFF2] p-4 flex flex-wrap items-center justify-between gap-2 shadow-xs">
-          <div class="flex flex-wrap items-center gap-1.5">
-            <button
-              v-for="rf in [
-                { id: 'ALL', label: `Semua (${adminStore.rooms.length})` },
-                { id: 'WAITING', label: 'Belum Diambil' },
-                { id: 'HANDED_OVER', label: 'Sudah Diserahkan' },
-                { id: 'RETURNED', label: 'Sudah Check-Out' },
-              ]"
-              :key="rf.id"
-              @click="roomFilter = rf.id as any"
-              class="px-3 py-1.5 rounded-xl font-bold border"
-              :class="roomFilter === rf.id ? 'bg-[#661190] text-white border-[#661190]' : 'bg-[#F4F2FA] text-[#6B5B7B] border-[#DCDFF2]'"
+        <!-- TAB 4: KAMAR -->
+        <template v-else-if="activeTab === 'rooms'">
+          <div class="flex-1 overflow-y-auto p-2 grid grid-cols-1 md:grid-cols-2 gap-2 content-start">
+            <div
+              v-for="rm in filteredRooms"
+              :key="rm.room_number"
+              class="rounded-xl border p-2.5 space-y-2"
+              :class="rm.status === 'HANDED_OVER' ? 'border-emerald-300 bg-emerald-50/30' : rm.status === 'RETURNED' ? 'border-[#911CCB]/40 bg-[#F3E8FF]/20' : 'border-[#DCDFF2] bg-[#F4F2FA]/40'"
             >
-              {{ rf.label }}
-            </button>
-          </div>
-
-          <button
-            v-if="adminStore.dashboard"
-            @click="toggleSetting('room_reveal_enabled', adminStore.dashboard.settings.room_reveal_enabled)"
-            class="px-4 py-2 rounded-xl font-bold border transition-all"
-            :class="adminStore.dashboard.settings.room_reveal_enabled === 'true' ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-amber-100 text-amber-900 border-amber-300'"
-          >
-            {{ adminStore.dashboard.settings.room_reveal_enabled === 'true' ? 'Kunci Kamar Terbuka ke Peserta' : 'Buka Pembagian Kamar ke Peserta (17.00)' }}
-          </button>
-        </div>
-
-        <div class="elok-stagger grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-          <div
-            v-for="rm in filteredRooms"
-            :key="rm.room_number"
-            class="bg-white rounded-2xl border p-4 space-y-2.5 shadow-xs"
-            :class="rm.status === 'HANDED_OVER' ? 'border-emerald-300 bg-emerald-50/30' : rm.status === 'RETURNED' ? 'border-[#911CCB]/40' : 'border-[#DCDFF2]'"
-          >
-            <div class="flex items-center justify-between gap-2">
-              <div class="font-extrabold text-sm text-[#661190] flex items-center gap-1.5">
-                <PhKey weight="duotone" class="w-4 h-4" /> Kamar {{ rm.room_number }}
+              <div class="flex items-center justify-between gap-2">
+                <div class="font-extrabold text-[#661190] flex items-center gap-1">
+                  <PhKey weight="duotone" class="w-3.5 h-3.5" /> Kamar {{ rm.room_number }}
+                </div>
+                <span class="px-2 py-0.5 rounded bg-white border border-[#DCDFF2] font-bold text-[10px]">
+                  {{ rm.bed_type }}<span v-if="rm.children_count > 0"> +{{ rm.children_count }}A</span>
+                </span>
               </div>
-              <span class="px-2 py-0.5 rounded-full bg-[#F4F2FA] text-[#2B0942] font-bold">
-                {{ rm.bed_type }}<span v-if="rm.children_count > 0"> · +{{ rm.children_count }} Anak</span>
-              </span>
-            </div>
-
-            <div class="space-y-1">
-              <div
-                v-for="o in rm.occupants"
-                :key="o.id"
-                class="flex items-center justify-between text-[11px] bg-[#F4F2FA] px-2.5 py-1.5 rounded-lg"
-              >
-                <span class="font-bold text-[#2B0942]">{{ o.full_name }}</span>
-                <span class="text-[#6B5B7B]">{{ o.participant_type === 'PENDAMPING' ? 'Keluarga' : o.division }} · {{ o.arrival_slot }}</span>
+              <div class="space-y-1">
+                <div v-for="o in rm.occupants" :key="o.id" class="flex items-center justify-between text-[10px] bg-white px-2 py-1 rounded border border-[#DCDFF2]">
+                  <span class="font-bold truncate">{{ o.full_name }}</span>
+                  <span class="text-[#6B5B7B] shrink-0">{{ o.participant_type === 'PENDAMPING' ? 'Klg' : o.division }}</span>
+                </div>
+              </div>
+              <div class="grid grid-cols-2 gap-1.5">
+                <input v-model="rm.physical_room_number" type="text" placeholder="No. Kamar" class="p-1.5 rounded-lg bg-white border border-[#DCDFF2]" />
+                <select v-model="rm.bed_type" class="p-1.5 rounded-lg bg-white border border-[#DCDFF2]">
+                  <option value="TWIN">TWIN</option>
+                  <option value="KING">KING</option>
+                  <option value="KING + EXTRA BED">KING + EB</option>
+                  <option value="SUITE">SUITE</option>
+                </select>
+                <select v-model="rm.picked_up_by_name" class="p-1.5 rounded-lg bg-white border border-[#DCDFF2]">
+                  <option value="">Pengambil...</option>
+                  <option v-for="o in rm.occupants" :key="o.id" :value="o.full_name">{{ o.full_name }}</option>
+                </select>
+                <select v-model="rm.returned_by_name" class="p-1.5 rounded-lg bg-white border border-[#DCDFF2]">
+                  <option value="">Pengembali...</option>
+                  <option v-for="o in rm.occupants" :key="o.id" :value="o.full_name">{{ o.full_name }}</option>
+                </select>
+              </div>
+              <input v-model="rm.notes" type="text" placeholder="Catatan kamar..." class="w-full p-1.5 rounded-lg bg-white border border-[#DCDFF2]" />
+              <div class="flex gap-1">
+                <button type="button" class="flex-1 py-1.5 rounded-lg bg-emerald-600 text-white font-bold text-[11px]" @click="saveRoom(rm, 'HANDED_OVER')">Serahkan</button>
+                <button type="button" class="flex-1 py-1.5 rounded-lg bg-[#661190] text-white font-bold text-[11px]" @click="saveRoom(rm, 'RETURNED')">Check-Out</button>
+                <button v-if="rm.status !== 'WAITING'" type="button" class="px-2 py-1.5 rounded-lg bg-white border border-[#DCDFF2] font-bold text-[11px]" @click="saveRoom(rm, 'WAITING')">Reset</button>
               </div>
             </div>
-
-            <div class="grid grid-cols-2 gap-2">
-              <input
-                v-model="rm.physical_room_number"
-                type="text"
-                placeholder="No. Kamar"
-                class="p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]"
-              />
-              <select v-model="rm.bed_type" class="p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]">
-                <option value="TWIN">TWIN</option>
-                <option value="KING">KING</option>
-                <option value="KING + EXTRA BED">KING + EXTRA BED</option>
-                <option value="SUITE">SUITE</option>
-              </select>
-              <select v-model="rm.picked_up_by_name" class="p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]">
-                <option value="">-- Pengambil Kunci --</option>
-                <option v-for="o in rm.occupants" :key="o.id" :value="o.full_name">{{ o.full_name }}</option>
-              </select>
-              <select v-model="rm.returned_by_name" class="p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]">
-                <option value="">-- Pengembali Kunci --</option>
-                <option v-for="o in rm.occupants" :key="o.id" :value="o.full_name">{{ o.full_name }}</option>
-              </select>
-            </div>
-            <input
-              v-model="rm.notes"
-              type="text"
-              placeholder="Catatan kamar (extra bed / pesan khusus)..."
-              class="w-full p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]"
-            />
-
-            <div class="flex gap-2">
-              <button
-                @click="saveRoom(rm, 'HANDED_OVER')"
-                class="flex-1 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
-              >
-                Serahkan Kunci
-              </button>
-              <button
-                @click="saveRoom(rm, 'RETURNED')"
-                class="flex-1 py-2 rounded-xl bg-[#661190] hover:bg-[#520d75] text-white font-bold"
-              >
-                Check-Out
-              </button>
-              <button
-                v-if="rm.status !== 'WAITING'"
-                @click="saveRoom(rm, 'WAITING')"
-                class="px-3 py-2 rounded-xl bg-[#F4F2FA] hover:bg-[#EAE6F7] border border-[#DCDFF2] text-[#6B5B7B] font-bold"
-                title="Reset status kamar ke Menunggu"
-              >
-                Reset
-              </button>
-            </div>
           </div>
-        </div>
-      </div>
+        </template>
 
-      <!-- ================= TAB 5: CHECKLIST ASTON, KELUARGA & PERLENGKAPAN ================= -->
-      <div v-else-if="activeTab === 'checklist'" key="acara-checklist" class="elok-stagger space-y-4 text-xs">
-        <div class="bg-white rounded-3xl border border-[#DCDFF2] p-4 sm:p-5 space-y-4 shadow-xs">
-          <div class="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 class="text-sm font-extrabold flex items-center gap-1.5">
-                <PhBuildings weight="duotone" class="w-4 h-4 text-[#661190]" /> Persiapan
-              </h2>
-              <p class="text-[11px] text-[#6B5B7B] mt-0.5">
-                {{ checklistProgress.done }}/{{ checklistProgress.total }} selesai ({{ checklistProgress.pct }}%)
-              </p>
-            </div>
-
-            <div class="flex flex-wrap items-center gap-2">
-              <button
-                @click="downloadAuthenticatedFile('/api/admin/templates/checklist.xlsx', 'template_checklist_acara_elokhub.xlsx')"
-                class="px-3 py-2 rounded-xl bg-[#F4F2FA] hover:bg-[#E9D5FF] text-[#661190] font-bold flex items-center gap-1.5"
-              >
-                <PhDownloadSimple weight="bold" class="w-4 h-4" /> Template
-              </button>
-              <select v-model="chkImportMode" class="px-2.5 py-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2] font-bold">
-                <option value="append">Tambah Item</option>
-                <option value="replace">Ganti Semua</option>
-              </select>
-              <label class="px-3.5 py-2 rounded-xl bg-[#2B0942] text-[#FDE68A] font-bold flex items-center gap-1.5 cursor-pointer">
-                <PhCloudArrowUp weight="duotone" class="w-4 h-4" />
-                {{ importingChk ? 'Mengimpor...' : 'Import Excel' }}
-                <input ref="chkFileRef" type="file" accept=".xlsx,.csv" class="hidden" :disabled="importingChk" @change="onChecklistFilePicked" />
-              </label>
-              <button
-                @click="openAddChecklist"
-                class="px-3.5 py-2 rounded-xl elok-purple-grad text-white font-bold flex items-center gap-1.5"
-              >
-                <PhPlus weight="bold" class="w-4 h-4" /> Tambah Item
-              </button>
-            </div>
-          </div>
-
-          <div class="flex flex-wrap gap-1.5 pt-1 border-t border-[#DCDFF2]/70">
+        <!-- TAB 5: PERSIAPAN -->
+        <template v-else-if="activeTab === 'checklist'">
+          <div class="p-2 border-b border-[#DCDFF2] flex flex-wrap gap-1 shrink-0">
             <button
-              @click="checklistCatFilter = 'ALL'"
-              class="px-3 py-1.5 rounded-xl font-bold border"
+              type="button"
+              class="px-2 py-1 rounded font-bold text-[10px] border"
               :class="checklistCatFilter === 'ALL' ? 'bg-[#661190] text-white border-[#661190]' : 'bg-[#F4F2FA] text-[#6B5B7B] border-[#DCDFF2]'"
+              @click="checklistCatFilter = 'ALL'"
             >
-              Semua Kategori ({{ adminStore.acaraChecklists.length }})
+              Semua ({{ adminStore.acaraChecklists.length }})
             </button>
             <button
               v-for="cat in checklistCategories"
               :key="cat"
-              @click="checklistCatFilter = cat"
-              class="px-3 py-1.5 rounded-xl font-bold border"
+              type="button"
+              class="px-2 py-1 rounded font-bold text-[10px] border"
               :class="checklistCatFilter === cat ? 'bg-[#661190] text-white border-[#661190]' : 'bg-[#F4F2FA] text-[#6B5B7B] border-[#DCDFF2]'"
+              @click="checklistCatFilter = cat"
             >
               {{ cat }}
             </button>
           </div>
-
-          <div class="space-y-2">
+          <div class="flex-1 overflow-y-auto p-2 space-y-1.5">
             <div
               v-for="it in filteredChecklists"
               :key="it.id"
-              class="p-3.5 rounded-2xl border flex items-start justify-between gap-3 transition-all"
-              :class="it.is_done ? 'bg-emerald-50/70 border-emerald-200' : 'bg-white border-[#DCDFF2]'"
+              class="p-2.5 rounded-xl border flex items-start justify-between gap-2"
+              :class="it.is_done ? 'bg-emerald-50/70 border-emerald-200' : 'bg-[#F4F2FA]/60 border-[#DCDFF2]'"
             >
-              <button
-                @click="toggleChecklist(it)"
-                class="flex items-start gap-3 text-left flex-1 min-w-0"
-              >
-                <div
-                  class="w-6 h-6 rounded-lg flex items-center justify-center shrink-0 mt-0.5 transition-all"
-                  :class="it.is_done ? 'bg-emerald-600 text-white' : 'bg-[#F4F2FA] text-[#6B5B7B] border border-[#DCDFF2]'"
-                >
-                  <PhCheckCircle weight="duotone" v-if="it.is_done" class="w-4 h-4" />
-                  <PhCircle weight="bold" v-else class="w-4 h-4" />
+              <button type="button" class="flex items-start gap-2 text-left flex-1 min-w-0" @click="toggleChecklist(it)">
+                <div class="w-5 h-5 rounded flex items-center justify-center shrink-0 mt-0.5" :class="it.is_done ? 'bg-emerald-600 text-white' : 'bg-white border border-[#DCDFF2] text-[#6B5B7B]'">
+                  <PhCheckCircle v-if="it.is_done" weight="duotone" class="w-3.5 h-3.5" />
+                  <PhCircle v-else weight="bold" class="w-3.5 h-3.5" />
                 </div>
-                <div class="min-w-0 space-y-1">
-                  <div class="flex flex-wrap items-center gap-1.5">
-                    <span class="px-2 py-0.5 rounded-md bg-[#F3E8FF] text-[#661190] font-extrabold text-[10px]">{{ it.category }}</span>
-                    <span class="px-2 py-0.5 rounded-md bg-[#F4F2FA] text-[#2B0942] font-bold text-[10px]">PIC: {{ it.pic_name }}</span>
-                    <span v-if="it.due_date" class="px-2 py-0.5 rounded-md bg-amber-100 text-amber-900 font-bold text-[10px]">Target: {{ it.due_date }}</span>
+                <div class="min-w-0">
+                  <div class="flex flex-wrap gap-1 text-[10px]">
+                    <span class="px-1.5 py-0.5 rounded bg-[#F3E8FF] text-[#661190] font-bold">{{ it.category }}</span>
+                    <span class="font-bold text-[#6B5B7B]">{{ it.pic_name }}</span>
+                    <span v-if="it.due_date" class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 font-bold">{{ it.due_date }}</span>
                   </div>
-                  <div class="font-bold text-sm" :class="it.is_done ? 'line-through text-emerald-900/70' : 'text-[#2B0942]'">
-                    {{ it.title }}
-                  </div>
-                  <div v-if="it.notes" class="text-[11px] text-[#6B5B7B]">{{ it.notes }}</div>
+                  <div class="font-bold mt-0.5" :class="it.is_done ? 'line-through opacity-70' : ''">{{ it.title }}</div>
+                  <div v-if="it.notes" class="text-[10px] text-[#6B5B7B]">{{ it.notes }}</div>
                 </div>
               </button>
-
               <div class="flex items-center gap-1 shrink-0">
-                <button @click="openEditChecklist(it)" class="p-1.5 rounded-lg text-[#661190] hover:bg-[#F3E8FF]" title="Edit item">
-                  <PhPencilSimple weight="duotone" class="w-4 h-4" />
-                </button>
-                <button @click="removeChecklist(it)" class="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50" title="Hapus item">
-                  <PhTrash weight="duotone" class="w-4 h-4" />
-                </button>
+                <button type="button" class="p-1 rounded text-[#661190]" @click="openEditChecklist(it)"><PhPencilSimple weight="duotone" class="w-3.5 h-3.5" /></button>
+                <button type="button" class="p-1 rounded text-rose-600" @click="removeChecklist(it)"><PhTrash weight="duotone" class="w-3.5 h-3.5" /></button>
+              </div>
+            </div>
+          </div>
+        </template>
+      </div>
+
+      <!-- DOCK 3: QR, INFO & DIVISI -->
+      <div class="lg:col-span-3 bg-white rounded-xl border border-[#DCDFF2] flex flex-col min-h-0 overflow-hidden">
+        <div class="px-2.5 py-1.5 border-b border-[#DCDFF2] flex items-center justify-between shrink-0">
+          <span class="font-extrabold text-[11px] uppercase tracking-wider text-[#6B5B7B]">QR &amp; Info</span>
+          <button type="button" class="px-2 py-0.5 rounded bg-[#F3E8FF] text-[#661190] font-extrabold text-[10px]" @click="showVenueInfoModal = true">
+            Edit Info
+          </button>
+        </div>
+
+        <div class="flex-1 overflow-y-auto p-2 space-y-2">
+          <!-- Compact QR Poster -->
+          <div class="p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2] flex items-center gap-2.5">
+            <img v-if="qrPosterDataUrl" :src="qrPosterDataUrl" class="w-20 h-20 rounded-lg border border-[#DCDFF2] p-1 bg-white shrink-0" />
+            <div class="min-w-0 flex-1 space-y-1.5">
+              <div class="font-extrabold">QR Presensi</div>
+              <div class="text-[10px] text-[#6B5B7B]">/checkin</div>
+              <a
+                v-if="qrPosterDataUrl"
+                :href="qrPosterDataUrl"
+                download="QR_Presensi_Elok2027.png"
+                class="w-full py-1.5 px-2 rounded-lg elok-purple-grad text-white font-bold flex items-center justify-center gap-1 text-[11px]"
+              >
+                <PhDownloadSimple weight="bold" class="w-3.5 h-3.5" /> Unduh QR
+              </a>
+            </div>
+          </div>
+
+          <!-- Venue & LO Summary -->
+          <div class="p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2] space-y-1 text-[11px]">
+            <div class="flex items-center justify-between">
+              <span class="font-extrabold">Info Lokasi &amp; LO</span>
+              <span class="text-[10px] font-bold text-[#661190]">{{ contactsDraft.length }} LO</span>
+            </div>
+            <div class="text-[#6B5B7B] truncate">Ruang: <strong class="text-[#2B0942]">{{ settingsDraft.default_hall_name || '-' }}</strong></div>
+            <div class="text-[#6B5B7B] truncate">Lantai: <strong class="text-[#2B0942]">{{ settingsDraft.default_hall_floor || '-' }}</strong></div>
+            <div class="text-[#6B5B7B] truncate">Makan: <strong class="text-[#2B0942]">{{ settingsDraft.dining_location || '-' }}</strong></div>
+          </div>
+
+          <!-- Division Breakdown -->
+          <div v-if="adminStore.dashboard?.division_stats?.length" class="p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2] space-y-2">
+            <div class="font-extrabold text-[11px]">Divisi</div>
+            <div v-for="d in adminStore.dashboard.division_stats" :key="d.division" class="space-y-0.5">
+              <div class="flex items-center justify-between text-[10px]">
+                <span class="font-bold truncate pr-1">{{ d.division }}</span>
+                <span class="text-[#6B5B7B] tabular-nums shrink-0">{{ d.morning_in }}/{{ d.total }} · ATK {{ d.atk_in ?? 0 }}</span>
+              </div>
+              <div class="h-1.5 rounded-full bg-white overflow-hidden">
+                <div class="h-full elok-purple-grad" :style="{ width: `${d.total ? Math.round((d.morning_in / d.total) * 100) : 0}%` }"></div>
               </div>
             </div>
           </div>
         </div>
       </div>
-      </Transition>
+    </section>
 
-      <!-- MODAL TAMBAH / EDIT PESERTA -->
-      <Transition name="elok-modal">
-      <div v-if="showParticipantModal" class="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-        <div class="w-full max-w-md max-h-[90dvh] overflow-y-auto bg-white rounded-3xl p-5 space-y-3 text-xs shadow-2xl">
-          <div class="flex items-center justify-between">
-            <h3 class="font-extrabold text-sm">{{ participantForm.id ? 'Edit Data Peserta' : 'Tambah Peserta / Pendamping' }}</h3>
-            <button @click="showParticipantModal = false" class="p-1 rounded-lg bg-[#F4F2FA]">
-              <PhX weight="bold" class="w-4 h-4" />
-            </button>
-          </div>
-          <input v-model="participantForm.full_name" type="text" placeholder="Nama lengkap..." class="w-full p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
-          <div class="grid grid-cols-2 gap-2">
-            <select v-model="participantForm.participant_type" class="p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]">
-              <option value="TIM_ELOK">TIM ELOK</option>
-              <option value="PENDAMPING">PENDAMPING / KELUARGA</option>
+    <!-- =======================================================================
+         BOTTOM OBS STATUS BAR
+         ======================================================================= -->
+    <footer class="shrink-0 bg-white border-t border-[#DCDFF2] px-3 py-1 flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold text-[#6B5B7B]">
+      <div class="flex items-center gap-3">
+        <span class="flex items-center gap-1.5 text-emerald-700">
+          <span class="w-2 h-2 rounded-full bg-emerald-500"></span> LIVE
+        </span>
+        <span>Pagi: <strong class="text-[#2B0942] tabular-nums">{{ morningCount }}/{{ totalPax }}</strong></span>
+        <span>Malam: <strong class="text-[#2B0942] tabular-nums">{{ nightCount }}/{{ totalPax }}</strong></span>
+        <span>ATK: <strong class="text-[#2B0942] tabular-nums">{{ atkCount }}/{{ totalPax }}</strong></span>
+        <span class="hidden sm:inline">Kamar: <strong class="text-[#2B0942] tabular-nums">{{ adminStore.dashboard?.handed_rooms || 0 }}/{{ adminStore.dashboard?.total_rooms || 17 }}</strong></span>
+      </div>
+      <div class="text-[10px]">ElokHub · Studio Acara</div>
+    </footer>
+
+    <!-- =======================================================================
+         MODALS (Import, Info Lokasi & LO, CRUD Peserta/Rundown/Checklist, QR)
+         ======================================================================= -->
+    <!-- Import Excel Modal -->
+    <div v-if="activeImportModal !== 'none'" class="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-4" @click.self="activeImportModal = 'none'">
+      <div class="w-full max-w-md bg-white rounded-2xl border border-[#DCDFF2] p-5 space-y-3 shadow-2xl">
+        <div class="flex items-center justify-between">
+          <h3 class="font-extrabold text-sm">
+            {{ activeImportModal === 'participants' ? 'Import Peserta' : activeImportModal === 'rundown' ? 'Import Rundown' : 'Import Persiapan' }}
+          </h3>
+          <button type="button" class="p-1 rounded-lg bg-[#F4F2FA]" @click="activeImportModal = 'none'"><PhX weight="bold" class="w-4 h-4" /></button>
+        </div>
+
+        <template v-if="activeImportModal === 'participants'">
+          <div class="flex items-center gap-2">
+            <select v-model="pImportMode" class="flex-1 p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2] font-bold">
+              <option value="upsert">Update / Gabung</option>
+              <option value="replace">Ganti Semua</option>
             </select>
-            <select v-model="participantForm.arrival_slot" class="p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]">
-              <option value="PAGI">Datang Pagi</option>
-              <option value="SIANG">Datang Siang</option>
-              <option value="SORE">Datang Sore</option>
+            <button type="button" class="px-3 py-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2] text-[#661190] font-bold flex items-center gap-1" @click="downloadAuthenticatedFile('/api/admin/templates/participants.xlsx', 'template_peserta_elokhub.xlsx')">
+              <PhDownloadSimple weight="bold" class="w-4 h-4" /> Template
+            </button>
+          </div>
+          <label class="w-full py-3 rounded-xl elok-purple-grad text-white font-extrabold flex items-center justify-center gap-1.5 cursor-pointer">
+            <PhCloudArrowUp weight="duotone" class="w-4 h-4" />
+            {{ importingParticipants ? 'Mengimpor...' : 'Upload Excel / CSV' }}
+            <input ref="pImportRef" type="file" accept=".xlsx,.csv" class="hidden" :disabled="importingParticipants" @change="onParticipantFilePicked" />
+          </label>
+        </template>
+
+        <template v-else-if="activeImportModal === 'rundown'">
+          <div class="flex items-center gap-2">
+            <select v-model="rundownImportMode" class="flex-1 p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2] font-bold">
+              <option value="replace">Ganti Rundown</option>
+              <option value="append">Tambah Baris</option>
             </select>
+            <button type="button" class="px-3 py-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2] text-[#661190] font-bold flex items-center gap-1" @click="downloadAuthenticatedFile('/api/admin/templates/rundown.xlsx', 'template_rundown_elokhub.xlsx')">
+              <PhDownloadSimple weight="bold" class="w-4 h-4" /> Template
+            </button>
           </div>
-          <div class="grid grid-cols-2 gap-2">
-            <input v-model="participantForm.division" type="text" placeholder="Divisi..." class="p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
-            <input v-model="participantForm.role_title" type="text" placeholder="Peran / Jabatan..." class="p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
-          </div>
-          <div class="grid grid-cols-2 gap-2">
-            <input v-model="participantForm.table_label" type="text" placeholder="Meja (mis. Meja Ops - 01)..." class="p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
-            <input v-model.number="participantForm.children_count" type="number" min="0" placeholder="Jumlah anak..." class="p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
-          </div>
-          <div class="grid grid-cols-2 gap-2">
-            <input v-model="participantForm.hall_name" type="text" placeholder="Ruang Meeting (opsional)..." class="p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
-            <input v-model="participantForm.hall_floor" type="text" placeholder="Lantai Meeting (opsional)..." class="p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
-          </div>
-          <div class="grid grid-cols-2 gap-2">
-            <input v-model="participantForm.room_number" type="text" placeholder="Urut Kamar (01-17)..." class="p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
-            <input v-model="participantForm.room_floor" type="text" placeholder="Lantai Kamar..." class="p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
-          </div>
-          <input v-model="participantForm.room_notes" type="text" placeholder="Catatan kamar peserta (opsional)..." class="w-full p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
-          <input v-model="participantForm.committee_notes" type="text" placeholder="Catatan panitia (opsional)..." class="w-full p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
-          <label class="flex items-center gap-2 font-bold text-[#2B0942]">
-            <input v-model="participantForm.is_staying" type="checkbox" class="accent-[#661190]" />
-            Peserta Menginap di Hotel
+          <label class="w-full py-3 rounded-xl elok-purple-grad text-white font-extrabold flex items-center justify-center gap-1.5 cursor-pointer">
+            <PhCloudArrowUp weight="duotone" class="w-4 h-4" />
+            {{ importingRundown ? 'Mengimpor...' : 'Upload Excel / CSV' }}
+            <input ref="rundownFileRef" type="file" accept=".xlsx,.csv" class="hidden" :disabled="importingRundown" @change="onRundownFilePicked" />
           </label>
-          <div class="flex justify-end gap-2 pt-2">
-            <button @click="showParticipantModal = false" class="px-4 py-2 rounded-xl bg-[#F4F2FA] font-bold">Batal</button>
-            <button @click="submitParticipant" class="px-4 py-2 rounded-xl elok-purple-grad text-white font-bold">Simpan</button>
-          </div>
-        </div>
-      </div>
-      </Transition>
+        </template>
 
-      <!-- MODAL KARTU QR UNIK PESERTA -->
-      <Transition name="elok-modal">
-      <div v-if="qrPreviewParticipant" class="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-        <div class="w-full max-w-sm bg-white rounded-3xl p-5 space-y-3 text-xs shadow-2xl text-center">
-          <div class="flex items-center justify-between text-left">
-            <h3 class="font-extrabold text-sm text-[#2B0942]">QR Peserta</h3>
-            <button @click="qrPreviewParticipant = null" class="p-1 rounded-lg bg-[#F4F2FA]">
-              <PhX weight="bold" class="w-4 h-4" />
+        <template v-else>
+          <div class="flex items-center gap-2">
+            <select v-model="chkImportMode" class="flex-1 p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2] font-bold">
+              <option value="append">Tambah Item</option>
+              <option value="replace">Ganti Semua</option>
+            </select>
+            <button type="button" class="px-3 py-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2] text-[#661190] font-bold flex items-center gap-1" @click="downloadAuthenticatedFile('/api/admin/templates/checklist.xlsx', 'template_checklist_acara_elokhub.xlsx')">
+              <PhDownloadSimple weight="bold" class="w-4 h-4" /> Template
             </button>
           </div>
-          <div class="font-extrabold text-base text-[#661190]">{{ qrPreviewParticipant.full_name }}</div>
-          <div class="text-[11px] text-[#6B5B7B]">
-            {{ qrPreviewParticipant.division }} · Kamar {{ qrPreviewParticipant.room_number || '-' }}
-          </div>
-          <img v-if="qrPreviewDataUrl" :src="qrPreviewDataUrl" class="w-48 h-48 mx-auto rounded-2xl border border-[#DCDFF2] p-2 bg-white" />
-          <div class="p-2 rounded-xl bg-[#F4F2FA] text-[10px] break-all font-mono text-[#661190]">
-            /p/{{ qrPreviewParticipant.qr_token }}
-          </div>
-          <a
-            v-if="qrPreviewDataUrl"
-            :href="qrPreviewDataUrl"
-            :download="`QR_Pass_${qrPreviewParticipant.full_name.replace(/\\s+/g, '_')}.png`"
-            class="w-full py-2.5 rounded-xl elok-purple-grad text-white font-bold flex items-center justify-center gap-1.5"
-          >
-            <PhDownloadSimple weight="bold" class="w-4 h-4" /> Unduh QR
-          </a>
-        </div>
-      </div>
-      </Transition>
-
-      <!-- MODAL EDIT RUNDOWN & REALISASI -->
-      <Transition name="elok-modal">
-      <div v-if="editingRundown" class="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-        <div class="w-full max-w-md bg-white rounded-3xl p-5 space-y-3 text-xs shadow-2xl">
-          <div class="flex items-center justify-between">
-            <h3 class="font-extrabold text-sm">Edit Sesi</h3>
-            <button @click="editingRundown = null" class="p-1 rounded-lg bg-[#F4F2FA]">
-              <PhX weight="bold" class="w-4 h-4" />
-            </button>
-          </div>
-          <input v-model="editingRundown.title" type="text" placeholder="Judul resmi" class="w-full p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
-          <input v-model="editingRundown.public_title" type="text" placeholder="Judul publik peserta" class="w-full p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
-          <div class="grid grid-cols-3 gap-2">
-            <div>
-              <label class="font-bold text-[10px] text-[#6B5B7B]">Rencana Mulai</label>
-              <input v-model="editingRundown.start_time" type="text" class="w-full p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
-            </div>
-            <div>
-              <label class="font-bold text-[10px] text-[#6B5B7B]">Rencana Selesai</label>
-              <input v-model="editingRundown.end_time" type="text" class="w-full p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
-            </div>
-            <div>
-              <label class="font-bold text-[10px] text-[#6B5B7B]">Durasi (Mnt)</label>
-              <input v-model.number="editingRundown.duration_mins" type="number" class="w-full p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
-            </div>
-          </div>
-          <div class="grid grid-cols-2 gap-2">
-            <div>
-              <label class="font-bold text-[10px] text-[#6B5B7B]">Aktual Mulai (WIB)</label>
-              <input v-model="editingRundown.actual_start" type="text" placeholder="08.05" class="w-full p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
-            </div>
-            <div>
-              <label class="font-bold text-[10px] text-[#6B5B7B]">Aktual Selesai (WIB)</label>
-              <input v-model="editingRundown.actual_end" type="text" placeholder="08.25" class="w-full p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
-            </div>
-          </div>
-          <input v-model="editingRundown.pic_label" type="text" placeholder="PIC Sesi" class="w-full p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
-          <input v-model="editingRundown.committee_note" type="text" placeholder="Catatan kendala / penyesuaian..." class="w-full p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
-          <label class="flex items-center gap-2 font-bold">
-            <input v-model="editingRundown.is_public" type="checkbox" /> Tampilkan sesi ini ke peserta
+          <label class="w-full py-3 rounded-xl elok-purple-grad text-white font-extrabold flex items-center justify-center gap-1.5 cursor-pointer">
+            <PhCloudArrowUp weight="duotone" class="w-4 h-4" />
+            {{ importingChk ? 'Mengimpor...' : 'Upload Excel / CSV' }}
+            <input ref="chkFileRef" type="file" accept=".xlsx,.csv" class="hidden" :disabled="importingChk" @change="onChecklistFilePicked" />
           </label>
-          <div class="flex justify-end gap-2 pt-2">
-            <button @click="editingRundown = null" class="px-4 py-2 rounded-xl bg-[#F4F2FA] font-bold">Batal</button>
-            <button @click="saveRundownEdit" class="px-4 py-2 rounded-xl elok-purple-grad text-white font-bold">Simpan Perubahan</button>
-          </div>
-        </div>
+        </template>
       </div>
-      </Transition>
-
-      <!-- MODAL TAMBAH SESI RUNDOWN -->
-      <Transition name="elok-modal">
-      <div v-if="showNewRundownModal" class="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-        <div class="w-full max-w-md bg-white rounded-3xl p-5 space-y-3 text-xs shadow-2xl">
-          <div class="flex items-center justify-between">
-            <h3 class="font-extrabold text-sm">Tambah Sesi</h3>
-            <button @click="showNewRundownModal = false" class="p-1 rounded-lg bg-[#F4F2FA]">
-              <PhX weight="bold" class="w-4 h-4" />
-            </button>
-          </div>
-          <input v-model="newRundown.day_label" type="text" placeholder="Hari (mis. Sabtu, 2 Januari 2027)" class="w-full p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
-          <div class="grid grid-cols-3 gap-2">
-            <input v-model="newRundown.start_time" type="text" placeholder="09.00" class="p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
-            <input v-model="newRundown.end_time" type="text" placeholder="09.30" class="p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
-            <input v-model.number="newRundown.duration_mins" type="number" min="1" placeholder="Durasi" class="p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
-          </div>
-          <input v-model="newRundown.title" type="text" placeholder="Judul kegiatan..." class="w-full p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
-          <input v-model="newRundown.pic_label" type="text" placeholder="PIC (mis. Ariyanto / MC)..." class="w-full p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
-          <div class="flex justify-end gap-2 pt-2">
-            <button @click="showNewRundownModal = false" class="px-4 py-2 rounded-xl bg-[#F4F2FA] font-bold">Batal</button>
-            <button @click="submitNewRundown" class="px-4 py-2 rounded-xl elok-purple-grad text-white font-bold">Tambah Sesi</button>
-          </div>
-        </div>
-      </div>
-      </Transition>
-
-      <!-- MODAL TAMBAH / EDIT CHECKLIST ASTON & PERLENGKAPAN -->
-      <Transition name="elok-modal">
-      <div v-if="showChecklistModal" class="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-        <div class="w-full max-w-md bg-white rounded-3xl p-5 space-y-3 text-xs shadow-2xl">
-          <div class="flex items-center justify-between">
-            <h3 class="font-extrabold text-sm">{{ checklistForm.id ? 'Edit Item Checklist' : 'Tambah Item Checklist Acara' }}</h3>
-            <button @click="showChecklistModal = false" class="p-1 rounded-lg bg-[#F4F2FA]">
-              <PhX weight="bold" class="w-4 h-4" />
-            </button>
-          </div>
-          <select v-model="checklistForm.category" class="w-full p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2] font-bold">
-            <option v-for="cat in checklistCategories" :key="cat" :value="cat">{{ cat }}</option>
-          </select>
-          <input v-model="checklistForm.title" type="text" placeholder="Nama tugas / item perlengkapan..." class="w-full p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
-          <div class="grid grid-cols-2 gap-2">
-            <input v-model="checklistForm.pic_name" type="text" placeholder="PIC (mis. Ariyanto)" class="p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
-            <input v-model="checklistForm.due_date" type="text" placeholder="Deadline (mis. 19 Des 2026)" class="p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
-          </div>
-          <textarea v-model="checklistForm.notes" rows="2" placeholder="Catatan koordinasi atau detail jumlah..." class="w-full p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]"></textarea>
-          <div class="flex justify-end gap-2 pt-2">
-            <button @click="showChecklistModal = false" class="px-4 py-2 rounded-xl bg-[#F4F2FA] font-bold">Batal</button>
-            <button @click="submitChecklist" class="px-4 py-2 rounded-xl elok-purple-grad text-white font-bold">Simpan Checklist</button>
-          </div>
-        </div>
-      </div>
-      </Transition>
     </div>
+
+    <!-- Modal Info Lokasi & Kontak LO -->
+    <div v-if="showVenueInfoModal" class="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-4" @click.self="showVenueInfoModal = false">
+      <div class="w-full max-w-2xl max-h-[88dvh] overflow-y-auto bg-white rounded-2xl border border-[#DCDFF2] p-5 space-y-3 shadow-2xl">
+        <div class="flex items-center justify-between">
+          <h3 class="font-extrabold text-sm">Info Lokasi &amp; Kontak LO</h3>
+          <button type="button" class="p-1 rounded-lg bg-[#F4F2FA]" @click="showVenueInfoModal = false"><PhX weight="bold" class="w-4 h-4" /></button>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div>
+            <label class="font-bold block mb-1">Ruang Meeting</label>
+            <input v-model="settingsDraft.default_hall_name" type="text" class="w-full p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
+          </div>
+          <div>
+            <label class="font-bold block mb-1">Lantai Meeting</label>
+            <input v-model="settingsDraft.default_hall_floor" type="text" class="w-full p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
+          </div>
+          <div>
+            <label class="font-bold block mb-1">Lokasi Makan</label>
+            <input v-model="settingsDraft.dining_location" type="text" class="w-full p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
+          </div>
+          <div>
+            <label class="font-bold block mb-1">Lokasi Salat</label>
+            <input v-model="settingsDraft.prayer_location" type="text" class="w-full p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
+          </div>
+          <div>
+            <label class="font-bold block mb-1">Penitipan Barang</label>
+            <input v-model="settingsDraft.luggage_location" type="text" class="w-full p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
+          </div>
+          <div>
+            <label class="font-bold block mb-1">Tanggal Acara</label>
+            <input v-model="settingsDraft.event_dates" type="text" class="w-full p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
+          </div>
+          <div class="sm:col-span-2">
+            <label class="font-bold block mb-1">Info Check-Out</label>
+            <input v-model="settingsDraft.checkout_info" type="text" class="w-full p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
+          </div>
+        </div>
+        <div class="pt-2 border-t border-[#DCDFF2] space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="font-extrabold">Kontak LO</span>
+            <button type="button" class="px-2.5 py-1 rounded-lg bg-[#F3E8FF] text-[#661190] font-bold flex items-center gap-1" @click="addLOContact">
+              <PhPlus weight="bold" class="w-3.5 h-3.5" /> Tambah LO
+            </button>
+          </div>
+          <div v-for="(c, idx) in contactsDraft" :key="idx" class="grid grid-cols-12 gap-1.5 items-center">
+            <input v-model="c.name" placeholder="Nama" class="col-span-4 p-2 rounded-lg bg-[#F4F2FA] border border-[#DCDFF2]" />
+            <input v-model="c.role" placeholder="Peran" class="col-span-4 p-2 rounded-lg bg-[#F4F2FA] border border-[#DCDFF2]" />
+            <input v-model="c.phone" placeholder="628..." class="col-span-3 p-2 rounded-lg bg-[#F4F2FA] border border-[#DCDFF2]" />
+            <button type="button" class="col-span-1 p-1.5 rounded-lg text-rose-600 flex justify-center" @click="removeLOContact(idx)"><PhTrash weight="duotone" class="w-4 h-4" /></button>
+          </div>
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" class="px-4 py-2 rounded-xl bg-[#F4F2FA] font-bold" @click="showVenueInfoModal = false">Batal</button>
+          <button type="button" class="px-4 py-2 rounded-xl elok-purple-grad text-white font-bold" @click="saveVenueSettings('Info lokasi & LO disimpan').then(() => (showVenueInfoModal = false))">Simpan</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL TAMBAH / EDIT PESERTA -->
+    <div v-if="showParticipantModal" class="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-4" @click.self="showParticipantModal = false">
+      <div class="w-full max-w-md max-h-[90dvh] overflow-y-auto bg-white rounded-2xl border border-[#DCDFF2] p-5 space-y-2.5 shadow-2xl">
+        <div class="flex items-center justify-between">
+          <h3 class="font-extrabold text-sm">{{ participantForm.id ? 'Edit Peserta' : 'Tambah Peserta' }}</h3>
+          <button type="button" class="p-1 rounded-lg bg-[#F4F2FA]" @click="showParticipantModal = false"><PhX weight="bold" class="w-4 h-4" /></button>
+        </div>
+        <input v-model="participantForm.full_name" type="text" placeholder="Nama lengkap..." class="w-full p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
+        <div class="grid grid-cols-2 gap-2">
+          <select v-model="participantForm.participant_type" class="p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]">
+            <option value="TIM_ELOK">TIM ELOK</option>
+            <option value="PENDAMPING">KELUARGA</option>
+          </select>
+          <select v-model="participantForm.arrival_slot" class="p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]">
+            <option value="PAGI">Pagi</option>
+            <option value="SIANG">Siang</option>
+            <option value="SORE">Sore</option>
+          </select>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <input v-model="participantForm.division" type="text" placeholder="Divisi" class="p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
+          <input v-model="participantForm.role_title" type="text" placeholder="Jabatan" class="p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <input v-model="participantForm.table_label" type="text" placeholder="Meja" class="p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
+          <input v-model.number="participantForm.children_count" type="number" min="0" placeholder="Anak" class="p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <input v-model="participantForm.hall_name" type="text" placeholder="Ruang Meeting" class="p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
+          <input v-model="participantForm.hall_floor" type="text" placeholder="Lantai Meeting" class="p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <input v-model="participantForm.room_number" type="text" placeholder="Kamar (01-17)" class="p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
+          <input v-model="participantForm.room_floor" type="text" placeholder="Lantai Kamar" class="p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
+        </div>
+        <input v-model="participantForm.room_notes" type="text" placeholder="Catatan kamar..." class="w-full p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
+        <input v-model="participantForm.committee_notes" type="text" placeholder="Catatan panitia..." class="w-full p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
+        <label class="flex items-center gap-2 font-bold">
+          <input v-model="participantForm.is_staying" type="checkbox" class="accent-[#661190]" /> Menginap
+        </label>
+        <div class="flex justify-end gap-2 pt-1">
+          <button type="button" class="px-4 py-2 rounded-xl bg-[#F4F2FA] font-bold" @click="showParticipantModal = false">Batal</button>
+          <button type="button" class="px-4 py-2 rounded-xl elok-purple-grad text-white font-bold" @click="submitParticipant">Simpan</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL QR PESERTA -->
+    <div v-if="qrPreviewParticipant" class="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-4" @click.self="qrPreviewParticipant = null">
+      <div class="w-full max-w-sm bg-white rounded-2xl border border-[#DCDFF2] p-5 space-y-3 text-center shadow-2xl">
+        <div class="flex items-center justify-between text-left">
+          <h3 class="font-extrabold text-sm">QR Peserta</h3>
+          <button type="button" class="p-1 rounded-lg bg-[#F4F2FA]" @click="qrPreviewParticipant = null"><PhX weight="bold" class="w-4 h-4" /></button>
+        </div>
+        <div class="font-extrabold text-base text-[#661190]">{{ qrPreviewParticipant.full_name }}</div>
+        <div class="text-[11px] text-[#6B5B7B]">{{ qrPreviewParticipant.division }} · Kamar {{ qrPreviewParticipant.room_number || '-' }}</div>
+        <img v-if="qrPreviewDataUrl" :src="qrPreviewDataUrl" class="w-44 h-44 mx-auto rounded-xl border border-[#DCDFF2] p-2 bg-white" />
+        <a
+          v-if="qrPreviewDataUrl"
+          :href="qrPreviewDataUrl"
+          :download="`QR_Pass_${qrPreviewParticipant.full_name.replace(/\s+/g, '_')}.png`"
+          class="w-full py-2.5 rounded-xl elok-purple-grad text-white font-bold flex items-center justify-center gap-1.5"
+        >
+          <PhDownloadSimple weight="bold" class="w-4 h-4" /> Unduh QR
+        </a>
+      </div>
+    </div>
+
+    <!-- MODAL EDIT RUNDOWN -->
+    <div v-if="editingRundown" class="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-4" @click.self="editingRundown = null">
+      <div class="w-full max-w-md bg-white rounded-2xl border border-[#DCDFF2] p-5 space-y-2.5 shadow-2xl">
+        <div class="flex items-center justify-between">
+          <h3 class="font-extrabold text-sm">Edit Sesi</h3>
+          <button type="button" class="p-1 rounded-lg bg-[#F4F2FA]" @click="editingRundown = null"><PhX weight="bold" class="w-4 h-4" /></button>
+        </div>
+        <input v-model="editingRundown.title" type="text" placeholder="Judul" class="w-full p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
+        <input v-model="editingRundown.public_title" type="text" placeholder="Judul publik" class="w-full p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
+        <div class="grid grid-cols-3 gap-2">
+          <input v-model="editingRundown.start_time" type="text" placeholder="Mulai" class="p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
+          <input v-model="editingRundown.end_time" type="text" placeholder="Selesai" class="p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
+          <input v-model.number="editingRundown.duration_mins" type="number" placeholder="Mnt" class="p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <input v-model="editingRundown.actual_start" type="text" placeholder="Aktual Mulai" class="p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
+          <input v-model="editingRundown.actual_end" type="text" placeholder="Aktual Selesai" class="p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
+        </div>
+        <input v-model="editingRundown.pic_label" type="text" placeholder="PIC" class="w-full p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
+        <input v-model="editingRundown.committee_note" type="text" placeholder="Catatan..." class="w-full p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
+        <label class="flex items-center gap-2 font-bold">
+          <input v-model="editingRundown.is_public" type="checkbox" class="accent-[#661190]" /> Tampil ke peserta
+        </label>
+        <div class="flex justify-end gap-2 pt-1">
+          <button type="button" class="px-4 py-2 rounded-xl bg-[#F4F2FA] font-bold" @click="editingRundown = null">Batal</button>
+          <button type="button" class="px-4 py-2 rounded-xl elok-purple-grad text-white font-bold" @click="saveRundownEdit">Simpan</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL TAMBAH SESI -->
+    <div v-if="showNewRundownModal" class="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-4" @click.self="showNewRundownModal = false">
+      <div class="w-full max-w-md bg-white rounded-2xl border border-[#DCDFF2] p-5 space-y-2.5 shadow-2xl">
+        <div class="flex items-center justify-between">
+          <h3 class="font-extrabold text-sm">Tambah Sesi</h3>
+          <button type="button" class="p-1 rounded-lg bg-[#F4F2FA]" @click="showNewRundownModal = false"><PhX weight="bold" class="w-4 h-4" /></button>
+        </div>
+        <input v-model="newRundown.day_label" type="text" placeholder="Hari" class="w-full p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
+        <div class="grid grid-cols-3 gap-2">
+          <input v-model="newRundown.start_time" type="text" placeholder="09.00" class="p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
+          <input v-model="newRundown.end_time" type="text" placeholder="09.30" class="p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
+          <input v-model.number="newRundown.duration_mins" type="number" min="1" placeholder="Mnt" class="p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
+        </div>
+        <input v-model="newRundown.title" type="text" placeholder="Judul kegiatan..." class="w-full p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
+        <input v-model="newRundown.pic_label" type="text" placeholder="PIC" class="w-full p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
+        <div class="flex justify-end gap-2 pt-1">
+          <button type="button" class="px-4 py-2 rounded-xl bg-[#F4F2FA] font-bold" @click="showNewRundownModal = false">Batal</button>
+          <button type="button" class="px-4 py-2 rounded-xl elok-purple-grad text-white font-bold" @click="submitNewRundown">Tambah</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL CHECKLIST PERSIAPAN -->
+    <div v-if="showChecklistModal" class="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-4" @click.self="showChecklistModal = false">
+      <div class="w-full max-w-md bg-white rounded-2xl border border-[#DCDFF2] p-5 space-y-2.5 shadow-2xl">
+        <div class="flex items-center justify-between">
+          <h3 class="font-extrabold text-sm">{{ checklistForm.id ? 'Edit Item' : 'Tambah Item' }}</h3>
+          <button type="button" class="p-1 rounded-lg bg-[#F4F2FA]" @click="showChecklistModal = false"><PhX weight="bold" class="w-4 h-4" /></button>
+        </div>
+        <select v-model="checklistForm.category" class="w-full p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2] font-bold">
+          <option v-for="cat in checklistCategories" :key="cat" :value="cat">{{ cat }}</option>
+        </select>
+        <input v-model="checklistForm.title" type="text" placeholder="Nama item..." class="w-full p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
+        <div class="grid grid-cols-2 gap-2">
+          <input v-model="checklistForm.pic_name" type="text" placeholder="PIC" class="p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
+          <input v-model="checklistForm.due_date" type="text" placeholder="Deadline" class="p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
+        </div>
+        <textarea v-model="checklistForm.notes" rows="2" placeholder="Catatan..." class="w-full p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]"></textarea>
+        <div class="flex justify-end gap-2 pt-1">
+          <button type="button" class="px-4 py-2 rounded-xl bg-[#F4F2FA] font-bold" @click="showChecklistModal = false">Batal</button>
+          <button type="button" class="px-4 py-2 rounded-xl elok-purple-grad text-white font-bold" @click="submitChecklist">Simpan</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Floating Status Toast -->
+    <Transition name="toast-slide">
+      <div
+        v-if="statusMsg"
+        class="fixed bottom-9 right-4 z-50 pointer-events-none px-3.5 py-2 rounded-xl border shadow-lg text-xs font-extrabold backdrop-blur-md flex items-center gap-2"
+        :class="statusIsError ? 'bg-rose-600/95 border-rose-300 text-white' : 'bg-[#2B0942]/95 border-[#F5CB5C]/70 text-[#FDE68A]'"
+      >
+        <PhWarning v-if="statusIsError" weight="duotone" class="w-3.5 h-3.5 shrink-0" />
+        <PhCheckCircle v-else weight="duotone" class="w-3.5 h-3.5 shrink-0 text-emerald-400" />
+        <span>{{ statusMsg }}</span>
+      </div>
+    </Transition>
   </div>
 </template>
