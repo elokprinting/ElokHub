@@ -1,15 +1,54 @@
 <script setup lang="ts">
-import { ref, computed, watch } from 'vue'
+import { ref, watch } from 'vue'
 import { useAdminStore } from '../stores/admin'
 import {
   PhBellRinging,
   PhPaperPlaneRight,
+  PhPlus,
   PhX,
-  PhUsers,
-  PhWarning,
-  PhCheckCircle,
-  PhClockCounterClockwise,
 } from '@phosphor-icons/vue'
+
+interface PushPreset {
+  id: string
+  label: string
+  title: string
+  body: string
+}
+
+const PRESETS_STORAGE_KEY = 'elokhub_push_presets_v1'
+
+const DEFAULT_PRESETS: PushPreset[] = [
+  {
+    id: 'berkumpul',
+    label: 'Berkumpul',
+    title: 'Waktunya Berkumpul',
+    body: 'Dimohon seluruh tim segera berkumpul di Ballroom Meeting sekarang.',
+  },
+  {
+    id: 'sholat',
+    label: 'Sholat',
+    title: 'Waktunya Sholat',
+    body: 'Sesi jeda ibadah. Silakan melaksanakan sholat, lalu kembali tepat waktu.',
+  },
+  {
+    id: 'makan',
+    label: 'Makan',
+    title: 'Waktunya Makan',
+    body: 'Hidangan sudah siap di Ruang Makan Lantai 1. Silakan menuju area makan.',
+  },
+  {
+    id: 'ballroom',
+    label: 'Masuk Ballroom',
+    title: 'Sesi Segera Mulai',
+    body: 'Agenda dimulai 5 menit lagi. Mohon segera masuk dan duduk di Ballroom.',
+  },
+  {
+    id: 'foto',
+    label: 'Foto Bersama',
+    title: 'Foto Bersama',
+    body: 'Seluruh peserta dimohon merapat ke depan panggung untuk foto bersama.',
+  },
+]
 
 const props = withDefaults(
   defineProps<{
@@ -30,138 +69,100 @@ const emit = defineEmits<{
 
 const adminStore = useAdminStore()
 
-const targetType = ref<'ALL' | 'UNCHECKED' | 'DIVISION' | 'PARTICIPANT'>('ALL')
-const selectedDivision = ref('')
-const selectedParticipantIds = ref<number[]>([])
-const participantSearch = ref('')
-const title = ref('Panggilan Elok 2027')
-const body = ref('')
-const urgent = ref(true)
-const sending = ref(false)
-
-const statusData = ref<{
-  total_subscriptions: number
-  unique_participants: number
-  subscribed_participant_ids: number[]
-  sse_clients: number
-  recent_logs: any[]
-}>({
-  total_subscriptions: 0,
-  unique_participants: 0,
-  subscribed_participant_ids: [],
-  sse_clients: 0,
-  recent_logs: [],
-})
-
-const QUICK_PRESETS = [
-  {
-    label: 'Ke Ballroom',
-    title: 'Segera ke Ballroom',
-    body: 'Sesi segera dimulai. Mohon segera menuju Ballroom Meeting sekarang juga.',
-  },
-  {
-    label: '5 Menit Lagi',
-    title: '5 Menit Lagi Mulai',
-    body: 'Agenda berikutnya dimulai 5 menit lagi. Mohon kembali ke tempat duduk.',
-  },
-  {
-    label: 'Belum Absen',
-    title: 'Pengingat Presensi',
-    body: 'Anda terdeteksi belum absen sesi aktif. Silakan buka ElokHub & konfirmasi kehadiran.',
-  },
-  {
-    label: 'Foto Bersama',
-    title: 'Kumpul Foto Bersama',
-    body: 'Seluruh tim dimohon segera merapat ke depan panggung untuk sesi foto bersama.',
-  },
-  {
-    label: 'Ambil Kunci',
-    title: 'Pembagian Kunci Kamar',
-    body: 'Daftar kamar sudah dibuka! Silakan cek pasangan kamar dan ambil kunci di meja LO.',
-  },
-]
-
-const divisions = computed(() => {
-  const s = new Set<string>()
-  for (const p of adminStore.participants) {
-    if (p.division) s.add(p.division)
+function loadPresets(): PushPreset[] {
+  try {
+    const raw = localStorage.getItem(PRESETS_STORAGE_KEY)
+    if (raw) {
+      const parsed = JSON.parse(raw)
+      if (Array.isArray(parsed) && parsed.length > 0) return parsed
+    }
+  } catch {
+    // ignore
   }
-  return Array.from(s).sort()
-})
+  return [...DEFAULT_PRESETS]
+}
 
-const subscribedSet = computed(() => new Set(statusData.value.subscribed_participant_ids || []))
+function savePresets(list: PushPreset[]) {
+  try {
+    localStorage.setItem(PRESETS_STORAGE_KEY, JSON.stringify(list))
+  } catch {
+    // ignore
+  }
+}
 
-const filteredParticipants = computed(() => {
-  const q = participantSearch.value.trim().toLowerCase()
-  return adminStore.participants.filter((p) => {
-    if (!q) return true
-    return (
-      p.full_name?.toLowerCase().includes(q) ||
-      p.division?.toLowerCase().includes(q)
-    )
-  })
-})
+const presets = ref<PushPreset[]>(loadPresets())
+const activePresetId = ref<string>('')
+const title = ref('Waktunya Berkumpul')
+const body = ref('')
+const sending = ref(false)
+const personalTarget = ref<{ id: number; full_name: string } | null>(null)
+const totalPushDevices = ref(0)
+const onlineClients = ref(0)
 
-function applyPreset(p: { title: string; body: string; label: string }) {
+function applyPreset(p: PushPreset) {
+  activePresetId.value = p.id
   title.value = p.title
   body.value = p.body
-  if (p.label === 'Belum Absen' && targetType.value === 'ALL') {
-    targetType.value = 'UNCHECKED'
-  }
 }
 
-function toggleParticipantPick(id: number) {
-  if (selectedParticipantIds.value.includes(id)) {
-    selectedParticipantIds.value = selectedParticipantIds.value.filter((x) => x !== id)
-  } else {
-    selectedParticipantIds.value = [...selectedParticipantIds.value, id]
+function saveCurrentAsPreset() {
+  const t = title.value.trim()
+  const b = body.value.trim()
+  if (!t || !b) {
+    emit('notify', 'Isi judul dan pesan dulu untuk disimpan', true)
+    return
   }
+  const newItem: PushPreset = {
+    id: `custom_${Date.now()}`,
+    label: t.length > 18 ? `${t.slice(0, 18)}…` : t,
+    title: t,
+    body: b,
+  }
+  presets.value = [...presets.value, newItem]
+  savePresets(presets.value)
+  activePresetId.value = newItem.id
+  emit('notify', `Preset "${newItem.label}" disimpan`)
 }
 
-async function loadStatus() {
+function removePreset(id: string) {
+  presets.value = presets.value.filter((p) => p.id !== id)
+  if (presets.value.length === 0) {
+    presets.value = [...DEFAULT_PRESETS]
+  }
+  savePresets(presets.value)
+}
+
+async function loadQuickCount() {
   try {
-    if (adminStore.participants.length === 0) {
-      await adminStore.fetchParticipants().catch(() => {})
-    }
-    statusData.value = await adminStore.fetchPushStatus()
-    if (!selectedDivision.value && divisions.value.length > 0) {
-      selectedDivision.value = divisions.value[0]
-    }
+    const st = await adminStore.fetchPushStatus()
+    totalPushDevices.value = st.total_subscriptions || 0
+    onlineClients.value = st.sse_clients || 0
   } catch {
     // non-fatal
   }
 }
 
 async function handleSend() {
-  if (!body.value.trim()) {
-    emit('notify', 'Isi pesan notifikasi wajib diisi', true)
+  const b = body.value.trim()
+  if (!b) {
+    emit('notify', 'Isi pesan notifikasi dulu', true)
     return
   }
-  if (targetType.value === 'DIVISION' && !selectedDivision.value) {
-    emit('notify', 'Pilih divisi tujuan', true)
-    return
-  }
-  if (targetType.value === 'PARTICIPANT' && selectedParticipantIds.value.length === 0) {
-    emit('notify', 'Pilih minimal 1 peserta tujuan', true)
-    return
-  }
-
   sending.value = true
   try {
+    const isPersonal = Boolean(personalTarget.value)
     const res = await adminStore.sendPushNotification({
-      title: title.value.trim() || 'Panggilan Elok 2027',
-      body: body.value.trim(),
-      target_type: targetType.value,
-      target_value: targetType.value === 'DIVISION' ? selectedDivision.value : '',
-      participant_ids: targetType.value === 'PARTICIPANT' ? selectedParticipantIds.value : [],
-      urgent: urgent.value,
+      title: title.value.trim() || 'Pemberitahuan Elok 2027',
+      body: b,
+      target_type: isPersonal ? 'PARTICIPANT' : 'ALL',
+      participant_ids: isPersonal && personalTarget.value ? [personalTarget.value.id] : [],
+      urgent: true,
       sent_by: props.sentBy,
     })
-    emit('notify', res.message || 'Notifikasi push terkirim!')
-    body.value = ''
-    await loadStatus()
+    emit('notify', res.message || 'Notifikasi terkirim!')
+    emit('close')
   } catch (e: any) {
-    emit('notify', e?.message || 'Gagal mengirim notifikasi push', true)
+    emit('notify', e?.message || 'Gagal mengirim notifikasi', true)
   } finally {
     sending.value = false
   }
@@ -171,15 +172,20 @@ watch(
   () => props.open,
   (isOpen) => {
     if (!isOpen) return
-    loadStatus()
+    loadQuickCount()
     if (props.presetParticipant) {
-      targetType.value = 'PARTICIPANT'
-      selectedParticipantIds.value = [props.presetParticipant.id]
-      title.value = `Panggilan untuk ${props.presetParticipant.full_name}`
-      body.value = `Halo ${props.presetParticipant.full_name}, dimohon segera merapat ke Ballroom ya!`
-      urgent.value = true
-    } else if (targetType.value === 'PARTICIPANT' && selectedParticipantIds.value.length === 0) {
-      targetType.value = 'ALL'
+      personalTarget.value = {
+        id: props.presetParticipant.id,
+        full_name: props.presetParticipant.full_name,
+      }
+      activePresetId.value = ''
+      title.value = `Panggilan · ${props.presetParticipant.full_name}`
+      body.value = `Halo ${props.presetParticipant.full_name}, dimohon segera berkumpul sekarang ya.`
+    } else {
+      personalTarget.value = null
+      if (!body.value.trim() && presets.value[0]) {
+        applyPreset(presets.value[0])
+      }
     }
   }
 )
@@ -188,21 +194,21 @@ watch(
 <template>
   <div
     v-if="open"
-    class="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 text-xs"
+    class="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-4 text-xs"
     @click.self="emit('close')"
   >
-    <div class="w-full max-w-2xl max-h-[90dvh] rounded-2xl bg-white border border-[#DCDFF2] shadow-2xl flex flex-col overflow-hidden">
+    <div class="w-full max-w-md rounded-2xl bg-white border border-[#DCDFF2] shadow-2xl overflow-hidden">
       <!-- Header -->
-      <div class="px-4 py-3 border-b border-[#DCDFF2] flex items-center justify-between gap-2 shrink-0">
+      <div class="px-4 py-3 border-b border-[#DCDFF2] flex items-center justify-between gap-2">
         <div class="flex items-center gap-2">
           <div class="w-7 h-7 rounded-lg elok-purple-grad text-white flex items-center justify-center">
             <PhBellRinging weight="duotone" class="w-4 h-4" />
           </div>
-          <h3 class="text-sm font-extrabold">Kirim Notif Push</h3>
+          <h3 class="text-sm font-extrabold">Kirim Notif</h3>
         </div>
         <div class="flex items-center gap-2">
-          <span class="px-2 py-0.5 rounded-lg bg-emerald-100 text-emerald-800 font-bold text-[10px] flex items-center gap-1">
-            <PhCheckCircle weight="duotone" class="w-3 h-3" /> {{ statusData.total_subscriptions }} HP Push · {{ statusData.sse_clients }} Online
+          <span class="px-2 py-0.5 rounded-lg bg-[#F4F2FA] border border-[#DCDFF2] font-bold text-[10px] text-[#6B5B7B]">
+            {{ totalPushDevices }} Push · {{ onlineClients }} Online
           </span>
           <button type="button" class="p-1.5 rounded-lg bg-[#F4F2FA]" @click="emit('close')">
             <PhX weight="bold" class="w-4 h-4" />
@@ -210,144 +216,85 @@ watch(
         </div>
       </div>
 
-      <!-- Body -->
-      <div class="flex-1 overflow-y-auto p-4 grid grid-cols-1 md:grid-cols-12 gap-3">
-        <!-- Left: Compose & Target -->
-        <div class="md:col-span-7 space-y-2.5">
-          <!-- Target Tabs -->
-          <div class="grid grid-cols-4 gap-1">
-            <button
-              v-for="t in [
-                { id: 'ALL', label: 'Semua' },
-                { id: 'UNCHECKED', label: 'Belum Absen' },
-                { id: 'DIVISION', label: 'Divisi' },
-                { id: 'PARTICIPANT', label: 'Personal' },
-              ]"
-              :key="t.id"
-              type="button"
-              class="py-1.5 px-1 rounded-lg font-extrabold text-[11px] border transition-colors"
-              :class="targetType === t.id ? 'bg-[#661190] text-white border-[#661190]' : 'bg-[#F4F2FA] text-[#6B5B7B] border-[#DCDFF2]'"
-              @click="targetType = t.id as any"
-            >
-              {{ t.label }}
-            </button>
-          </div>
+      <!-- Simple 1-Column Body -->
+      <div class="p-4 space-y-3">
+        <!-- Optional Personal Target Pill when opened from Colek button -->
+        <div
+          v-if="personalTarget"
+          class="px-3 py-1.5 rounded-xl bg-[#F3E8FF] border border-[#911CCB]/40 flex items-center justify-between text-[#661190] font-bold"
+        >
+          <span>Khusus: {{ personalTarget.full_name }}</span>
+          <button type="button" class="text-[10px] underline" @click="personalTarget = null">
+            Kirim ke Semua
+          </button>
+        </div>
 
-          <!-- Division Selector -->
-          <select
-            v-if="targetType === 'DIVISION'"
-            v-model="selectedDivision"
-            class="w-full p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2] font-bold"
+        <!-- Quick Presets (Berkumpul, Sholat, Makan, etc. + Editable!) -->
+        <div class="flex flex-wrap gap-1.5">
+          <div
+            v-for="p in presets"
+            :key="p.id"
+            class="inline-flex items-center rounded-lg border overflow-hidden transition-colors"
+            :class="
+              activePresetId === p.id
+                ? 'bg-[#661190] text-white border-[#661190]'
+                : 'bg-[#F4F2FA] text-[#2B0942] border-[#DCDFF2]'
+            "
           >
-            <option v-for="div in divisions" :key="div" :value="div">{{ div }}</option>
-          </select>
-
-          <!-- Participant Multi-Picker -->
-          <div v-else-if="targetType === 'PARTICIPANT'" class="p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2] space-y-1.5">
-            <div class="flex items-center justify-between gap-2">
-              <input
-                v-model="participantSearch"
-                type="text"
-                placeholder="Cari nama peserta..."
-                class="flex-1 px-2 py-1 rounded-lg bg-white border border-[#DCDFF2]"
-              />
-              <span class="font-extrabold text-[#661190] text-[10px] shrink-0">
-                {{ selectedParticipantIds.length }} dipilih
-              </span>
-            </div>
-            <div class="max-h-32 overflow-y-auto space-y-1 pr-0.5">
-              <label
-                v-for="p in filteredParticipants"
-                :key="p.id"
-                class="flex items-center justify-between gap-2 px-2 py-1 rounded-lg bg-white border cursor-pointer"
-                :class="selectedParticipantIds.includes(p.id) ? 'border-[#911CCB] bg-[#F3E8FF]/60' : 'border-[#DCDFF2]'"
-              >
-                <span class="flex items-center gap-1.5 min-w-0">
-                  <input
-                    type="checkbox"
-                    :checked="selectedParticipantIds.includes(p.id)"
-                    class="accent-[#661190]"
-                    @change="toggleParticipantPick(p.id)"
-                  />
-                  <span class="font-bold truncate">{{ p.full_name }}</span>
-                </span>
-                <span class="text-[10px] flex items-center gap-1 shrink-0">
-                  <span v-if="subscribedSet.has(p.id)" class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold">Push</span>
-                  <span class="text-[#6B5B7B]">{{ p.division }}</span>
-                </span>
-              </label>
-            </div>
-          </div>
-
-          <!-- Quick Presets -->
-          <div class="flex flex-wrap gap-1">
             <button
-              v-for="pre in QUICK_PRESETS"
-              :key="pre.label"
               type="button"
-              class="px-2 py-1 rounded-lg bg-[#F4F2FA] hover:bg-[#F3E8FF] border border-[#DCDFF2] text-[#661190] font-bold text-[10px]"
-              @click="applyPreset(pre)"
+              class="px-2.5 py-1 font-bold text-[11px]"
+              @click="applyPreset(p)"
             >
-              {{ pre.label }}
+              {{ p.label }}
             </button>
-          </div>
-
-          <!-- Title & Body -->
-          <input
-            v-model="title"
-            type="text"
-            placeholder="Judul notifikasi..."
-            class="w-full p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2] font-bold"
-          />
-          <textarea
-            v-model="body"
-            rows="3"
-            placeholder="Tulis pesan panggilan / pengingat..."
-            class="w-full p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]"
-          ></textarea>
-
-          <div class="flex items-center justify-between gap-2">
-            <label class="flex items-center gap-1.5 font-bold cursor-pointer">
-              <input v-model="urgent" type="checkbox" class="accent-[#661190]" />
-              <PhWarning weight="duotone" class="w-3.5 h-3.5 text-amber-500" />
-              <span>Prioritas Tinggi (Bunyi &amp; Getar)</span>
-            </label>
             <button
+              v-if="p.id.startsWith('custom_')"
               type="button"
-              :disabled="sending || !body.trim()"
-              class="px-4 py-2 rounded-xl elok-purple-grad text-white font-extrabold flex items-center gap-1.5 disabled:opacity-50"
-              @click="handleSend"
+              class="pr-1.5 pl-0.5 py-1 opacity-75 hover:opacity-100"
+              title="Hapus preset"
+              @click="removePreset(p.id)"
             >
-              <PhPaperPlaneRight weight="bold" class="w-3.5 h-3.5" />
-              {{ sending ? 'Mengirim...' : 'Kirim' }}
+              <PhX weight="bold" class="w-3 h-3" />
             </button>
           </div>
         </div>
 
-        <!-- Right: Recent Dispatch History -->
-        <div class="md:col-span-5 bg-[#F4F2FA] rounded-xl border border-[#DCDFF2] p-2.5 flex flex-col min-h-[200px] max-h-[340px]">
-          <div class="font-extrabold text-[11px] text-[#6B5B7B] uppercase tracking-wider flex items-center gap-1 mb-2 shrink-0">
-            <PhClockCounterClockwise weight="bold" class="w-3.5 h-3.5" /> Riwayat Terkirim
-          </div>
-          <div v-if="!statusData.recent_logs.length" class="flex-1 flex items-center justify-center text-center text-[#6B5B7B] p-4">
-            Belum ada notifikasi terkirim.
-          </div>
-          <div v-else class="flex-1 overflow-y-auto space-y-1.5 pr-0.5">
-            <div
-              v-for="lg in statusData.recent_logs"
-              :key="lg.id"
-              class="p-2 rounded-lg bg-white border border-[#DCDFF2] space-y-0.5"
-            >
-              <div class="flex items-center justify-between gap-1 text-[10px]">
-                <span class="px-1.5 py-0.5 rounded bg-[#F3E8FF] text-[#661190] font-extrabold truncate flex items-center gap-1">
-                  <PhUsers weight="duotone" class="w-3 h-3 shrink-0" /> {{ lg.target_label }}
-                </span>
-                <span class="text-emerald-700 font-bold shrink-0">{{ lg.push_delivered }}/{{ lg.push_total }} HP</span>
-              </div>
-              <div class="font-extrabold text-[11px] truncate">{{ lg.title }}</div>
-              <div class="text-[10px] text-[#6B5B7B] line-clamp-2">{{ lg.body }}</div>
-            </div>
-          </div>
+        <!-- Manual Title & Message -->
+        <div class="space-y-2">
+          <input
+            v-model="title"
+            type="text"
+            placeholder="Judul (mis. Waktunya Makan / Sholat)"
+            class="w-full p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2] font-bold"
+          />
+          <textarea
+            v-model="body"
+            rows="3"
+            placeholder="Tulis perintah atau pengingat untuk peserta..."
+            class="w-full p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]"
+          ></textarea>
+        </div>
+
+        <!-- Actions -->
+        <div class="flex items-center justify-between gap-2 pt-1">
+          <button
+            type="button"
+            class="px-3 py-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2] text-[#661190] font-bold flex items-center gap-1"
+            @click="saveCurrentAsPreset"
+          >
+            <PhPlus weight="bold" class="w-3.5 h-3.5" /> Simpan Preset
+          </button>
+
+          <button
+            type="button"
+            :disabled="sending || !body.trim()"
+            class="px-5 py-2.5 rounded-xl elok-purple-grad text-white font-extrabold flex items-center gap-1.5 disabled:opacity-50"
+            @click="handleSend"
+          >
+            <PhPaperPlaneRight weight="bold" class="w-4 h-4" />
+            {{ sending ? 'Mengirim...' : personalTarget ? 'Kirim' : 'Kirim ke Semua' }}
+          </button>
         </div>
       </div>
     </div>
