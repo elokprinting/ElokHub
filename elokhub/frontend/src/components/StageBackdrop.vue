@@ -70,7 +70,7 @@ function toggleFullscreen() {
 
 <template>
   <div
-    class="stage-ppt-theme min-h-screen w-full relative overflow-hidden text-white select-none flex flex-col justify-between transition-all duration-700"
+    class="stage-ppt-theme min-h-screen w-full relative overflow-hidden text-white select-none flex flex-col justify-between transition-all duration-900"
     :class="hideChrome ? 'p-0 bg-[#060818]' : 'p-6 md:p-10'"
     :style="hideChrome ? undefined : { background: backdropGradient }"
   >
@@ -83,7 +83,7 @@ function toggleFullscreen() {
       />
       <div
         v-if="backdropTint !== 'transparent'"
-        class="absolute inset-0 transition-colors duration-700"
+        class="absolute inset-0 transition-colors duration-900"
         :style="{ backgroundColor: backdropTint, mixBlendMode: 'color' }"
       ></div>
     </div>
@@ -97,7 +97,7 @@ function toggleFullscreen() {
           alt="Stage Background"
         />
         <div
-          class="absolute inset-0 transition-opacity duration-700"
+          class="absolute inset-0 transition-opacity duration-900"
           :style="{ background: `rgba(7, 10, 36, ${overlayOpacity})` }"
         ></div>
       </div>

@@ -65,6 +65,15 @@ func NewFiberApp(db *sql.DB, cfg *config.Config, hub *realtime.Hub) *fiber.App {
 	})
 	app.Static("/uploads/ppt", pptDir)
 
+	venue3DDir := handlers.ResolveVenue3DDir(cfg)
+	app.Use("/uploads/venue3d", func(c *fiber.Ctx) error {
+		c.Set("Access-Control-Allow-Origin", "*")
+		c.Set("X-Content-Type-Options", "nosniff")
+		c.Set("Cache-Control", "public, max-age=86400")
+		return c.Next()
+	})
+	app.Static("/uploads/venue3d", venue3DDir)
+
 	h := handlers.New(db, cfg, hub)
 
 	// Access-controlled materials download (enforces is_public or Admin JWT)
@@ -105,6 +114,7 @@ func NewFiberApp(db *sql.DB, cfg *config.Config, hub *realtime.Hub) *fiber.App {
 		return nil
 	})
 	pub.Get("/event-info", h.GetEventInfo)
+	pub.Get("/venue-3d", h.GetPublicVenue3D)
 	pub.Get("/materials", h.GetPublicMaterials)
 	pub.Get("/participants/lookup", h.LookupParticipants)
 	pub.Post("/checkin/self", h.SelfCheckIn)
@@ -185,6 +195,12 @@ func NewFiberApp(db *sql.DB, cfg *config.Config, hub *realtime.Hub) *fiber.App {
 	adm.Post("/ppt/decks/:id/apply-theme", h.AdminApplyPPTDeckTheme)
 	adm.Put("/ppt/slides/:id", h.AdminUpdatePPTSlide)
 	adm.Delete("/ppt/decks/:id", h.AdminDeletePPTDeck)
+	adm.Get("/venue-3d", h.AdminListVenueSpaces)
+	adm.Post("/venue-3d", h.AdminCreateVenueSpace)
+	adm.Put("/venue-3d/:id", h.AdminUpdateVenueSpace)
+	adm.Post("/venue-3d/:id/activate", h.AdminActivateVenueSpace)
+	adm.Delete("/venue-3d/:id", h.AdminDeleteVenueSpace)
+	adm.Post("/venue-3d/upload", h.AdminUploadVenue3DAsset)
 
 	// Serve built Vue 3 SPA when dist directory exists (Single-Server Mode)
 	if cfg.FrontendDistDir != "" {

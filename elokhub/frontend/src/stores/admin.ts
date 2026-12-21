@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import { apiRequest } from '../api/client'
 import { useEventStore } from './event'
+import type { VenueSpace } from '../types/elok'
 
 const ADMIN_TOKEN_KEY = 'elokhub_admin_token'
 
@@ -19,6 +20,7 @@ export const useAdminStore = defineStore('admin', () => {
   const acaraChecklists = ref<any[]>([])
   const adminPhotos = ref<any[]>([])
   const resolutions = ref<any[]>([])
+  const venueSpaces = ref<VenueSpace[]>([])
 
   const isAuthenticated = computed(() => Boolean(token.value))
 
@@ -499,6 +501,55 @@ export const useAdminStore = defineStore('admin', () => {
     return res.data
   }
 
+  async function fetchVenueSpaces() {
+    const res = await apiRequest<VenueSpace[]>('/api/admin/venue-3d', {}, token.value)
+    venueSpaces.value = res.data || []
+    return venueSpaces.value
+  }
+
+  async function uploadVenue3DAsset(file: File, kind: 'model' | 'photo') {
+    const fd = new FormData()
+    fd.append('file', file)
+    fd.append('kind', kind)
+    const res = await apiRequest<{ url: string; file_name: string; kind: string; size: number }>(
+      '/api/admin/venue-3d/upload',
+      { method: 'POST', body: fd },
+      token.value
+    )
+    return res.data
+  }
+
+  async function saveVenueSpace(payload: Partial<VenueSpace> & { id?: number }) {
+    const isEdit = Boolean(payload.id && payload.id > 0)
+    const url = isEdit ? `/api/admin/venue-3d/${payload.id}` : '/api/admin/venue-3d'
+    const res = await apiRequest<VenueSpace>(
+      url,
+      {
+        method: isEdit ? 'PUT' : 'POST',
+        body: JSON.stringify(payload),
+      },
+      token.value
+    )
+    await fetchVenueSpaces()
+    const eventStore = useEventStore()
+    eventStore.broadcastLocalSync('venue_updated', res.data)
+    return res.data
+  }
+
+  async function activateVenueSpace(id: number) {
+    await apiRequest(`/api/admin/venue-3d/${id}/activate`, { method: 'POST', body: '{}' }, token.value)
+    await fetchVenueSpaces()
+    const eventStore = useEventStore()
+    eventStore.broadcastLocalSync('venue_updated', { active_id: id })
+  }
+
+  async function deleteVenueSpace(id: number) {
+    await apiRequest(`/api/admin/venue-3d/${id}`, { method: 'DELETE' }, token.value)
+    await fetchVenueSpaces()
+    const eventStore = useEventStore()
+    eventStore.broadcastLocalSync('venue_updated', { deleted_id: id })
+  }
+
   return {
     token,
     dashboard,
@@ -513,6 +564,7 @@ export const useAdminStore = defineStore('admin', () => {
     acaraChecklists,
     adminPhotos,
     resolutions,
+    venueSpaces,
     isAuthenticated,
     login,
     logout,
@@ -551,6 +603,11 @@ export const useAdminStore = defineStore('admin', () => {
     toggleResolutionWall,
     deleteResolution,
     spotlightPhotoAdmin,
+    fetchVenueSpaces,
+    uploadVenue3DAsset,
+    saveVenueSpace,
+    activateVenueSpace,
+    deleteVenueSpace,
     toggleAttendance,
     updateSettings,
     updateRoomHandover,

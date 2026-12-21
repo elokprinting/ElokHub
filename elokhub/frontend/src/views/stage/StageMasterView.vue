@@ -412,7 +412,7 @@ onUnmounted(() => {
                   Sisa Waktu Sesi · <span class="text-[#FDE68A]">{{ timer.status }}</span>
                 </span>
                 <span
-                  class="text-4xl font-black tabular-nums transition-colors duration-500"
+                  class="text-4xl font-black tabular-nums transition-colors duration-650"
                   :class="remSec === 0 ? 'text-rose-400 animate-pulse' : remSec <= 300 ? 'text-[#F5CB5C]' : 'text-white'"
                 >
                   {{ formattedTime }}
@@ -568,7 +568,7 @@ onUnmounted(() => {
         <section v-else-if="stage.mode === 'PHOTO_WALL'" key="wall" class="w-full max-w-6xl space-y-4">
           <div class="lux-down flex items-center justify-between" style="--d: 260ms">
             <h1 class="font-ppt-serif gold-metallic-shimmer text-2xl md:text-3xl font-bold">
-              Dinding Momen Instan &amp; Resolusi 2027
+              Photo Wall
             </h1>
           </div>
           <StageWallBoard
@@ -611,11 +611,8 @@ onUnmounted(() => {
         >
           <div v-if="!activePPTSlide" class="text-center space-y-4">
             <h1 class="lux-rise gold-metallic-shimmer text-4xl font-extrabold" style="--d: 240ms">
-              Deck PPT Siap Ditayangkan
+              Menunggu Slide
             </h1>
-            <p class="lux-rise text-lg text-[#E8EEFF]" style="--d: 440ms">
-              Pilih nomor slide dari Konsol Operator untuk menayangkan isi presentasi.
-            </p>
           </div>
 
           <!-- FULL_IMAGE LAYOUT (Opsi 1: Full-Bleed Borderless Cinema Mode, zero double-frame/double-logo) -->

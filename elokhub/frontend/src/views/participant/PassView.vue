@@ -1,13 +1,19 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
-import { useRouter, useRoute } from 'vue-router'
+import { ref, computed, watch, onMounted } from 'vue'
+import { useRouter, useRoute, RouterLink } from 'vue-router'
+import { apiRequest } from '../../api/client'
 import { useParticipantStore } from '../../stores/participant'
 import { useEventStore } from '../../stores/event'
+import { useTheme } from '../../composables/useTheme'
+import KestrelWorld3D, {
+  type KestrelMode,
+  type KitOutfitKey,
+} from '../../components/KestrelWorld3D.vue'
+import type { PublicVenue3DPayload, VenueKitItem, VenueKitPart } from '../../types/elok'
 import {
   PhCheckCircle,
   PhMegaphone,
   PhArmchair,
-  PhBuildings,
   PhLockKey,
   PhKey,
   PhBed,
@@ -20,50 +26,251 @@ import {
   PhSparkle,
   PhWifiSlash,
   PhArrowClockwise,
+  PhArrowLeft,
+  PhX,
+  PhHandWaving,
+  PhDoorOpen,
+  PhStar,
+  PhCaretDown,
+  PhCaretUp,
+  PhSun,
+  PhMoon,
 } from '@phosphor-icons/vue'
 
 const router = useRouter()
 const route = useRoute()
 const participantStore = useParticipantStore()
 const eventStore = useEventStore()
+const { theme, isDark, toggleTheme } = useTheme()
 
-const starterPack = ref<{ key: string; label: string; checked: boolean }[]>([
-  { key: 'corp_shirt', label: 'Kemeja Elok Corp + Bawahan Krem (non-jeans) — Pagi/Sore', checked: false },
-  { key: 'jersey', label: 'Baseball Jersey + Bawahan Menyesuaikan — Acara Malam', checked: false },
-  { key: 'shoes', label: 'Sepatu Nyaman & Pakaian Bebas Sopan untuk Minggu Pagi', checked: false },
-  { key: 'personal', label: 'Perlengkapan Ibadah, Obat Pribadi & Charger HP', checked: false },
-])
+const worldRef = ref<InstanceType<typeof KestrelWorld3D> | null>(null)
+const mode = ref<KestrelMode>('gedung')
+const floor = ref<number>(2)
+const compassYaw = ref(0)
+
+const venueData = ref<PublicVenue3DPayload | null>(null)
+const selectedPinId = ref<string>('')
+const drawerOpen = ref(false)
+const passCardOpen = ref(typeof window !== 'undefined' ? window.innerWidth >= 768 : true)
+const roomDoorOpen = ref(true)
+
+const kitOutfit = ref<KitOutfitKey>('pagi')
+const kitHighlight = ref<VenueKitPart | ''>('')
+const waveTrigger = ref(0)
+const checkedMap = ref<Record<string, boolean>>({})
 
 const showYelYel = ref(false)
+const hideAnnouncement = ref(false)
+const lastAnnouncementText = ref('')
 const confirmingSession = ref(false)
 const actionErr = ref('')
 const loadErr = ref('')
 const loadingPass = ref(false)
+const drawerImgBroken = ref(false)
 
 const pass = computed(() => participantStore.pass)
 const activeRundown = computed(() => eventStore.activeRundownItem)
+const activeSpace = computed(() => venueData.value?.active_space || null)
+
+const roomRevealed = computed(() =>
+  Boolean(pass.value?.room_revealed || venueData.value?.room_revealed)
+)
+
+const compassDeg = computed(() => Math.round((compassYaw.value * 180) / Math.PI))
+
+const MODE_TABS: { key: KestrelMode; label: string }[] = [
+  { key: 'gedung', label: 'Gedung' },
+  { key: 'ballroom', label: 'Ballroom' },
+  { key: 'kamar', label: 'Kamar' },
+  { key: 'kit', label: 'Starting Kit' },
+]
+
+const OUTFIT_KEYS: KitOutfitKey[] = ['pagi', 'malam', 'minggu']
+
+const OUTFIT_LABELS: Record<KitOutfitKey, string> = {
+  pagi: 'Kemeja Elok Corp + Krem',
+  malam: 'Baseball Jersey Malam',
+  minggu: 'Kasual Santai Minggu',
+}
+
+const DEFAULT_KIT_ITEMS: VenueKitItem[] = [
+  { id: 'corp_shirt', label: 'Kemeja Elok Corp & Jersey Malam', part: 'shirt' },
+  { id: 'cream_pants', label: 'Bawahan Krem (Non-Jeans)', part: 'pants' },
+  { id: 'id_lanyard', label: 'ID Card & Lanyard Peserta', part: 'lanyard' },
+  { id: 'comfy_shoes', label: 'Sepatu Nyaman Minggu Pagi', part: 'shoes' },
+  { id: 'personal', label: 'Alat Ibadah, Obat & Charger', part: 'bag' },
+]
+
+const kitItems = computed<VenueKitItem[]>(() => {
+  const fromSpace = activeSpace.value?.kit_items
+  return fromSpace && fromSpace.length > 0 ? fromSpace : DEFAULT_KIT_ITEMS
+})
+
+const kitCheckedCount = computed(
+  () => kitItems.value.filter((it) => Boolean(checkedMap.value[it.id])).length
+)
+
+function normalizeLabel(s?: string | null) {
+  return (s || '').trim().toLowerCase()
+}
+
+function floorForRoomNumber(roomNum?: string | null): number {
+  const n = parseInt((roomNum || '').trim(), 10)
+  if (!Number.isFinite(n) || n <= 8) return 5
+  if (n <= 16) return 4
+  return 3
+}
+
+const myBallroomPin = computed(() => {
+  const pins = activeSpace.value?.pins || []
+  const myTbl = normalizeLabel(pass.value?.table_label)
+  if (!myTbl) return null
+  return pins.find((p) => normalizeLabel(p.table_label) === myTbl) || null
+})
+
+const selectedBallroomPin = computed(() => {
+  const pins = activeSpace.value?.pins || []
+  if (!pins.length) return null
+  if (selectedPinId.value) {
+    const hit = pins.find((p) => p.id === selectedPinId.value)
+    if (hit) return hit
+  }
+  return myBallroomPin.value || pins[0]
+})
+
+const selectedTableInfo = computed(() => {
+  const pin = selectedBallroomPin.value
+  const tables = venueData.value?.seating_tables || []
+  if (pin?.table_label) {
+    const hit = tables.find((t) => normalizeLabel(t.table_label) === normalizeLabel(pin.table_label))
+    if (hit) return hit
+  }
+  if (pass.value?.table_label) {
+    return (
+      tables.find((t) => normalizeLabel(t.table_label) === normalizeLabel(pass.value?.table_label)) ||
+      null
+    )
+  }
+  return null
+})
+
+const selectedHotelRoom = computed(() => {
+  const rooms = venueData.value?.hotel_rooms || []
+  if (selectedPinId.value.startsWith('R')) {
+    const rNum = selectedPinId.value.slice(1)
+    const hit = rooms.find((r) => r.room_number === rNum)
+    if (hit) return hit
+  }
+  if (pass.value?.room_number) {
+    const mine = rooms.find((r) => r.room_number === pass.value?.room_number)
+    if (mine) return mine
+  }
+  return rooms.find((r) => r.floor_num === floor.value) || rooms[0] || null
+})
 
 function loadChecklist() {
   try {
     const saved = localStorage.getItem('elokhub_starter_pack')
     if (saved) {
-      const map = JSON.parse(saved) as Record<string, boolean>
-      starterPack.value.forEach((it) => {
-        if (typeof map[it.key] === 'boolean') it.checked = map[it.key]
-      })
+      checkedMap.value = JSON.parse(saved) as Record<string, boolean>
     }
   } catch {
-    // ignore
+    checkedMap.value = {}
   }
 }
 
-function toggleChecklist(key: string) {
-  const item = starterPack.value.find((i) => i.key === key)
-  if (!item) return
-  item.checked = !item.checked
-  const map: Record<string, boolean> = {}
-  starterPack.value.forEach((i) => (map[i.key] = i.checked))
-  localStorage.setItem('elokhub_starter_pack', JSON.stringify(map))
+function toggleChecklist(item: VenueKitItem) {
+  const next = !checkedMap.value[item.id]
+  checkedMap.value = { ...checkedMap.value, [item.id]: next }
+  kitHighlight.value = item.part
+  try {
+    localStorage.setItem('elokhub_starter_pack', JSON.stringify(checkedMap.value))
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+async function fetchVenue3D() {
+  try {
+    const t = participantStore.token
+    const q = t ? `?qr_token=${encodeURIComponent(t)}` : ''
+    const res = await apiRequest<PublicVenue3DPayload>(`/api/public/venue-3d${q}`)
+    venueData.value = res.data
+    drawerImgBroken.value = false
+  } catch {
+    // non-fatal; procedural 3D scene still renders smoothly
+  }
+}
+
+function setMode(nextMode: KestrelMode) {
+  mode.value = nextMode
+  drawerOpen.value = false
+  if (nextMode === 'gedung') {
+    floor.value = 2
+    selectedPinId.value = ''
+  } else if (nextMode === 'ballroom') {
+    floor.value = 2
+    selectedPinId.value = myBallroomPin.value?.id || activeSpace.value?.pins?.[0]?.id || ''
+  } else if (nextMode === 'kamar') {
+    const myRm = pass.value?.room_number
+    floor.value = roomRevealed.value && myRm ? floorForRoomNumber(myRm) : 5
+    selectedPinId.value = roomRevealed.value && myRm ? `R${myRm}` : ''
+    roomDoorOpen.value = true
+  } else if (nextMode === 'kit') {
+    waveTrigger.value++
+  }
+}
+
+function selectFloor(f: number) {
+  floor.value = f
+  if (f === 1 || f === 12) {
+    mode.value = 'gedung'
+    drawerOpen.value = false
+    selectedPinId.value = ''
+    floor.value = f
+  } else if (f === 2) {
+    setMode('ballroom')
+  } else {
+    mode.value = 'kamar'
+    drawerOpen.value = false
+    const roomsOnFloor = (venueData.value?.hotel_rooms || []).filter((r) => r.floor_num === f)
+    const mineOnFloor = roomsOnFloor.find(
+      (r) => r.is_mine || (pass.value?.room_number && r.room_number === pass.value.room_number)
+    )
+    selectedPinId.value =
+      roomRevealed.value && mineOnFloor
+        ? `R${mineOnFloor.room_number}`
+        : roomsOnFloor[0]
+          ? `R${roomsOnFloor[0].room_number}`
+          : ''
+    roomDoorOpen.value = true
+  }
+}
+
+function handleSelectPin(pinId: string) {
+  selectedPinId.value = pinId
+  if (mode.value === 'kamar') {
+    roomDoorOpen.value = true
+  }
+  drawerOpen.value = true
+}
+
+function jumpToMySeat() {
+  setMode('ballroom')
+  if (myBallroomPin.value) {
+    selectedPinId.value = myBallroomPin.value.id
+  }
+  drawerOpen.value = true
+}
+
+function jumpToMyRoom() {
+  setMode('kamar')
+  if (roomRevealed.value && pass.value?.room_number) {
+    floor.value = floorForRoomNumber(pass.value.room_number)
+    selectedPinId.value = `R${pass.value.room_number}`
+    roomDoorOpen.value = true
+  }
+  drawerOpen.value = true
 }
 
 async function handleQuickSessionCheckIn(sess: 'MORNING' | 'NIGHT') {
@@ -72,7 +279,7 @@ async function handleQuickSessionCheckIn(sess: 'MORNING' | 'NIGHT') {
   try {
     await participantStore.confirmSession(sess)
   } catch (e: any) {
-    actionErr.value = e?.message || 'Gagal mencatat presensi sesi. Silakan coba lagi.'
+    actionErr.value = e?.message || 'Gagal mencatat presensi sesi.'
   } finally {
     confirmingSession.value = false
   }
@@ -90,10 +297,9 @@ function switchParticipant() {
   router.push('/checkin')
 }
 
-// Background refresh triggered by realtime events: keep the current pass on
-// transient failures instead of surfacing an error or logging out.
 function refreshInBackground() {
   participantStore.refreshPass().catch(() => {})
+  fetchVenue3D()
 }
 
 async function loadPass() {
@@ -109,6 +315,13 @@ async function loadPass() {
     }
     if (!participantStore.pass) {
       router.replace('/checkin')
+      return
+    }
+    await fetchVenue3D()
+
+    const qMode = String(route.query.mode || '').toLowerCase()
+    if (qMode === 'ballroom' || qMode === 'kamar' || qMode === 'kit') {
+      setMode(qMode as KestrelMode)
     }
   } catch (e: any) {
     loadErr.value = e?.message || 'Gagal memuat kartu akses.'
@@ -117,277 +330,810 @@ async function loadPass() {
   }
 }
 
+watch(
+  () => eventStore.info?.live_announcement,
+  (txt) => {
+    if (txt && txt !== lastAnnouncementText.value) {
+      lastAnnouncementText.value = txt
+      hideAnnouncement.value = false
+    }
+  }
+)
+
 onMounted(async () => {
   loadChecklist()
   eventStore.fetchEventInfo().catch(() => {})
   eventStore.connectSSE({
     onSettingsUpdated: refreshInBackground,
     onAttendanceUpdated: refreshInBackground,
+    onVenueUpdated: fetchVenue3D,
   })
   await loadPass()
 })
 </script>
 
 <template>
-  <div class="min-h-[100dvh] elok-grid-bg text-[#2B0942] px-4 sm:px-6 lg:px-8 pt-4 sm:pt-7 pb-safe-dock">
-    <div v-if="pass" class="max-w-5xl mx-auto space-y-4">
-      <!-- Top Bar -->
-      <div class="flex items-center justify-between gap-3">
-        <div>
-          <div class="text-[11px] font-extrabold tracking-wider uppercase text-[#911CCB]">ELOK CREATIVE · XPANSION 2027</div>
-          <div class="text-xs sm:text-sm text-[#6B5B7B]">{{ eventStore.info?.venue_name }}</div>
-        </div>
-        <div class="flex items-center gap-2">
-          <button
-            @click="switchParticipant"
-            class="px-3 py-1.5 rounded-xl bg-white border border-[#DCDFF2] text-xs font-semibold text-[#6B5B7B] flex items-center gap-1"
-          >
-            <PhSwap :size="14" weight="bold" /> Ganti
-          </button>
-          <RouterLink
-            to="/admin"
-            class="p-2 rounded-xl bg-white border border-[#DCDFF2] text-[#661190]"
-            title="Mode Panitia"
-          >
-            <PhShieldCheck :size="18" weight="duotone" />
-          </RouterLink>
-        </div>
-      </div>
+  <div
+    class="relative min-h-[100dvh] w-full overflow-hidden transition-colors duration-300"
+    :class="isDark ? 'text-slate-100 kestrel-sky-bg' : 'text-slate-100 kestrel-sky-light'"
+  >
+    <!-- FULL-SCREEN KESTREL WHARF 3D WORLD -->
+    <KestrelWorld3D
+      ref="worldRef"
+      :mode="mode"
+      :floor="floor"
+      :venue-data="venueData"
+      :my-table-label="pass?.table_label || ''"
+      :my-room-number="pass?.room_number || ''"
+      :room-revealed="roomRevealed"
+      :room-door-open="roomDoorOpen"
+      :selected-pin-id="selectedPinId"
+      :kit-outfit="kitOutfit"
+      :kit-highlight="kitHighlight"
+      :wave-trigger="waveTrigger"
+      :auto-rotate="mode === 'gedung'"
+      :theme="theme"
+      @select-pin="handleSelectPin"
+      @select-floor="selectFloor"
+      @compass-yaw="(y) => (compassYaw = y)"
+    />
 
-      <!-- Bento Responsive Grid: 1 col on Mobile, 2 cols on Tablet/Laptop/PC -->
-      <div class="grid grid-cols-1 md:grid-cols-12 gap-4 lg:gap-5 items-start">
-        <div class="md:col-span-7 space-y-3.5">
-
-      <!-- Live Announcement Pill -->
-      <div
-        v-if="eventStore.info?.live_announcement"
-        style="--d: 40ms"
-        class="elok-card-in p-3 rounded-2xl bg-white/95 border border-[#661190]/15 shadow-xs flex items-start gap-2.5"
-      >
-        <div class="w-8 h-8 rounded-xl bg-[#911CCB]/12 text-[#911CCB] flex items-center justify-center shrink-0">
-          <PhMegaphone :size="18" weight="duotone" />
-        </div>
-        <div class="min-w-0 text-xs leading-relaxed">
-          <div v-if="activeRundown" class="font-bold text-[#661190] flex items-center gap-1">
-            <PhClock :size="13" weight="duotone" />
-            SEKARANG: {{ activeRundown.start_time }} · {{ activeRundown.public_title || activeRundown.title }}
-          </div>
-          <p class="text-[#2B0942] mt-0.5">{{ eventStore.info.live_announcement }}</p>
-        </div>
-      </div>
-
-      <!-- Digital E-Pass Hero Card -->
-      <div style="--d: 100ms" class="elok-card-in p-4 rounded-3xl elok-deep-grad text-white shadow-lg space-y-4">
-        <div class="flex items-start justify-between gap-2">
-          <div>
-            <span class="text-[11px] uppercase tracking-widest text-[#E9D5FF] font-semibold">Kartu Akses Peserta</span>
-            <h1 class="text-xl font-extrabold mt-0.5">{{ pass.full_name }}</h1>
-            <p class="text-xs text-[#E9D5FF] mt-0.5">
-              {{ pass.division }} <span v-if="pass.role_title">· {{ pass.role_title }}</span>
-            </p>
-          </div>
-          <span class="px-2.5 py-1 rounded-lg bg-white/15 text-[#FDE68A] text-[11px] font-bold tracking-wider">
-            {{ pass.participant_type === 'TIM_ELOK' ? 'TIM ELOK' : 'PENDAMPING' }}
-          </span>
-        </div>
-
-        <!-- Seat & Ballroom Placement -->
-        <div class="grid grid-cols-2 gap-2.5 pt-3 border-t border-white/15">
-          <div class="bg-white/10 rounded-2xl p-3">
-            <div class="text-[11px] text-[#E9D5FF] flex items-center gap-1">
-              <PhArmchair :size="14" weight="duotone" /> Tempat Duduk
-            </div>
-            <div class="text-sm font-bold mt-1">{{ pass.table_label || 'Sesuai Divisi' }}</div>
-          </div>
-          <div class="bg-white/10 rounded-2xl p-3">
-            <div class="text-[11px] text-[#E9D5FF] flex items-center gap-1">
-              <PhBuildings :size="14" weight="duotone" /> Ruangan &amp; Lantai
-            </div>
-            <div class="text-sm font-bold mt-1">{{ pass.hall_floor }}</div>
-            <div class="text-[11px] text-[#E9D5FF] truncate">{{ pass.hall_name }}</div>
-          </div>
-        </div>
-
-        <!-- Attendance Pagi & Malam Status (Pendamping/Keluarga bebas absensi) -->
-        <div
-          v-if="pass.participant_type === 'PENDAMPING'"
-          class="rounded-xl bg-white/10 px-3 py-2.5 text-xs text-[#FDE68A] font-semibold flex items-center justify-between gap-2"
+    <!-- TOP KESTREL WHARF HUD BAR -->
+    <header class="fixed top-0 inset-x-0 z-30 p-3 sm:p-4 flex items-start justify-between gap-2 pointer-events-none">
+      <!-- Top-Left: Brand + Rotating 3D Compass -->
+      <div class="flex flex-col items-start gap-2 pointer-events-auto">
+        <button
+          type="button"
+          class="text-left group"
+          @click="setMode('gedung')"
         >
-          <span>Status Presensi</span>
-          <span class="px-2.5 py-0.5 rounded-lg bg-emerald-500/20 text-emerald-200 font-bold">
-            Bebas Absensi (Pendamping)
-          </span>
-        </div>
-        <div v-else class="grid grid-cols-2 gap-2.5">
-          <div class="rounded-xl bg-white/10 px-3 py-2 flex items-center justify-between">
-            <span class="text-xs font-semibold">Sesi Pagi</span>
-            <span v-if="pass.morning_checked_in" class="text-xs font-bold text-emerald-300 flex items-center gap-1">
-              <PhCheckCircle :size="15" weight="duotone" /> Hadir
-            </span>
-            <button
-              v-else
-              @click="handleQuickSessionCheckIn('MORNING')"
-              :disabled="confirmingSession"
-              class="px-2 py-0.5 rounded-lg bg-[#F5CB5C] text-[#2B0942] text-[11px] font-bold"
-            >
-              Absen Pagi
-            </button>
-          </div>
-          <div class="rounded-xl bg-white/10 px-3 py-2 flex items-center justify-between">
-            <span class="text-xs font-semibold">Sesi Malam</span>
-            <span v-if="pass.night_checked_in" class="text-xs font-bold text-emerald-300 flex items-center gap-1">
-              <PhCheckCircle :size="15" weight="duotone" /> Hadir
-            </span>
-            <button
-              v-else
-              @click="handleQuickSessionCheckIn('NIGHT')"
-              :disabled="confirmingSession"
-              class="px-2 py-0.5 rounded-lg bg-[#F5CB5C] text-[#2B0942] text-[11px] font-bold"
-            >
-              Absen Malam
-            </button>
-          </div>
-        </div>
-
-        <!-- Committee Note if any -->
-        <div v-if="pass.committee_notes" class="rounded-xl bg-white/10 px-3 py-2 text-xs text-[#FDE68A] flex items-start gap-2">
-          <PhSparkle :size="15" weight="duotone" class="shrink-0 mt-0.5" />
-          <span>{{ pass.committee_notes }}</span>
-        </div>
-        <div v-if="actionErr" class="rounded-xl bg-rose-500/20 border border-rose-300/40 px-3 py-2 text-xs text-rose-100 font-semibold">
-          {{ actionErr }}
-        </div>
-      </div>
-
-      <!-- GajiHub Reminder ONLY for Tim Elok -->
-      <div
-        v-if="pass.show_gajihub_reminder"
-        style="--d: 170ms"
-        class="elok-card-in p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 flex items-start gap-2.5 text-xs"
-      >
-        <PhCheckCircle :size="18" weight="duotone" class="text-amber-600 shrink-0 mt-0.5" />
-        <div>
-          <div class="font-bold">Pengingat Tim Elok: Jangan Lupa Presensi GajiHub!</div>
-          <p class="text-amber-800 mt-0.5">Presensi ElokHub sudah tercatat. Pastikan Anda juga melakukan presensi pagi di aplikasi <strong>GajiHub</strong>.</p>
-        </div>
-      </div>
-        </div>
-
-        <div class="md:col-span-5 space-y-3.5">
-      <!-- Room Reveal & Key Handover Card -->
-      <div style="--d: 240ms" class="elok-card-in p-4 rounded-2xl bg-white border border-[#DCDFF2] shadow-xs space-y-2.5">
-        <div class="flex items-center justify-between">
-          <div class="flex items-center gap-2.5">
-            <div class="w-9 h-9 rounded-xl bg-[#911CCB]/12 text-[#661190] flex items-center justify-center">
-              <PhKey v-if="pass.room_revealed" :size="20" weight="duotone" />
-              <PhLockKey v-else :size="20" weight="duotone" />
-            </div>
-            <div>
-              <h2 class="text-sm font-bold text-[#2B0942]">Kamar &amp; Pasangan Kamar</h2>
-              <p v-if="!pass.room_revealed" class="text-xs text-[#6B5B7B]">
-                Terkunci · Diumumkan saat pembagian kamar (16.50–17.00 WIB)
-              </p>
-              <p v-else class="text-xs font-semibold text-[#661190]">
-                Urut Kamar {{ pass.room_number }}
-                <span v-if="pass.physical_room_number"> · No. Kamar {{ pass.physical_room_number }}</span>
-              </p>
-            </div>
-          </div>
-        </div>
-
-        <div v-if="pass.room_revealed" class="pt-2 border-t border-[#DCDFF2] space-y-2 text-xs">
-          <div class="flex items-center justify-between">
-            <span class="text-[#6B5B7B] flex items-center gap-1.5">
-              <PhBed :size="15" weight="duotone" class="text-[#911CCB]" /> Tipe Tempat Tidur
-            </span>
-            <span class="font-bold">{{ pass.bed_type || 'Twin Bed' }}</span>
-          </div>
-          <div class="flex items-start justify-between gap-2">
-            <span class="text-[#6B5B7B] flex items-center gap-1.5 shrink-0">
-              <PhUsersThree :size="15" weight="duotone" class="text-[#911CCB]" /> Sekamar Dengan
-            </span>
-            <span class="font-bold text-right">
-              {{ pass.roommates.length ? pass.roommates.join(', ') : 'Single Occupancy' }}
-              <span v-if="pass.room_children_count > 0" class="block text-[11px] font-normal text-[#6B5B7B]">
-                (+ {{ pass.room_children_count }} anak)
-              </span>
-            </span>
+          <div
+            class="text-xs font-black tracking-[0.22em] leading-tight transition-colors"
+            :class="isDark ? 'text-white group-hover:text-[#FFCB80]' : 'text-[#2B0942] group-hover:text-[#661190]'"
+          >
+            ELOK
           </div>
           <div
-            v-if="pass.room_handover"
-            class="p-2.5 rounded-xl bg-[#F4F2FA] text-[#2B0942] flex items-center justify-between"
+            class="text-[11px] font-semibold tracking-[0.22em] leading-tight"
+            :class="isDark ? 'text-zinc-400' : 'text-[#6B5B7B]'"
           >
-            <span class="font-semibold">Status Kunci:</span>
-            <span v-if="pass.room_handover.status === 'WAITING'" class="text-amber-700 font-bold">
-              Belum Diambil (Ambil di LO Zidhan)
-            </span>
-            <span v-else-if="pass.room_handover.status === 'HANDED_OVER'" class="text-emerald-700 font-bold">
-              Dipegang {{ pass.room_handover.picked_up_by_name }}
-            </span>
-            <span v-else class="text-[#661190] font-bold">
-              Sudah Dikembalikan
-            </span>
+            2027
           </div>
+        </button>
+        <button
+          type="button"
+          title="Reset arah kamera ke depan"
+          class="w-8 h-8 rounded-full flex items-center justify-center transition-colors"
+          :class="
+            isDark
+              ? 'kestrel-glass-soft hover:border-white/35'
+              : 'kestrel-glass-light hover:border-[#661190]/40 shadow-xs'
+          "
+          @click="worldRef?.resetCameraToFront()"
+        >
+          <svg
+            class="w-4 h-4 transition-transform duration-75"
+            :style="{ transform: `rotate(${-compassDeg}deg)` }"
+            viewBox="0 0 24 24"
+            fill="none"
+          >
+            <polygon points="12,3 15,12 12,10 9,12" :fill="isDark ? '#FFCB80' : '#661190'" />
+            <polygon
+              points="12,21 9,12 12,14 15,12"
+              :fill="isDark ? 'rgba(255,255,255,0.4)' : 'rgba(43,9,66,0.28)'"
+            />
+          </svg>
+        </button>
+      </div>
+
+      <!-- Top-Center: Segmented Pill Navigation -->
+      <nav
+        class="pointer-events-auto rounded-full p-1 flex items-center gap-0.5 sm:gap-1 shadow-2xl max-w-[60vw] sm:max-w-[66vw] overflow-x-auto no-scrollbar"
+        :class="isDark ? 'kestrel-glass' : 'kestrel-glass-light'"
+      >
+        <button
+          v-for="tab in MODE_TABS"
+          :key="tab.key"
+          type="button"
+          class="px-3 sm:px-4 py-1.5 rounded-full text-[11px] font-extrabold tracking-[0.1em] uppercase whitespace-nowrap transition-all"
+          :class="
+            mode === tab.key
+              ? isDark
+                ? 'bg-white text-[#0A0D14] shadow-md'
+                : 'elok-purple-grad text-white shadow-sm'
+              : isDark
+                ? 'text-zinc-300 hover:text-white'
+                : 'text-[#6B5B7B] hover:text-[#2B0942]'
+          "
+          @click="setMode(tab.key)"
+        >
+          {{ tab.label }}
+        </button>
+      </nav>
+
+      <!-- Top-Right: Theme Toggle, Switch Participant & Committee Login -->
+      <div class="flex items-center gap-1.5 pointer-events-auto">
+        <button
+          type="button"
+          :title="isDark ? 'Tema Terang' : 'Tema Gelap'"
+          class="w-8 h-8 rounded-full flex items-center justify-center transition-colors"
+          :class="
+            isDark
+              ? 'kestrel-glass text-[#FFCB80] hover:border-white/40'
+              : 'kestrel-glass-light text-[#661190] hover:border-[#661190]/40 shadow-xs'
+          "
+          @click="toggleTheme"
+        >
+          <PhSun v-if="isDark" :size="15" weight="duotone" />
+          <PhMoon v-else :size="15" weight="duotone" />
+        </button>
+        <button
+          v-if="pass"
+          type="button"
+          class="px-2.5 sm:px-3 py-1.5 rounded-full text-[11px] font-bold flex items-center gap-1 transition-colors"
+          :class="
+            isDark
+              ? 'kestrel-glass text-zinc-200 hover:text-white hover:border-white/35'
+              : 'kestrel-glass-light text-[#2B0942] hover:border-[#661190]/40 shadow-xs'
+          "
+          @click="switchParticipant"
+        >
+          <PhSwap :size="13" weight="bold" />
+          <span class="hidden sm:inline">Ganti</span>
+        </button>
+        <RouterLink
+          to="/admin"
+          title="Panitia"
+          class="w-8 h-8 rounded-full flex items-center justify-center transition-colors"
+          :class="
+            isDark
+              ? 'kestrel-glass text-[#FFCB80] hover:bg-white hover:text-[#0A0D14]'
+              : 'kestrel-glass-light text-[#661190] hover:bg-[#661190] hover:text-white shadow-xs'
+          "
+        >
+          <PhShieldCheck :size="16" weight="duotone" />
+        </RouterLink>
+      </div>
+    </header>
+
+    <!-- LIVE ANNOUNCEMENT PILL (Collapsible so 3D canvas stays unobstructed) -->
+    <Transition name="elok-reveal">
+      <div
+        v-if="pass && eventStore.info?.live_announcement && !hideAnnouncement"
+        class="fixed top-14 sm:top-16 left-1/2 -translate-x-1/2 z-25 w-[calc(100vw-24px)] max-w-md kestrel-glass rounded-2xl px-3 py-2 flex items-start gap-2.5 shadow-2xl"
+      >
+        <div class="w-7 h-7 rounded-xl bg-[#911CCB]/30 text-[#FFCB80] flex items-center justify-center shrink-0 mt-0.5">
+          <PhMegaphone :size="15" weight="duotone" />
+        </div>
+        <div class="min-w-0 flex-1 text-[11px] leading-snug">
+          <div v-if="activeRundown" class="font-bold text-[#FFCB80] flex items-center gap-1 truncate">
+            <PhClock :size="12" weight="duotone" />
+            <span>{{ activeRundown.start_time }} · {{ activeRundown.public_title || activeRundown.title }}</span>
+          </div>
+          <p class="text-zinc-200 line-clamp-2 mt-0.5">{{ eventStore.info.live_announcement }}</p>
+        </div>
+        <button
+          type="button"
+          class="p-1 rounded-full text-zinc-400 hover:text-white shrink-0"
+          @click="hideAnnouncement = true"
+        >
+          <PhX :size="13" weight="bold" />
+        </button>
+      </div>
+    </Transition>
+
+    <!-- RIGHT-EDGE VERTICAL FLOOR SWITCHER (L12 Sky Lounge, L5-L3 Kamar, L2 Ballroom, L1 Lobby) -->
+    <aside
+      v-if="pass && mode !== 'kit'"
+      class="fixed right-3 sm:right-4 top-1/2 -translate-y-1/2 z-20 rounded-full p-1 flex flex-col gap-1 shadow-2xl"
+      :class="isDark ? 'kestrel-glass' : 'kestrel-glass-light'"
+    >
+      <button
+        v-for="f in [12, 5, 4, 3, 2, 1]"
+        :key="f"
+        type="button"
+        :title="f === 12 ? 'Sky Lounge' : f === 2 ? 'Ballroom' : f === 1 ? 'Lobi' : `Kamar Lt. ${f}`"
+        class="w-8 h-8 sm:w-9 sm:h-9 rounded-full text-[10px] sm:text-[11px] font-extrabold tracking-wider transition-all"
+        :class="
+          floor === f
+            ? isDark
+              ? 'bg-white text-[#0A0D14] shadow-md'
+              : 'elok-purple-grad text-white shadow-sm'
+            : isDark
+              ? 'text-zinc-400 hover:text-white hover:bg-white/10'
+              : 'text-[#6B5B7B] hover:text-[#2B0942] hover:bg-[#F4F2FA]'
+        "
+        @click="selectFloor(f)"
+      >
+        L{{ f }}
+      </button>
+    </aside>
+
+    <!-- =======================================================================
+         MODE 1: GEDUNG — DIGITAL E-PASS FLOATING KESTREL CARD (Collapsible on mobile!)
+         ======================================================================= -->
+    <section
+      v-if="pass && mode === 'gedung'"
+      class="fixed left-3 right-3 sm:right-auto sm:left-5 bottom-[84px] sm:bottom-[90px] sm:w-[355px] z-20 kestrel-glass rounded-3xl p-3.5 sm:p-4 shadow-2xl space-y-3"
+    >
+      <!-- E-Pass Header (Always visible; tap toggle to expand/collapse so 12-floor tower stays visible!) -->
+      <div class="flex items-center justify-between gap-2">
+        <button
+          type="button"
+          class="min-w-0 flex-1 text-left"
+          @click="passCardOpen = !passCardOpen"
+        >
+          <div class="text-[10px] font-extrabold tracking-[0.16em] uppercase text-[#FFCB80] truncate">
+            E-Pass · {{ eventStore.info?.venue_name || venueData?.venue_name || 'Aston Jambi' }}
+          </div>
+          <h1 class="text-sm sm:text-base font-extrabold text-white truncate mt-0.5">
+            {{ pass.full_name }}
+          </h1>
+          <p v-if="passCardOpen" class="text-[11px] text-zinc-400 truncate">
+            {{ pass.division }} <span v-if="pass.role_title">· {{ pass.role_title }}</span>
+          </p>
+        </button>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <span class="px-2 py-0.5 rounded-full bg-white/10 border border-white/15 text-[#FFCB80] text-[10px] font-extrabold tracking-wider">
+            {{ pass.participant_type === 'TIM_ELOK' ? 'TIM ELOK' : 'PENDAMPING' }}
+          </span>
+          <button
+            type="button"
+            :title="passCardOpen ? 'Perkecil kartu' : 'Buka kartu E-Pass'"
+            class="w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 text-zinc-200 flex items-center justify-center transition-colors"
+            @click="passCardOpen = !passCardOpen"
+          >
+            <PhCaretDown v-if="passCardOpen" :size="14" weight="bold" />
+            <PhCaretUp v-else :size="14" weight="bold" />
+          </button>
         </div>
       </div>
 
-      <!-- Starter Pack Checklist & Yel-Yel BRIGHT -->
-      <div class="p-4 rounded-2xl bg-white border border-[#DCDFF2] shadow-xs space-y-3">
-        <div class="flex items-center justify-between">
-          <h2 class="text-sm font-bold text-[#2B0942] flex items-center gap-2">
-            <PhBagSimple :size="18" weight="duotone" class="text-[#911CCB]" />
-            Starter Pack &amp; Dress Code
-          </h2>
-          <button
-            @click="showYelYel = !showYelYel"
-            class="px-2.5 py-1 rounded-lg bg-[#F3E8FF] text-[#661190] text-xs font-bold flex items-center gap-1"
+      <!-- Expandable E-Pass Details -->
+      <template v-if="passCardOpen">
+
+      <!-- 2 Interactive 3D Jump Cards: Ballroom Seat & Hotel Room -->
+      <div class="grid grid-cols-2 gap-2">
+        <button
+          type="button"
+          class="text-left p-2.5 rounded-2xl bg-white/6 hover:bg-white/12 border border-white/12 hover:border-[#FFCB80]/60 transition-all group"
+          @click="jumpToMySeat"
+        >
+          <div class="text-[10px] text-zinc-400 flex items-center justify-between">
+            <span class="flex items-center gap-1">
+              <PhArmchair :size="13" weight="duotone" class="text-[#FFCB80]" /> Meja 3D
+            </span>
+            <span class="text-[#FFCB80] font-bold group-hover:translate-x-0.5 transition-transform">Buka</span>
+          </div>
+          <div class="text-xs font-extrabold text-white truncate mt-1">
+            {{ pass.table_label || 'Ballroom' }}
+          </div>
+          <div class="text-[10px] text-zinc-400 truncate">
+            {{ activeSpace?.name || pass.hall_floor }}
+          </div>
+        </button>
+
+        <button
+          type="button"
+          class="text-left p-2.5 rounded-2xl bg-white/6 hover:bg-white/12 border border-white/12 hover:border-[#FFCB80]/60 transition-all group"
+          @click="jumpToMyRoom"
+        >
+          <div class="text-[10px] text-zinc-400 flex items-center justify-between">
+            <span class="flex items-center gap-1">
+              <PhKey v-if="roomRevealed" :size="13" weight="duotone" class="text-emerald-400" />
+              <PhLockKey v-else :size="13" weight="duotone" class="text-zinc-400" />
+              Kamar 3D
+            </span>
+            <span class="text-[#FFCB80] font-bold group-hover:translate-x-0.5 transition-transform">Buka</span>
+          </div>
+          <div v-if="roomRevealed" class="text-xs font-extrabold text-white truncate mt-1">
+            Kamar {{ pass.room_number || '-' }}
+            <span v-if="pass.physical_room_number">· {{ pass.physical_room_number }}</span>
+          </div>
+          <div v-else class="text-xs font-bold text-zinc-300 truncate mt-1">
+            Terkunci
+          </div>
+          <div class="text-[10px] text-zinc-400 truncate">
+            {{
+              roomRevealed
+                ? pass.roommates?.length
+                  ? pass.roommates.join(', ')
+                  : pass.bed_type || 'Terbuka'
+                : 'Dibuka 16.50 WIB'
+            }}
+          </div>
+        </button>
+      </div>
+
+      <!-- Session Attendance Row (Morning & Night) -->
+      <div
+        v-if="pass.participant_type === 'PENDAMPING'"
+        class="rounded-2xl bg-white/6 border border-white/10 px-3 py-2 text-[11px] flex items-center justify-between"
+      >
+        <span class="text-zinc-300 font-semibold">Status Akses</span>
+        <span class="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-bold">
+          Pendamping
+        </span>
+      </div>
+      <div v-else class="grid grid-cols-2 gap-2">
+        <div class="rounded-2xl bg-white/6 border border-white/10 px-3 py-2 flex items-center justify-between gap-1">
+          <span class="text-[11px] font-semibold text-zinc-300">Pagi</span>
+          <span
+            v-if="pass.morning_checked_in"
+            class="text-[11px] font-extrabold text-emerald-400 flex items-center gap-1"
           >
-            <PhMusicNotes :size="14" weight="duotone" /> Yel-Yel BRIGHT
+            <PhCheckCircle :size="14" weight="duotone" /> Hadir
+          </span>
+          <button
+            v-else
+            type="button"
+            :disabled="confirmingSession"
+            class="px-2.5 py-0.5 rounded-full bg-[#FFCB80] text-[#0A0D14] text-[10px] font-extrabold disabled:opacity-60"
+            @click="handleQuickSessionCheckIn('MORNING')"
+          >
+            Absen
           </button>
         </div>
 
-        <div v-if="showYelYel" class="p-3 rounded-xl elok-purple-grad text-white text-xs space-y-1">
-          <div class="font-bold text-[#FDE68A]">YEL-YEL BRIGHT VERSI LENGKAP</div>
-          <p class="leading-relaxed">{{ eventStore.info?.yel_yel_lyrics }}</p>
-        </div>
-
-        <div class="space-y-2">
-          <label
-            v-for="item in starterPack"
-            :key="item.key"
-            class="flex items-start gap-2.5 text-xs cursor-pointer select-none"
+        <div class="rounded-2xl bg-white/6 border border-white/10 px-3 py-2 flex items-center justify-between gap-1">
+          <span class="text-[11px] font-semibold text-zinc-300">Malam</span>
+          <span
+            v-if="pass.night_checked_in"
+            class="text-[11px] font-extrabold text-emerald-400 flex items-center gap-1"
           >
-            <input
-              type="checkbox"
-              :checked="item.checked"
-              class="mt-0.5 accent-[#661190] w-4 h-4 rounded"
-              @change="toggleChecklist(item.key)"
-            />
-            <span :class="item.checked ? 'line-through text-[#6B5B7B]' : 'text-[#2B0942]'">
-              {{ item.label }}
-            </span>
-          </label>
+            <PhCheckCircle :size="14" weight="duotone" /> Hadir
+          </span>
+          <button
+            v-else
+            type="button"
+            :disabled="confirmingSession"
+            class="px-2.5 py-0.5 rounded-full bg-[#FFCB80] text-[#0A0D14] text-[10px] font-extrabold disabled:opacity-60"
+            @click="handleQuickSessionCheckIn('NIGHT')"
+          >
+            Absen
+          </button>
         </div>
       </div>
-        </div>
-      </div>
-    </div>
 
-    <!-- Pass could not be loaded (network/server issue): token is kept, offer retry -->
-    <div v-else-if="loadErr" class="max-w-md mx-auto mt-16 p-5 rounded-2xl bg-white border border-[#DCDFF2] shadow-xs text-center space-y-3">
-      <div class="w-12 h-12 mx-auto rounded-2xl bg-[#F3E8FF] text-[#661190] flex items-center justify-center">
-        <PhWifiSlash :size="24" weight="duotone" />
-      </div>
-      <h2 class="text-sm font-bold text-[#2B0942]">Kartu akses belum bisa dimuat</h2>
-      <p class="text-xs text-[#6B5B7B]">{{ loadErr }} Data absen Anda tetap tersimpan di perangkat ini.</p>
-      <button
-        @click="loadPass"
-        :disabled="loadingPass"
-        class="px-4 py-2 rounded-xl bg-[#661190] text-white text-xs font-bold inline-flex items-center gap-1.5 disabled:opacity-60"
+      <!-- Committee Note or GajiHub Reminder -->
+      <div
+        v-if="pass.committee_notes"
+        class="rounded-xl bg-[#911CCB]/25 border border-[#FFCB80]/25 px-2.5 py-1.5 text-[11px] text-[#FFCB80] flex items-center gap-1.5"
       >
-        <PhArrowClockwise :size="14" weight="bold" :class="loadingPass ? 'animate-spin' : ''" />
-        {{ loadingPass ? 'Memuat…' : 'Coba Lagi' }}
-      </button>
+        <PhSparkle :size="13" weight="duotone" class="shrink-0" />
+        <span class="truncate">{{ pass.committee_notes }}</span>
+      </div>
+      <div
+        v-if="pass.show_gajihub_reminder"
+        class="rounded-xl bg-amber-500/15 border border-amber-400/30 px-2.5 py-1.5 text-[11px] text-amber-200 flex items-center gap-1.5"
+      >
+        <PhCheckCircle :size="14" weight="duotone" class="text-[#FFCB80] shrink-0" />
+        <span class="font-semibold">Jangan lupa presensi pagi di GajiHub.</span>
+      </div>
+      <div
+        v-if="actionErr"
+        class="rounded-xl bg-rose-500/20 border border-rose-400/40 px-2.5 py-1.5 text-[11px] text-rose-200 font-semibold"
+      >
+        {{ actionErr }}
+      </div>
+      </template>
+    </section>
+
+    <!-- =======================================================================
+         MODE 2: BALLROOM — COMPACT DOCK & DETAIL DRAWER
+         ======================================================================= -->
+    <template v-if="pass && mode === 'ballroom'">
+      <!-- Bottom Floating Summary Pill when drawer closed -->
+      <div
+        v-if="!drawerOpen"
+        class="fixed bottom-[84px] sm:bottom-[90px] left-1/2 -translate-x-1/2 z-20 w-[calc(100vw-24px)] sm:w-auto sm:min-w-[400px] max-w-lg kestrel-glass rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-3 shadow-2xl"
+      >
+        <div class="min-w-0">
+          <button
+            type="button"
+            class="text-[10px] font-bold tracking-[0.14em] uppercase text-zinc-400 hover:text-white flex items-center gap-1 transition-colors"
+            @click="setMode('gedung')"
+          >
+            <PhArrowLeft :size="11" weight="bold" /> Gedung
+          </button>
+          <div class="flex items-baseline gap-2 mt-0.5">
+            <span class="text-lg font-black tabular-nums text-[#FFCB80] leading-none">
+              {{ selectedBallroomPin?.code || 'M1' }}
+            </span>
+            <div class="min-w-0">
+              <div class="text-xs font-extrabold text-white truncate">
+                {{ selectedBallroomPin?.title || pass.table_label || activeSpace?.name || 'Ballroom' }}
+              </div>
+              <div class="text-[11px] text-zinc-400 truncate">
+                {{ activeSpace?.name || 'Ballroom ASTON' }} · {{ activeSpace?.floor_label || pass.hall_floor }}
+              </div>
+            </div>
+          </div>
+        </div>
+        <button
+          type="button"
+          class="px-3.5 py-2 rounded-full bg-white text-[#0A0D14] text-[10px] font-extrabold tracking-[0.1em] uppercase hover:bg-[#FFCB80] transition-colors shrink-0"
+          @click="drawerOpen = true"
+        >
+          Detail Meja
+        </button>
+      </div>
+
+      <!-- Compact Left / Bottom Detail Card -->
+      <aside
+        v-else
+        class="fixed z-25 left-3 right-3 bottom-[84px] md:right-auto md:left-5 md:top-20 md:bottom-auto md:w-[295px] max-h-[44vh] md:max-h-[calc(100vh-180px)] kestrel-glass rounded-3xl overflow-hidden flex flex-col shadow-2xl"
+      >
+        <div class="relative h-24 md:h-28 shrink-0 bg-[#111625] overflow-hidden">
+          <img
+            v-if="(activeSpace?.photo_url || '/ballroom_aston.jpg') && !drawerImgBroken"
+            :src="activeSpace?.photo_url || '/ballroom_aston.jpg'"
+            alt=""
+            class="w-full h-full object-cover"
+            @error="drawerImgBroken = true"
+          />
+          <div
+            v-else
+            class="absolute inset-0 bg-gradient-to-br from-[#2B1745] via-[#171C30] to-[#3B2618] flex items-center justify-center text-sm font-black text-[#FFCB80]"
+          >
+            {{ activeSpace?.name || 'BALLROOM' }}
+          </div>
+          <div class="absolute inset-0 bg-gradient-to-t from-[#0C0F16] via-transparent to-black/35"></div>
+          <button
+            type="button"
+            class="absolute top-2.5 right-2.5 w-7 h-7 rounded-full bg-black/65 hover:bg-white hover:text-[#0A0D14] text-white flex items-center justify-center transition-colors"
+            @click="drawerOpen = false"
+          >
+            <PhX :size="14" weight="bold" />
+          </button>
+          <span class="absolute bottom-2 left-3 px-2 py-0.5 rounded-full bg-black/70 border border-white/15 text-[9px] font-bold tracking-[0.13em] uppercase text-[#FFCB80]">
+            {{ activeSpace?.name || 'Ballroom ASTON' }} · {{ activeSpace?.floor_label || 'Lt. 2' }}
+          </span>
+        </div>
+
+        <div class="p-3.5 overflow-y-auto no-scrollbar flex-1 space-y-2.5 text-xs">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <div class="text-sm font-extrabold text-white">
+                {{ selectedBallroomPin?.title || pass.table_label || 'Area Ballroom' }}
+              </div>
+              <div class="text-[11px] text-zinc-400">
+                {{ selectedBallroomPin?.zone || selectedBallroomPin?.sub || 'Denah Lokasi Duduk' }}
+              </div>
+            </div>
+            <button
+              v-if="myBallroomPin && selectedBallroomPin?.id !== myBallroomPin.id"
+              type="button"
+              class="px-2.5 py-1 rounded-full bg-[#661190] text-[#FFCB80] text-[10px] font-extrabold shrink-0"
+              @click="selectedPinId = myBallroomPin.id"
+            >
+              Meja Saya
+            </button>
+          </div>
+
+          <div v-if="selectedTableInfo?.members?.length" class="space-y-1.5 pt-1 border-t border-white/10">
+            <div class="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+              Rekan Satu Meja ({{ selectedTableInfo.members.length }})
+            </div>
+            <div class="flex flex-wrap gap-1.5">
+              <span
+                v-for="mName in selectedTableInfo.members"
+                :key="mName"
+                class="px-2.5 py-1 rounded-full text-[11px] font-semibold flex items-center gap-1"
+                :class="
+                  mName === pass.full_name
+                    ? 'bg-[#661190] text-[#FFCB80] border border-[#FFCB80]/60 font-extrabold'
+                    : 'bg-white/8 text-zinc-200 border border-white/10'
+                "
+              >
+                <PhStar v-if="mName === pass.full_name" :size="11" weight="fill" />
+                {{ mName === pass.full_name ? `${mName} (Anda)` : mName }}
+              </span>
+            </div>
+          </div>
+          <div v-else class="text-[11px] text-zinc-400 pt-1 border-t border-white/10">
+            {{ selectedBallroomPin?.sub || `Meja Anda: ${pass.table_label || 'Sesuai Divisi'}` }}
+          </div>
+        </div>
+      </aside>
+    </template>
+
+    <!-- =======================================================================
+         MODE 3: KAMAR — 3D ROOM REVEAL & SWINGING DOOR
+         ======================================================================= -->
+    <template v-if="pass && mode === 'kamar'">
+      <!-- Bottom Floating Summary Pill when drawer closed -->
+      <div
+        v-if="!drawerOpen"
+        class="fixed bottom-[84px] sm:bottom-[90px] left-1/2 -translate-x-1/2 z-20 w-[calc(100vw-24px)] sm:w-auto sm:min-w-[400px] max-w-lg kestrel-glass rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-3 shadow-2xl"
+      >
+        <div class="min-w-0">
+          <button
+            type="button"
+            class="text-[10px] font-bold tracking-[0.14em] uppercase text-zinc-400 hover:text-white flex items-center gap-1 transition-colors"
+            @click="setMode('gedung')"
+          >
+            <PhArrowLeft :size="11" weight="bold" /> Gedung · Lantai {{ floor }}
+          </button>
+          <div v-if="!roomRevealed" class="flex items-center gap-2 mt-1">
+            <PhLockKey :size="18" weight="duotone" class="text-[#FFCB80] shrink-0" />
+            <div class="min-w-0">
+              <div class="text-xs font-extrabold text-white">Kamar Terkunci</div>
+              <div class="text-[11px] text-zinc-400">Dibuka pukul 16.50 WIB</div>
+            </div>
+          </div>
+          <div v-else class="flex items-baseline gap-2 mt-0.5">
+            <span class="text-lg font-black tabular-nums text-[#FFCB80] leading-none">
+              {{ selectedHotelRoom?.room_number || pass.room_number || '01' }}
+            </span>
+            <div class="min-w-0">
+              <div class="text-xs font-extrabold text-white truncate">
+                Kamar {{ selectedHotelRoom?.room_number || pass.room_number }}
+                <span v-if="selectedHotelRoom?.physical_room_number">
+                  · No. {{ selectedHotelRoom.physical_room_number }}
+                </span>
+              </div>
+              <div class="text-[11px] text-zinc-400 truncate">
+                {{
+                  selectedHotelRoom?.occupants?.length
+                    ? selectedHotelRoom.occupants.join(' & ')
+                    : selectedHotelRoom?.bed_type || 'Twin Bed'
+                }}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button
+            v-if="roomRevealed"
+            type="button"
+            class="px-3 py-2 rounded-full kestrel-glass-soft text-[#FFCB80] text-[10px] font-extrabold uppercase tracking-wider flex items-center gap-1 hover:border-[#FFCB80]/60 transition-colors"
+            @click="roomDoorOpen = !roomDoorOpen"
+          >
+            <PhDoorOpen :size="13" weight="duotone" />
+            {{ roomDoorOpen ? 'Tutup' : 'Buka' }}
+          </button>
+          <button
+            type="button"
+            class="px-3.5 py-2 rounded-full bg-white text-[#0A0D14] text-[10px] font-extrabold tracking-[0.1em] uppercase hover:bg-[#FFCB80] transition-colors"
+            @click="drawerOpen = true"
+          >
+            Detail
+          </button>
+        </div>
+      </div>
+
+      <!-- Compact Kamar Detail Card -->
+      <aside
+        v-else
+        class="fixed z-25 left-3 right-3 bottom-[84px] md:right-auto md:left-5 md:top-20 md:bottom-auto md:w-[295px] kestrel-glass rounded-3xl p-4 shadow-2xl space-y-3 text-xs"
+      >
+        <div class="flex items-start justify-between gap-2">
+          <div class="flex items-center gap-2.5">
+            <div class="w-9 h-9 rounded-2xl bg-[#911CCB]/30 text-[#FFCB80] flex items-center justify-center shrink-0">
+              <PhKey v-if="roomRevealed" :size="19" weight="duotone" />
+              <PhLockKey v-else :size="19" weight="duotone" />
+            </div>
+            <div>
+              <div class="text-[10px] font-bold uppercase tracking-wider text-[#FFCB80]">
+                Lantai {{ selectedHotelRoom?.floor_num || floor }}
+              </div>
+              <h2 class="text-sm font-extrabold text-white">
+                {{
+                  !roomRevealed
+                    ? 'Kamar Terkunci'
+                    : `Kamar ${selectedHotelRoom?.room_number || pass.room_number || '-'}`
+                }}
+                <span v-if="roomRevealed && selectedHotelRoom?.physical_room_number" class="text-[#FFCB80]">
+                  · No. {{ selectedHotelRoom.physical_room_number }}
+                </span>
+              </h2>
+            </div>
+          </div>
+          <button
+            type="button"
+            class="w-7 h-7 rounded-full bg-white/10 hover:bg-white hover:text-[#0A0D14] text-white flex items-center justify-center transition-colors"
+            @click="drawerOpen = false"
+          >
+            <PhX :size="14" weight="bold" />
+          </button>
+        </div>
+
+        <div v-if="!roomRevealed" class="p-3 rounded-2xl bg-white/6 border border-white/10 text-zinc-300 leading-relaxed">
+          Pembagian kamar dan teman sekamar dibuka pukul <strong class="text-[#FFCB80]">16.50 WIB</strong>.
+        </div>
+
+        <div v-else class="space-y-2.5 pt-1 border-t border-white/10">
+          <div class="flex items-center justify-between">
+            <span class="text-zinc-400 flex items-center gap-1.5">
+              <PhBed :size="15" weight="duotone" class="text-[#FFCB80]" /> Tipe Kasur
+            </span>
+            <span class="font-bold text-white">{{ selectedHotelRoom?.bed_type || pass.bed_type || 'Twin Bed' }}</span>
+          </div>
+
+          <div class="space-y-1">
+            <div class="text-zinc-400 flex items-center gap-1.5">
+              <PhUsersThree :size="15" weight="duotone" class="text-[#FFCB80]" /> Penghuni Kamar
+            </div>
+            <div class="flex flex-wrap gap-1.5">
+              <span
+                v-for="occ in (selectedHotelRoom?.occupants?.length ? selectedHotelRoom.occupants : [pass.full_name, ...(pass.roommates || [])])"
+                :key="occ"
+                class="px-2.5 py-1 rounded-full text-[11px] font-bold"
+                :class="
+                  occ === pass.full_name
+                    ? 'bg-[#661190] text-[#FFCB80] border border-[#FFCB80]/60'
+                    : 'bg-white/10 text-white'
+                "
+              >
+                {{ occ === pass.full_name ? `${occ} (Anda)` : occ }}
+              </span>
+            </div>
+            <div
+              v-if="(selectedHotelRoom?.children_count || 0) > 0"
+              class="text-[11px] text-zinc-400"
+            >
+              + {{ selectedHotelRoom?.children_count }} anak
+            </div>
+          </div>
+
+          <div class="p-2.5 rounded-2xl bg-white/6 border border-white/10 flex items-center justify-between">
+            <span class="text-zinc-400 font-semibold">Status Kunci</span>
+            <span
+              v-if="(selectedHotelRoom?.status || pass.room_handover?.status) === 'HANDED_OVER'"
+              class="text-emerald-400 font-extrabold"
+            >
+              Dipegang {{ selectedHotelRoom?.picked_up_by_name || pass.room_handover?.picked_up_by_name }}
+            </span>
+            <span
+              v-else-if="(selectedHotelRoom?.status || pass.room_handover?.status) === 'RETURNED'"
+              class="text-purple-300 font-extrabold"
+            >
+              Sudah Dikembalikan
+            </span>
+            <span v-else class="text-[#FFCB80] font-extrabold">
+              Belum Diambil
+            </span>
+          </div>
+
+          <div class="flex items-center gap-2 pt-0.5">
+            <button
+              type="button"
+              class="flex-1 py-2 rounded-full bg-white text-[#0A0D14] text-[10px] font-extrabold uppercase tracking-wider hover:bg-[#FFCB80] flex items-center justify-center gap-1.5 transition-colors"
+              @click="roomDoorOpen = !roomDoorOpen"
+            >
+              <PhDoorOpen :size="14" weight="bold" />
+              {{ roomDoorOpen ? 'Tutup Pintu 3D' : 'Buka Pintu 3D' }}
+            </button>
+            <button
+              v-if="pass.room_number && selectedPinId !== `R${pass.room_number}`"
+              type="button"
+              class="px-3 py-2 rounded-full bg-[#661190] text-[#FFCB80] text-[10px] font-extrabold uppercase tracking-wider"
+              @click="jumpToMyRoom"
+            >
+              Kamar Saya
+            </button>
+          </div>
+        </div>
+      </aside>
+    </template>
+
+    <!-- =======================================================================
+         MODE 4: STARTING KIT — COMPACT ROBLOX OUTFIT & CHECKLIST PANEL
+         (Never blocks the 3D Roblox Character on narrow or mobile screens!)
+         ======================================================================= -->
+    <aside
+      v-if="pass && mode === 'kit'"
+      class="fixed z-25 left-3 right-3 bottom-[84px] md:right-auto md:left-5 md:top-20 md:bottom-auto md:w-[285px] kestrel-glass rounded-3xl p-3.5 shadow-2xl space-y-2.5 text-xs"
+    >
+      <div class="flex items-center justify-between gap-2">
+        <div class="min-w-0">
+          <div class="text-[10px] font-extrabold tracking-[0.14em] uppercase text-[#FFCB80] flex items-center gap-1">
+            <PhBagSimple :size="13" weight="duotone" />
+            Starting Kit · {{ kitCheckedCount }}/{{ kitItems.length }}
+          </div>
+          <div class="text-sm font-extrabold text-white truncate">
+            {{ OUTFIT_LABELS[kitOutfit] }}
+          </div>
+        </div>
+        <div class="flex items-center gap-1 shrink-0">
+          <button
+            type="button"
+            title="Yel-Yel BRIGHT"
+            class="p-2 rounded-full bg-white/10 hover:bg-white/20 text-[#FFCB80] transition-colors"
+            @click="showYelYel = !showYelYel"
+          >
+            <PhMusicNotes :size="14" weight="duotone" />
+          </button>
+          <button
+            type="button"
+            class="px-2.5 py-1.5 rounded-full bg-white text-[#0A0D14] text-[10px] font-extrabold uppercase tracking-wider hover:bg-[#FFCB80] flex items-center gap-1 transition-colors"
+            @click="waveTrigger++"
+          >
+            <PhHandWaving :size="13" weight="bold" />
+            Sapa
+          </button>
+        </div>
+      </div>
+
+      <!-- Optional Yel-Yel Lyrics Popover -->
+      <Transition name="elok-reveal">
+        <div
+          v-if="showYelYel"
+          class="p-2.5 rounded-2xl bg-[#661190]/85 border border-[#FFCB80]/30 text-[11px] text-white space-y-1"
+        >
+          <div class="font-extrabold text-[#FFCB80]">Yel-Yel BRIGHT</div>
+          <p class="leading-relaxed text-zinc-100">
+            {{ eventStore.info?.yel_yel_lyrics || 'ELOK 2027 — XPANSION!' }}
+          </p>
+        </div>
+      </Transition>
+
+      <!-- Dress Code Switcher -->
+      <div class="grid grid-cols-3 gap-1 bg-white/6 p-1 rounded-full border border-white/10">
+        <button
+          v-for="oKey in OUTFIT_KEYS"
+          :key="oKey"
+          type="button"
+          class="py-1.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider transition-all"
+          :class="
+            kitOutfit === oKey
+              ? 'bg-white text-[#0A0D14] shadow-sm'
+              : 'text-zinc-300 hover:text-white'
+          "
+          @click="kitOutfit = oKey"
+        >
+          {{ oKey }}
+        </button>
+      </div>
+
+      <!-- Compact Scrollable Checklist (max-h-[16vh] on mobile so 3D character stays 100% visible!) -->
+      <div class="space-y-1 max-h-[15vh] md:max-h-[220px] overflow-y-auto no-scrollbar pr-0.5">
+        <label
+          v-for="item in kitItems"
+          :key="item.id"
+          class="flex items-center gap-2.5 px-2.5 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/8 cursor-pointer select-none transition-colors"
+          @mouseenter="kitHighlight = item.part"
+          @mouseleave="kitHighlight = ''"
+        >
+          <input
+            type="checkbox"
+            :checked="Boolean(checkedMap[item.id])"
+            class="accent-[#FFCB80] w-3.5 h-3.5 rounded shrink-0"
+            @change="toggleChecklist(item)"
+          />
+          <span
+            class="text-[11px] truncate flex-1"
+            :class="checkedMap[item.id] ? 'line-through text-zinc-500' : 'text-zinc-100 font-medium'"
+          >
+            {{ item.label }}
+          </span>
+        </label>
+      </div>
+    </aside>
+
+    <!-- ERROR STATE OVERLAY -->
+    <div
+      v-if="!pass && loadErr"
+      class="fixed inset-0 z-30 flex items-center justify-center p-4"
+    >
+      <div class="w-full max-w-xs kestrel-glass rounded-3xl p-5 text-center space-y-3 shadow-2xl">
+        <div class="w-11 h-11 mx-auto rounded-2xl bg-[#911CCB]/30 text-[#FFCB80] flex items-center justify-center">
+          <PhWifiSlash :size="22" weight="duotone" />
+        </div>
+        <h2 class="text-sm font-extrabold text-white">Gagal Memuat</h2>
+        <p class="text-xs text-zinc-400">{{ loadErr }}</p>
+        <button
+          type="button"
+          :disabled="loadingPass"
+          class="px-4 py-2 rounded-full bg-white text-[#0A0D14] text-xs font-extrabold inline-flex items-center gap-1.5 disabled:opacity-60"
+          @click="loadPass"
+        >
+          <PhArrowClockwise :size="14" weight="bold" :class="loadingPass ? 'animate-spin' : ''" />
+          {{ loadingPass ? 'Memuat…' : 'Coba Lagi' }}
+        </button>
+      </div>
     </div>
   </div>
 </template>

@@ -218,3 +218,37 @@ type MaterialItem struct {
 	UploadedBy   string `json:"uploaded_by"`
 	CreatedAt    string `json:"created_at"`
 }
+
+type VenuePin struct {
+	ID         string  `json:"id"`
+	Code       string  `json:"code"`
+	Title      string  `json:"title"`
+	Sub        string  `json:"sub"`
+	Zone       string  `json:"zone"`
+	TableLabel string  `json:"table_label"`
+	X          float64 `json:"x"`
+	Y          float64 `json:"y"`
+	Z          float64 `json:"z"`
+}
+
+type VenueKitItem struct {
+	ID    string `json:"id"`
+	Label string `json:"label"`
+	Part  string `json:"part"` // "shirt" | "pants" | "lanyard" | "shoes" | "bag"
+}
+
+type VenueSpace struct {
+	ID           int64          `json:"id"`
+	Name         string         `json:"name"`
+	SourceType   string         `json:"source_type"` // "TEMPLATE" | "GLB" | "PHOTO"
+	LayoutType   string         `json:"layout_type"` // "ushape" | "round" | "class"
+	SeatCapacity int            `json:"seat_capacity"`
+	FloorLabel   string         `json:"floor_label"`
+	ModelURL     string         `json:"model_url"`
+	PhotoURL     string         `json:"photo_url"`
+	Pins         []VenuePin     `json:"pins"`
+	KitItems     []VenueKitItem `json:"kit_items"`
+	IsActive     bool           `json:"is_active"`
+	CreatedAt    string         `json:"created_at,omitempty"`
+	UpdatedAt    string         `json:"updated_at,omitempty"`
+}

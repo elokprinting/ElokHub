@@ -235,25 +235,24 @@ onUnmounted(() => {
   <div class="min-h-[100dvh] elok-grid-bg text-[#2B0942] px-4 sm:px-6 lg:px-8 pt-4 sm:pt-7 pb-safe-dock">
     <div class="max-w-5xl mx-auto space-y-4">
       <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
-        <div>
-          <div class="text-[11px] font-extrabold tracking-wider uppercase text-[#911CCB]">INTERAKSI &amp; CATATAN</div>
-          <h1 class="text-lg sm:text-xl font-extrabold text-[#2B0942]">Live Quiz Recall &amp; Resolusi</h1>
+        <div style="--d: 0ms" class="elok-card-in">
+          <h1 class="text-lg sm:text-xl font-extrabold text-[#2B0942]">Quiz &amp; Catatan</h1>
         </div>
 
-        <div class="grid grid-cols-2 md:w-[320px] gap-1.5 p-1 rounded-2xl bg-white border border-[#DCDFF2] shadow-xs">
+        <div style="--d: 80ms" class="elok-card-in grid grid-cols-2 md:w-[320px] gap-1.5 p-1 rounded-2xl bg-white border border-[#DCDFF2] shadow-xs">
           <button
             @click="activeTab = 'quiz'"
             class="py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all"
             :class="activeTab === 'quiz' ? 'elok-purple-grad text-white shadow-xs' : 'text-[#6B5B7B]'"
           >
-            <PhTrophy weight="duotone" class="w-4 h-4" /> Quiz Recall
+            <PhTrophy weight="duotone" class="w-4 h-4" /> Quiz
           </button>
           <button
             @click="activeTab = 'notes'"
             class="py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all"
             :class="activeTab === 'notes' ? 'elok-purple-grad text-white shadow-xs' : 'text-[#6B5B7B]'"
           >
-            <PhNotePencil weight="duotone" class="w-4 h-4" /> Catatan &amp; Resolusi
+            <PhNotePencil weight="duotone" class="w-4 h-4" /> Catatan
           </button>
         </div>
       </div>
@@ -268,12 +267,12 @@ onUnmounted(() => {
           key="qz-idle"
           class="p-6 rounded-2xl bg-white border border-[#DCDFF2] text-center space-y-2.5 shadow-xs"
         >
-          <div class="w-12 h-12 rounded-2xl bg-[#F3E8FF] text-[#661190] flex items-center justify-center mx-auto">
+          <div class="elok-float w-12 h-12 rounded-2xl bg-[#F3E8FF] text-[#661190] flex items-center justify-center mx-auto">
             <PhTrophy weight="duotone" class="w-6 h-6" />
           </div>
-          <h2 class="text-sm font-extrabold">Menunggu Quiz Recall Dimulai</h2>
+          <h2 class="text-sm font-extrabold">Menunggu Quiz</h2>
           <p class="text-xs text-[#6B5B7B]">
-            Operator &amp; MC akan membuka soal di layar utama. Pilihan jawaban otomatis muncul di sini saat ronde dimulai!
+            Soal akan muncul otomatis saat dimulai.
           </p>
         </div>
 
@@ -289,7 +288,10 @@ onUnmounted(() => {
             >
               {{ quizData.state.status === 'QUESTION_OPEN' ? 'SOAL DIBUKA' : 'KUNCI JAWABAN' }}
             </span>
-            <span class="px-2.5 py-1 rounded-full bg-[#F3E8FF] text-[#661190] font-bold flex items-center gap-1 tabular-nums">
+            <span
+              class="px-2.5 py-1 rounded-full bg-[#F3E8FF] text-[#661190] font-bold flex items-center gap-1 tabular-nums"
+              :class="quizData.state.status === 'QUESTION_OPEN' && !quizTimeUp && remainingSec <= 5 ? 'animate-pulse' : ''"
+            >
               <PhTimer weight="duotone" class="w-3.5 h-3.5" /> {{ remainingSec }}d
             </span>
           </div>
@@ -300,11 +302,12 @@ onUnmounted(() => {
 
           <div class="space-y-2">
             <button
-              v-for="opt in (['A', 'B', 'C', 'D'] as const)"
+              v-for="(opt, optIdx) in (['A', 'B', 'C', 'D'] as const)"
               :key="opt"
+              :style="{ '--d': `${120 + optIdx * 70}ms` }"
               @click="sendQuizAnswer(opt)"
               :disabled="quizData.state.status !== 'QUESTION_OPEN' || Boolean(quizData.my_answer) || submittingAns || quizTimeUp"
-              class="w-full text-left p-3 rounded-2xl border text-xs font-bold flex items-center justify-between gap-2.5 transition-all"
+              class="elok-card-in w-full text-left p-3 rounded-2xl border text-xs font-bold flex items-center justify-between gap-2.5 transition-all"
               :class="{
                 'elok-purple-grad text-white border-transparent shadow-sm': quizData.my_answer === opt && quizData.state.status === 'QUESTION_OPEN',
                 'bg-emerald-50 border-emerald-400 text-emerald-900': quizData.state.status === 'ANSWER_REVEALED' && quizData.active_question.correct_option === opt,
@@ -326,15 +329,15 @@ onUnmounted(() => {
                   {{ quizData.active_question[`option_${opt.toLowerCase()}` as 'option_a' | 'option_b' | 'option_c' | 'option_d'] }}
                 </span>
               </span>
-              <PhCheckCircle weight="duotone" v-if="quizData.my_answer === opt" class="w-4 h-4 shrink-0" />
+              <PhCheckCircle weight="duotone" v-if="quizData.my_answer === opt" class="elok-pop-in w-4 h-4 shrink-0" />
             </button>
           </div>
 
-          <p v-if="quizData.my_answer" class="text-xs font-bold text-[#661190] text-center">
-            Jawaban Anda ({{ quizData.my_answer }}) sudah terkunci!
+          <p v-if="quizData.my_answer" class="elok-pop-in text-xs font-bold text-[#661190] text-center">
+            Jawaban terkirim ({{ quizData.my_answer }})
           </p>
           <p v-else-if="quizTimeUp" class="text-xs font-bold text-amber-700 text-center">
-            Waktu menjawab sudah habis. Tunggu kunci jawaban di layar utama.
+            Waktu habis.
           </p>
           <p v-if="ansMsg" class="text-xs text-rose-600 font-semibold text-center">{{ ansMsg }}</p>
         </div>
@@ -350,6 +353,7 @@ onUnmounted(() => {
           <h3 class="text-sm font-bold text-[#2B0942] flex items-center gap-2">
             <PhTrophy weight="duotone" class="w-4 h-4 text-[#911CCB]" /> Klasemen Sementara
           </h3>
+          <TransitionGroup tag="div" name="elok-list" class="relative space-y-2.5">
           <div
             v-for="row in quizData.leaderboard"
             :key="row.participant_id"
@@ -364,12 +368,15 @@ onUnmounted(() => {
                 <div class="text-[11px] text-[#6B5B7B]">{{ row.division }}</div>
               </div>
             </div>
-            <span class="font-extrabold text-[#661190]">{{ row.total_score }} pts</span>
+            <Transition name="elok-swap" mode="out-in">
+              <span :key="row.total_score" class="font-extrabold text-[#661190]">{{ row.total_score }} pts</span>
+            </Transition>
           </div>
+          </TransitionGroup>
         </div>
         <div
           v-else-if="quizData.state.status === 'LEADERBOARD'"
-          class="md:col-span-5 p-5 rounded-2xl bg-white border border-[#DCDFF2] text-center text-xs text-[#6B5B7B] shadow-xs"
+          class="elok-card-in md:col-span-5 p-5 rounded-2xl bg-white border border-[#DCDFF2] text-center text-xs text-[#6B5B7B] shadow-xs"
         >
           <PhTrophy weight="duotone" class="w-6 h-6 text-[#911CCB] mx-auto mb-1.5 opacity-60" />
           <div class="font-bold text-[#2B0942]">Klasemen Sementara</div>
@@ -398,31 +405,38 @@ onUnmounted(() => {
             {{ quizLoading ? 'Memuat…' : 'Coba Lagi' }}
           </button>
         </template>
-        <p v-else class="text-xs text-[#6B5B7B]">Memuat quiz…</p>
+        <div v-else class="space-y-2.5" aria-label="Memuat quiz">
+          <div class="elok-skeleton h-4 w-1/3 mx-auto rounded-full"></div>
+          <div class="elok-skeleton h-10 rounded-2xl"></div>
+          <div class="elok-skeleton h-10 rounded-2xl"></div>
+          <p class="text-xs text-[#6B5B7B]">Memuat quiz…</p>
+        </div>
       </div>
 
       <!-- NOTES & RESOLUTION TAB -->
       <div v-else-if="activeTab === 'notes'" key="qz-notes" class="space-y-4">
-        <div
-          v-if="noteMsg"
-          class="p-3 rounded-xl border text-xs font-bold"
-          :class="noteIsError ? 'bg-rose-50 border-rose-200 text-rose-800' : 'bg-emerald-50 border-emerald-200 text-emerald-800'"
-        >
-          {{ noteMsg }}
-        </div>
+        <Transition name="elok-reveal">
+          <div
+            v-if="noteMsg"
+            class="p-3 rounded-xl border text-xs font-bold"
+            :class="noteIsError ? 'bg-rose-50 border-rose-200 text-rose-800' : 'bg-emerald-50 border-emerald-200 text-emerald-800'"
+          >
+            {{ noteMsg }}
+          </div>
+        </Transition>
 
         <div class="grid grid-cols-1 md:grid-cols-12 gap-4 items-start">
         <!-- Resolution 2027 Card -->
-        <div class="md:col-span-5 p-4 sm:p-5 rounded-2xl elok-deep-grad text-white space-y-3 shadow-md">
+        <div style="--d: 40ms" class="elok-card-in elok-sheen md:col-span-5 p-4 sm:p-5 rounded-2xl elok-deep-grad text-white space-y-3 shadow-md">
           <div class="flex items-center gap-2 text-xs font-bold text-[#FDE68A]">
             <PhSparkle weight="duotone" class="w-4 h-4" />
-            KARTU RESOLUSI &amp; KOMITMEN 2027
+            Resolusi 2027
           </div>
           <textarea
             v-model="resolutionContent"
             rows="3"
             maxlength="240"
-            placeholder="Tulis 1 kalimat resolusi atau komitmen terbaik Anda untuk Elok 2027..."
+            placeholder="Tulis resolusi Anda untuk 2027..."
             class="w-full p-3 rounded-xl bg-white/15 border border-white/20 text-xs text-white placeholder-white/60 focus:outline-none"
           ></textarea>
           <button
@@ -430,21 +444,21 @@ onUnmounted(() => {
             :disabled="savingNote"
             class="w-full py-2.5 rounded-xl bg-[#F5CB5C] text-[#2B0942] text-xs font-extrabold flex items-center justify-center gap-1.5"
           >
-            <PhPaperPlaneRight weight="duotone" class="w-4 h-4" /> Kirim ke Dinding Resolusi
+            <PhPaperPlaneRight weight="duotone" class="w-4 h-4" /> Kirim Resolusi
           </button>
         </div>
 
         <!-- Personal Recall Notes -->
-        <div class="md:col-span-7 p-4 sm:p-5 rounded-2xl bg-white border border-[#DCDFF2] space-y-3 text-xs shadow-xs">
+        <div style="--d: 120ms" class="elok-card-in md:col-span-7 p-4 sm:p-5 rounded-2xl bg-white border border-[#DCDFF2] space-y-3 text-xs shadow-xs">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <h2 class="text-sm font-bold text-[#2B0942]">Catatan Poin Sesi (Bekal Quiz Recall)</h2>
+            <h2 class="text-sm font-bold text-[#2B0942]">Catatan Sesi</h2>
             <button
               v-if="sessionNotesList.length || resolutionContent.trim()"
               type="button"
               @click="downloadNotesTxt"
               class="px-2.5 py-1.5 rounded-lg bg-[#F3E8FF] text-[#661190] font-bold flex items-center gap-1 text-[11px]"
             >
-              <PhDownloadSimple weight="bold" class="w-3.5 h-3.5" /> Unduh .TXT
+              <PhDownloadSimple weight="bold" class="w-3.5 h-3.5" /> Unduh
             </button>
           </div>
           <select v-model="sessionRef" class="w-full p-2.5 rounded-xl border border-[#DCDFF2] bg-[#F4F2FA] font-semibold">
@@ -466,7 +480,7 @@ onUnmounted(() => {
               :disabled="savingNote"
               class="flex-1 py-2.5 rounded-xl elok-purple-grad text-white font-bold"
             >
-              {{ editingNoteId !== null ? 'Perbarui Catatan' : 'Simpan Catatan Pribadi' }}
+              {{ editingNoteId !== null ? 'Perbarui' : 'Simpan Catatan' }}
             </button>
             <button
               v-if="editingNoteId !== null"
@@ -478,7 +492,7 @@ onUnmounted(() => {
             </button>
           </div>
 
-          <div v-if="sessionNotesList.length" class="pt-2 space-y-2 border-t border-[#DCDFF2]">
+          <TransitionGroup v-if="sessionNotesList.length" tag="div" name="elok-list" class="relative pt-2 space-y-2 border-t border-[#DCDFF2]">
             <div v-for="n in sessionNotesList" :key="n.id" class="p-2.5 rounded-xl bg-[#F4F2FA] flex items-start justify-between gap-2">
               <div class="min-w-0 flex-1">
                 <div class="font-bold text-[#661190]">{{ n.session_ref }}</div>
@@ -503,7 +517,7 @@ onUnmounted(() => {
                 </button>
               </div>
             </div>
-          </div>
+          </TransitionGroup>
         </div>
         </div>
       </div>

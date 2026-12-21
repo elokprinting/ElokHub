@@ -306,3 +306,75 @@ export interface QuizPayload {
   /** Server clock at response time (ms since epoch). */
   server_now_ms?: number
 }
+
+export interface VenuePin {
+  id: string
+  code: string
+  title: string
+  sub: string
+  zone: string
+  table_label: string
+  x: number
+  y: number
+  z: number
+}
+
+export type VenueKitPart = 'shirt' | 'pants' | 'lanyard' | 'shoes' | 'bag'
+
+export interface VenueKitItem {
+  id: string
+  label: string
+  part: VenueKitPart
+}
+
+export interface VenueSpace {
+  id: number
+  name: string
+  source_type: 'TEMPLATE' | 'GLB' | 'PHOTO'
+  layout_type: 'ushape' | 'round' | 'class'
+  seat_capacity: number
+  floor_label: string
+  model_url: string
+  photo_url: string
+  pins: VenuePin[]
+  kit_items: VenueKitItem[]
+  is_active: boolean
+  created_at?: string
+  updated_at?: string
+}
+
+export interface VenueSeatingTable {
+  table_label: string
+  divisions: string[]
+  members: string[]
+}
+
+export interface VenueHotelRoom {
+  room_number: string
+  floor_num: number
+  locked: boolean
+  physical_room_number?: string
+  bed_type?: string
+  children_count?: number
+  status?: 'WAITING' | 'HANDED_OVER' | 'RETURNED'
+  picked_up_by_name?: string
+  is_mine?: boolean
+  occupants?: string[]
+  divisions?: string[]
+}
+
+export interface PublicVenue3DPayload {
+  venue_name: string
+  room_revealed: boolean
+  total_participants: number
+  total_rooms: number
+  active_space: VenueSpace | null
+  seating_tables: VenueSeatingTable[]
+  hotel_rooms: VenueHotelRoom[]
+  my_profile: {
+    full_name: string
+    division: string
+    table_label: string
+    room_number: string | null
+  } | null
+}

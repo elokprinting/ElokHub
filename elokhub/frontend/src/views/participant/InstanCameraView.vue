@@ -128,7 +128,7 @@ onMounted(async () => {
     style="padding-bottom: max(1.5rem, env(safe-area-inset-bottom, 1.5rem))"
   >
     <!-- Top Bar -->
-    <div class="max-w-md md:max-w-2xl w-full mx-auto flex items-center justify-between">
+    <div style="--d: 0ms" class="elok-card-in max-w-md md:max-w-2xl w-full mx-auto flex items-center justify-between">
       <button
         @click="router.push('/')"
         class="w-10 h-10 rounded-full bg-white/10 flex items-center justify-center hover:bg-white/20"
@@ -138,26 +138,26 @@ onMounted(async () => {
       </button>
 
       <div class="text-center">
-        <div class="text-[10px] font-bold uppercase tracking-[0.2em] text-[#AF6CDA]">ELOK INSTAN</div>
-        <h1 class="text-sm font-extrabold tracking-wide">Bagikan Momen</h1>
+        <h1 class="text-sm font-extrabold tracking-wide">Instan</h1>
       </div>
 
       <div class="flex items-center gap-2">
         <button
           @click="router.push('/galeri?tab=bank')"
           class="w-10 h-10 rounded-xl bg-white/10 flex items-center justify-center hover:bg-white/20"
-          title="Bank Foto Semua Peserta"
+          title="Arsip Foto"
         >
           <PhSquaresFour weight="duotone" class="w-5 h-5" />
         </button>
         <button
           @click="router.push('/galeri')"
           class="relative w-10 h-10 rounded-full elok-purple-grad flex items-center justify-center shadow-md"
-          title="Feed Instagram & Galeri"
+          title="Galeri"
         >
           <PhImages weight="duotone" class="w-4 h-4" />
           <span
-            class="absolute -top-1.5 -right-1.5 px-1.5 py-0.5 rounded-full bg-[#FB4E6B] text-[10px] font-extrabold leading-none"
+            :key="eventStore.photos.length"
+            class="elok-pop-in absolute -top-1.5 -right-1.5 px-1.5 py-0.5 rounded-full bg-[#FB4E6B] text-[10px] font-extrabold leading-none"
           >
             {{ eventStore.photos.length }}
           </span>
@@ -168,7 +168,8 @@ onMounted(async () => {
     <!-- Center Squircle Viewfinder / Preview -->
     <div class="max-w-md md:max-w-2xl w-full mx-auto flex flex-col items-center justify-center my-3 space-y-3">
       <div
-        class="relative w-72 h-72 sm:w-80 sm:h-80 md:w-96 md:h-96 rounded-[48px] overflow-hidden border-2 border-[#AF6CDA]/55 bg-[#171222] shadow-[0_0_55px_rgba(145,28,203,0.3)] flex items-center justify-center"
+        style="--d: 100ms"
+        class="elok-card-in relative w-72 h-72 sm:w-80 sm:h-80 md:w-96 md:h-96 rounded-[48px] overflow-hidden border-2 border-[#AF6CDA]/55 bg-[#171222] shadow-[0_0_55px_rgba(145,28,203,0.3)] flex items-center justify-center"
       >
         <video
           v-show="!capturedUrl"
@@ -200,7 +201,7 @@ onMounted(async () => {
           v-if="cam.countdownSec.value > 0"
           class="absolute inset-0 z-20 bg-black/50 backdrop-blur-xs flex items-center justify-center text-6xl font-black text-[#FDE68A]"
         >
-          {{ cam.countdownSec.value }}
+          <span :key="cam.countdownSec.value" class="elok-pop-in">{{ cam.countdownSec.value }}</span>
         </div>
 
         <!-- Fallback notice if camera blocked -->
@@ -214,14 +215,16 @@ onMounted(async () => {
             @click="fileInputEl?.click()"
             class="px-4 py-2.5 rounded-xl elok-purple-grad text-xs font-bold flex items-center gap-1.5"
           >
-            <PhImages weight="duotone" class="w-4 h-4" /> Pilih Foto dari Galeri HP
+            <PhImages weight="duotone" class="w-4 h-4" /> Dari Galeri
           </button>
         </div>
       </div>
 
-      <div v-if="errMsg" class="text-xs text-rose-400 font-semibold text-center px-4">
-        {{ errMsg }}
-      </div>
+      <Transition name="elok-reveal">
+        <div v-if="errMsg" class="text-xs text-rose-400 font-semibold text-center px-4">
+          {{ errMsg }}
+        </div>
+      </Transition>
 
       <!-- Caption Input after capture -->
       <Transition name="elok-tab">
@@ -230,7 +233,7 @@ onMounted(async () => {
             v-model="caption"
             maxlength="80"
             type="text"
-            placeholder="Tulis caption momen untuk Feed Instagram..."
+            placeholder="Tulis caption..."
             class="w-full px-3.5 py-2.5 rounded-2xl bg-white/10 border border-white/15 text-xs text-white placeholder-white/50 focus:outline-none focus:border-[#AF6CDA]"
           />
           <div class="flex gap-2">
@@ -246,7 +249,7 @@ onMounted(async () => {
               class="flex-1 py-2.5 px-4 rounded-2xl elok-purple-grad text-xs font-bold flex items-center justify-center gap-1.5 shadow-lg disabled:opacity-60"
             >
               <PhPaperPlaneRight weight="duotone" class="w-4 h-4" />
-              {{ uploading ? 'Mengirim...' : 'Posting ke Feed' }}
+              {{ uploading ? 'Mengirim...' : 'Posting' }}
             </button>
           </div>
         </div>
@@ -254,7 +257,8 @@ onMounted(async () => {
     </div>
 
     <!-- Bottom Controls + Horizontal Instagram-Style Tag Strip (No Native Dropdown) -->
-    <div class="max-w-md md:max-w-xl w-full mx-auto flex flex-col items-center space-y-4">
+    <div style="--d: 180ms" class="elok-card-in max-w-md md:max-w-xl w-full mx-auto flex flex-col items-center space-y-4">
+      <Transition name="elok-reveal">
       <div v-if="!capturedUrl" class="flex items-center justify-center gap-6">
         <button
           @click="cam.timerEnabled.value = !cam.timerEnabled.value"
@@ -281,6 +285,7 @@ onMounted(async () => {
           <PhArrowsClockwise weight="bold" class="w-5 h-5" />
         </button>
       </div>
+      </Transition>
 
       <input
         ref="fileInputEl"
@@ -294,14 +299,14 @@ onMounted(async () => {
       <div class="w-full space-y-2">
         <div class="flex items-center justify-between px-1 text-[11px] text-white/65">
           <span class="flex items-center gap-1 font-semibold">
-            <PhSparkle weight="duotone" class="w-3.5 h-3.5 text-[#FDE68A]" /> Tag Momen Posting
+            <PhSparkle weight="duotone" class="w-3.5 h-3.5 text-[#FDE68A]" /> Momen
           </span>
           <button
             v-if="!capturedUrl"
             @click="fileInputEl?.click()"
             class="text-[#E9D5FF] font-bold flex items-center gap-1 hover:text-white"
           >
-            <PhImages weight="duotone" class="w-3.5 h-3.5" /> Ambil dari Galeri HP
+            <PhImages weight="duotone" class="w-3.5 h-3.5" /> Dari Galeri
           </button>
         </div>
 

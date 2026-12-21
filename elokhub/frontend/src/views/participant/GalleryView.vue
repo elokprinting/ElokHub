@@ -185,7 +185,7 @@ function handlePhotoTap(ph: PhotoItem) {
     burstPhotoId.value = ph.id
     window.setTimeout(() => {
       if (burstPhotoId.value === ph.id) burstPhotoId.value = null
-    }, 880)
+    }, 1180)
     sendReaction(ph.id, 'HEART')
     lastTapTime = 0
     return
@@ -225,7 +225,7 @@ async function spotlightToWall(ph: PhotoItem) {
     if (wallToastTimer) clearTimeout(wallToastTimer)
     wallToastTimer = window.setTimeout(() => {
       wallToastMsg.value = ''
-    }, 3600)
+    }, 5000)
   }
 }
 
@@ -329,16 +329,15 @@ onMounted(async () => {
       <!-- Responsive Header + 3 Mode Tabs -->
       <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
         <!-- Instagram-Style Sticky Top App Header -->
-        <header class="flex items-center justify-between gap-3 px-1">
+        <header style="--d: 0ms" class="elok-card-in flex items-center justify-between gap-3 px-1">
           <div class="min-w-0">
-            <div class="text-[10px] font-extrabold tracking-[0.18em] uppercase text-[#911CCB]">ELOK 2027 · MOMENTS</div>
-            <h1 class="text-xl sm:text-2xl font-black tracking-tight text-[#2B0942] truncate">Galeri &amp; Bank Foto</h1>
+            <h1 class="text-xl sm:text-2xl font-black tracking-tight text-[#2B0942] truncate">Galeri</h1>
           </div>
           <div class="flex items-center gap-1.5 shrink-0">
             <button
               @click="router.push('/instan')"
               class="px-3 py-2 rounded-xl elok-purple-grad text-white text-xs font-bold flex items-center gap-1.5 shadow-xs"
-              title="Posting Foto Instan"
+              title="Posting Foto"
             >
               <PhCamera weight="duotone" class="w-4 h-4" /> Posting
             </button>
@@ -347,22 +346,22 @@ onMounted(async () => {
               :href="eventStore.info.gdrive_documentation_url"
               target="_blank"
               class="px-2.5 py-2 rounded-xl bg-white border border-[#DCDFF2] text-xs font-bold text-[#661190] flex items-center gap-1 shadow-xs"
-              title="Folder Google Drive Utama"
+              title="Google Drive"
             >
               <PhArrowSquareOut weight="bold" class="w-3.5 h-3.5" /> Drive
             </a>
           </div>
         </header>
 
-        <!-- 3 Mode Tabs (Feed IG · Bank Foto · Photobooth) -->
-        <div class="grid grid-cols-3 md:w-[380px] gap-1.5 p-1 rounded-2xl bg-white border border-[#DCDFF2] shadow-xs shrink-0">
+        <!-- 3 Mode Tabs -->
+        <div style="--d: 80ms" class="elok-card-in grid grid-cols-3 md:w-[380px] gap-1.5 p-1 rounded-2xl bg-white border border-[#DCDFF2] shadow-xs shrink-0">
           <button
             @click="viewMode = 'feed'"
             class="py-2.5 px-2 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 transition-all"
             :class="viewMode === 'feed' ? 'elok-purple-grad text-white shadow-xs' : 'text-[#6B5B7B]'"
           >
             <PhImages weight="duotone" class="w-4 h-4 shrink-0" />
-            <span>Feed IG</span>
+            <span>Feed</span>
           </button>
           <button
             @click="viewMode = 'bank'"
@@ -370,7 +369,7 @@ onMounted(async () => {
             :class="viewMode === 'bank' ? 'elok-purple-grad text-white shadow-xs' : 'text-[#6B5B7B]'"
           >
             <PhSquaresFour weight="duotone" class="w-4 h-4 shrink-0" />
-            <span>Bank Foto</span>
+            <span>Arsip</span>
           </button>
           <button
             @click="viewMode = 'photobooth'"
@@ -387,7 +386,7 @@ onMounted(async () => {
       <Transition name="elok-tab" mode="out-in">
       <div v-if="viewMode === 'feed'" key="ig-feed" class="space-y-3.5">
         <!-- Instagram Stories / Highlights Ring Bar -->
-        <div class="bg-white rounded-3xl border border-[#DCDFF2] px-3 py-3 shadow-xs">
+        <div style="--d: 60ms" class="elok-card-in bg-white rounded-3xl border border-[#DCDFF2] px-3 py-3 shadow-xs">
           <div class="flex items-start gap-3 overflow-x-auto no-scrollbar">
             <button
               v-for="cat in storyCategories"
@@ -434,7 +433,9 @@ onMounted(async () => {
           v-if="feedPhotos.length === 0"
           class="p-8 rounded-3xl bg-white border border-[#DCDFF2] text-center space-y-3 text-xs text-[#6B5B7B] elok-card-in"
         >
-          <PhCamera weight="duotone" class="w-8 h-8 text-[#911CCB] mx-auto" />
+          <div class="elok-float w-fit mx-auto">
+            <PhCamera weight="duotone" class="w-8 h-8 text-[#911CCB]" />
+          </div>
           <p>
             Belum ada foto pada momen <strong>{{ activeCategory }}</strong>. Jadilah yang pertama memotret momen!
           </p>
@@ -442,7 +443,7 @@ onMounted(async () => {
             @click="router.push('/instan')"
             class="px-4 py-2.5 rounded-xl elok-purple-grad text-white font-bold inline-flex items-center gap-1.5"
           >
-            <PhCamera weight="duotone" class="w-4 h-4" /> Buka Kamera Instan
+            <PhCamera weight="duotone" class="w-4 h-4" /> Ambil Foto
           </button>
         </div>
 
@@ -497,7 +498,7 @@ onMounted(async () => {
           >
             <img
               :src="ph.url"
-              class="w-full h-full object-cover transition-transform duration-500 hover:scale-[1.015]"
+              class="w-full h-full object-cover transition-transform duration-700 hover:scale-[1.015]"
               loading="lazy"
               :alt="ph.caption || 'Momen Elok 2027'"
             />
@@ -583,7 +584,7 @@ onMounted(async () => {
             </div>
 
             <div class="text-[11px] font-extrabold text-[#2B0942]">
-              {{ totalReactions(ph) }} apresiasi peserta
+              {{ totalReactions(ph) }} suka
             </div>
 
             <p v-if="ph.caption" class="text-xs text-[#2B0942] leading-snug">
@@ -591,7 +592,7 @@ onMounted(async () => {
             </p>
 
             <div class="text-[10px] text-[#6B5B7B] font-medium">
-              Ketuk 2x foto untuk memberi tanda suka · {{ formatPhotoDate(ph.created_at) }}
+              {{ formatPhotoDate(ph.created_at) }}
             </div>
           </div>
         </article>
@@ -601,28 +602,30 @@ onMounted(async () => {
       <!-- ==================== TAB 2: BANK FOTO TERHUBUNG (SEMUA PESERTA) ==================== -->
       <div v-else-if="viewMode === 'bank'" key="ig-bank" class="space-y-3.5">
         <!-- Bank Foto Header Summary -->
-        <div class="p-4 rounded-3xl elok-deep-grad text-white space-y-3 shadow-md">
+        <div class="elok-card-in elok-sheen p-4 rounded-3xl elok-deep-grad text-white space-y-3 shadow-md">
           <div class="flex items-start justify-between gap-2">
             <div>
-              <div class="text-[10px] font-bold uppercase tracking-widest text-[#FDE68A]">BANK FOTO TERPUSAT</div>
-              <h2 class="text-base font-extrabold mt-0.5">Arsip Momen Tim &amp; FG Andra</h2>
-              <p class="text-[11px] text-[#E9D5FF] mt-0.5">
-                Semua foto resmi &amp; foto instan peserta lengkap dengan nama pengunggah dan tanggal otomatis masuk ke sini.
-              </p>
+              <h2 class="text-base font-extrabold">Arsip Foto</h2>
             </div>
           </div>
 
-          <div class="grid grid-cols-3 gap-2 text-center">
+          <div class="elok-stagger grid grid-cols-3 gap-2 text-center">
             <div class="p-2 rounded-2xl bg-white/10">
-              <div class="text-lg font-black text-white tabular-nums">{{ bankStats.total }}</div>
+              <Transition name="elok-swap" mode="out-in">
+                <div :key="bankStats.total" class="text-lg font-black text-white tabular-nums">{{ bankStats.total }}</div>
+              </Transition>
               <div class="text-[10px] text-[#E9D5FF]">Total Foto</div>
             </div>
             <div class="p-2 rounded-2xl bg-white/10">
-              <div class="text-lg font-black text-[#FDE68A] tabular-nums">{{ bankStats.official }}</div>
+              <Transition name="elok-swap" mode="out-in">
+                <div :key="bankStats.official" class="text-lg font-black text-[#FDE68A] tabular-nums">{{ bankStats.official }}</div>
+              </Transition>
               <div class="text-[10px] text-[#E9D5FF]">FG Resmi</div>
             </div>
             <div class="p-2 rounded-2xl bg-white/10">
-              <div class="text-lg font-black text-emerald-300 tabular-nums">{{ bankStats.instan }}</div>
+              <Transition name="elok-swap" mode="out-in">
+                <div :key="bankStats.instan" class="text-lg font-black text-emerald-300 tabular-nums">{{ bankStats.instan }}</div>
+              </Transition>
               <div class="text-[10px] text-[#E9D5FF]">Instan Tim</div>
             </div>
           </div>
@@ -633,7 +636,7 @@ onMounted(async () => {
             target="_blank"
             class="w-full py-2.5 rounded-xl bg-[#F5CB5C] text-[#2B0942] text-xs font-extrabold flex items-center justify-center gap-1.5"
           >
-            <PhArrowSquareOut weight="bold" class="w-4 h-4" /> Buka Folder Google Drive Resolusi Asli
+            <PhArrowSquareOut weight="bold" class="w-4 h-4" /> Buka Google Drive
           </a>
         </div>
 
@@ -644,7 +647,7 @@ onMounted(async () => {
             <input
               v-model="bankSearch"
               type="text"
-              placeholder="Cari nama orang yang foto, divisi, atau momen..."
+              placeholder="Cari nama atau momen..."
               class="w-full pl-9 pr-3 py-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2] text-xs focus:outline-none focus:border-[#911CCB]"
             />
           </div>
@@ -689,7 +692,7 @@ onMounted(async () => {
         <!-- Empty State -->
         <div
           v-if="bankPhotos.length === 0"
-          class="p-8 rounded-3xl bg-white border border-[#DCDFF2] text-center text-xs text-[#6B5B7B]"
+          class="elok-card-in p-8 rounded-3xl bg-white border border-[#DCDFF2] text-center text-xs text-[#6B5B7B]"
         >
           Belum ada foto yang cocok dengan pencarian Anda.
         </div>
@@ -706,7 +709,7 @@ onMounted(async () => {
             <div class="relative aspect-square bg-[#EDEAF5] overflow-hidden">
               <img
                 :src="ph.url"
-                class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                class="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
                 loading="lazy"
               />
               <span
@@ -739,9 +742,9 @@ onMounted(async () => {
 
       <!-- ==================== TAB 3: PHOTOBOOTH STRIP BUILDER ==================== -->
       <div v-else-if="viewMode === 'photobooth'" key="gal-pb" class="grid grid-cols-1 md:grid-cols-12 gap-4 lg:gap-5 items-start">
-        <div class="md:col-span-7 p-4 sm:p-5 rounded-3xl bg-white border border-[#DCDFF2] space-y-3 text-xs shadow-xs">
+        <div style="--d: 0ms" class="elok-card-in md:col-span-7 p-4 sm:p-5 rounded-3xl bg-white border border-[#DCDFF2] space-y-3 text-xs shadow-xs">
           <div class="flex items-center justify-between gap-2">
-            <span class="font-bold text-sm">1. Pilih {{ neededCount }} Foto Terbaik ({{ selectedUrls.length }}/{{ neededCount }})</span>
+            <span class="font-bold text-sm">Pilih Foto ({{ selectedUrls.length }}/{{ neededCount }})</span>
             <label class="px-3 py-1.5 rounded-xl bg-[#F3E8FF] text-[#661190] font-bold cursor-pointer flex items-center gap-1 shrink-0">
               <PhPlus weight="bold" class="w-3.5 h-3.5" /> Dari HP
               <input type="file" accept="image/*" multiple class="hidden" @change="addLocalPhonePhoto" />
@@ -767,7 +770,7 @@ onMounted(async () => {
           </div>
 
           <div class="pt-2 border-t border-[#DCDFF2] space-y-1.5">
-            <label class="font-bold text-[#2B0942] block">2. Tata Letak Strip</label>
+            <label class="font-bold text-[#2B0942] block">Layout</label>
             <div class="grid grid-cols-3 gap-2">
               <button
                 v-for="ly in ([
@@ -786,7 +789,7 @@ onMounted(async () => {
           </div>
 
           <div class="pt-2 border-t border-[#DCDFF2] space-y-2">
-            <label class="font-bold text-[#2B0942] block">3. Pilih Tema Frame ELOK 2027 XPANSION (4 Tema)</label>
+            <label class="font-bold text-[#2B0942] block">Tema</label>
             <div class="grid grid-cols-2 gap-2">
               <button
                 v-for="tm in PHOTOBOOTH_THEMES"
@@ -810,7 +813,7 @@ onMounted(async () => {
           </div>
 
           <div>
-            <label class="font-semibold text-[#6B5B7B] block mb-1">Teks Keterangan Kartu (Opsional)</label>
+            <label class="font-semibold text-[#6B5B7B] block mb-1">Teks (Opsional)</label>
             <input
               v-model="pbLabel"
               maxlength="36"
@@ -820,9 +823,9 @@ onMounted(async () => {
           </div>
         </div>
 
-        <div class="md:col-span-5 md:sticky md:top-6 p-4 sm:p-5 rounded-3xl bg-white border border-[#DCDFF2] flex flex-col items-center space-y-3 shadow-xs">
+        <div style="--d: 110ms" class="elok-card-in md:col-span-5 md:sticky md:top-6 p-4 sm:p-5 rounded-3xl bg-white border border-[#DCDFF2] flex flex-col items-center space-y-3 shadow-xs">
           <div v-if="selectedUrls.length < neededCount" class="py-8 text-center text-xs text-[#6B5B7B] leading-relaxed">
-            Pilih <strong>{{ neededCount - selectedUrls.length }} foto lagi</strong> dari galeri di atas atau tekan <strong>+ Dari HP</strong> untuk merender Photobooth Strip.
+            Pilih <strong>{{ neededCount - selectedUrls.length }} foto lagi</strong> untuk membuat strip.
           </div>
           <canvas
             v-show="selectedUrls.length >= neededCount"
@@ -839,7 +842,7 @@ onMounted(async () => {
               class="py-3 px-3 rounded-xl elok-purple-grad text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-md"
             >
               <PhDownloadSimple weight="bold" class="w-4 h-4" />
-              Unduh PNG HD
+              Unduh
             </button>
             <button
               @click="sharePhotoboothPNG"
@@ -943,19 +946,19 @@ onMounted(async () => {
                 @click="spotlightToWall(activeLightboxPhoto)"
                 class="w-full py-2.5 rounded-xl bg-[#F5CB5C] text-[#2B0942] font-extrabold flex items-center justify-center gap-1.5"
               >
-                <PhTelevisionSimple weight="duotone" class="w-4 h-4" /> Tayangkan Spotlight ke Photo Wall
+                <PhTelevisionSimple weight="duotone" class="w-4 h-4" /> Kirim ke Wall
               </button>
               <button
                 @click="downloadSinglePhoto(activeLightboxPhoto)"
                 class="flex-1 py-2.5 rounded-xl bg-[#F4F2FA] text-[#661190] font-extrabold flex items-center justify-center gap-1.5"
               >
-                <PhDownloadSimple weight="bold" class="w-4 h-4" /> Unduh Foto
+                <PhDownloadSimple weight="bold" class="w-4 h-4" /> Unduh
               </button>
               <button
                 @click="togglePhotoSelection(activeLightboxPhoto.url); activeLightboxPhoto = null; viewMode = 'photobooth'"
                 class="flex-1 py-2.5 rounded-xl elok-purple-grad text-white font-extrabold flex items-center justify-center gap-1.5"
               >
-                <PhBookmarkSimple weight="duotone" class="w-4 h-4" /> Pilih ke Photobooth
+                <PhBookmarkSimple weight="duotone" class="w-4 h-4" /> Buat Strip
               </button>
             </div>
           </div>

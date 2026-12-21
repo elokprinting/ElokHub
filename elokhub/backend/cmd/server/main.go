@@ -22,6 +22,11 @@ func main() {
 	if err := os.MkdirAll(cfg.PPTDir, 0755); err != nil {
 		log.Fatalf("failed to create ppt directory: %v", err)
 	}
+	if cfg.Venue3DDir != "" {
+		if err := os.MkdirAll(cfg.Venue3DDir, 0755); err != nil {
+			log.Fatalf("failed to create venue3d directory: %v", err)
+		}
+	}
 
 	db, err := database.ConnectAndMigrate(cfg.DBPath)
 	if err != nil {

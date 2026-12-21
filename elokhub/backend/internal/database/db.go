@@ -229,6 +229,22 @@ func runMigrations(db *sql.DB) error {
 		sort_order INTEGER NOT NULL DEFAULT 0,
 		updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
 	);
+
+	CREATE TABLE IF NOT EXISTS venue_spaces (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		name TEXT NOT NULL,
+		source_type TEXT NOT NULL DEFAULT 'TEMPLATE',
+		layout_type TEXT NOT NULL DEFAULT 'ushape',
+		seat_capacity INTEGER NOT NULL DEFAULT 37,
+		floor_label TEXT NOT NULL DEFAULT 'Lantai 2',
+		model_url TEXT NOT NULL DEFAULT '',
+		photo_url TEXT NOT NULL DEFAULT '',
+		pins_json TEXT NOT NULL DEFAULT '[]',
+		kit_items_json TEXT NOT NULL DEFAULT '[]',
+		is_active INTEGER NOT NULL DEFAULT 0,
+		created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+		updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+	);
 	`
 
 	if _, err := db.Exec(schema); err != nil {

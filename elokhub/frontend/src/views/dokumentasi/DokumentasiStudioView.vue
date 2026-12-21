@@ -3,6 +3,7 @@ import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAdminStore } from '../../stores/admin'
 import { useEventStore } from '../../stores/event'
+import { useTheme } from '../../composables/useTheme'
 import {
   PhAperture,
   PhArchive,
@@ -34,11 +35,14 @@ import {
   PhTrophy,
   PhWarning,
   PhX,
+  PhSun,
+  PhMoon,
 } from '@phosphor-icons/vue'
 
 const router = useRouter()
 const adminStore = useAdminStore()
 const eventStore = useEventStore()
+const { isDark, toggleTheme } = useTheme()
 
 type DocTab = 'gallery' | 'top' | 'resolutions' | 'checklist'
 const activeTab = ref<DocTab>('gallery')
@@ -63,7 +67,7 @@ function notify(msg: string, isErr = false) {
   if (statusTimer) clearTimeout(statusTimer)
   statusTimer = window.setTimeout(() => {
     statusMsg.value = ''
-  }, 4500)
+  }, 6000)
 }
 
 // Batch Upload State
@@ -471,24 +475,34 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="min-h-[100dvh] elok-grid-bg text-[#2B0942] p-3 sm:p-6 pb-20">
+  <div
+    class="min-h-[100dvh] p-3 sm:p-6 pb-20 transition-colors duration-300"
+    :class="isDark ? 'elok-studio-dark' : 'elok-grid-bg text-[#2B0942]'"
+  >
     <div class="max-w-7xl mx-auto space-y-4">
       <!-- Top Studio Header -->
-      <header class="bg-white rounded-3xl border border-[#DCDFF2] p-4 sm:p-5 shadow-xs space-y-3">
+      <header style="--d: 0ms" class="elok-card-in bg-white rounded-3xl border border-[#DCDFF2] p-4 sm:p-5 shadow-xs space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div class="flex items-center gap-3 min-w-0">
             <div class="w-11 h-11 rounded-2xl elok-purple-grad text-white flex items-center justify-center shrink-0 shadow-sm">
               <PhCamera weight="duotone" class="w-5 h-5" />
             </div>
             <div class="min-w-0">
-              <div class="text-[11px] font-extrabold tracking-wider uppercase text-[#911CCB]">
-                TIM DOKUMENTASI &amp; PUBLIKASI · FG ANDRA &amp; ADINDA
-              </div>
-              <h1 class="text-base sm:text-xl font-extrabold truncate">Dokumentasi Studio</h1>
+              <h1 class="text-base sm:text-xl font-extrabold truncate">Dokumentasi</h1>
             </div>
           </div>
 
           <div class="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              :title="isDark ? 'Tema Terang' : 'Tema Gelap'"
+              class="px-3 py-2 rounded-xl border border-[#DCDFF2] bg-white hover:bg-[#F4F2FA] text-[#661190] text-xs font-bold flex items-center gap-1.5"
+              @click="toggleTheme"
+            >
+              <PhSun v-if="isDark" weight="duotone" class="w-4 h-4 text-[#FFCB80]" />
+              <PhMoon v-else weight="duotone" class="w-4 h-4" />
+              <span>{{ isDark ? 'Terang' : 'Gelap' }}</span>
+            </button>
             <button
               @click="refreshAllDoc()"
               class="px-3 py-2 rounded-xl border border-[#DCDFF2] bg-white hover:bg-[#F4F2FA] text-[#661190] text-xs font-bold flex items-center gap-1.5"
@@ -499,19 +513,19 @@ onUnmounted(() => {
               to="/acara"
               class="px-3 py-2 rounded-xl bg-[#F4F2FA] hover:bg-[#E9D5FF]/60 text-[#661190] text-xs font-bold flex items-center gap-1.5"
             >
-              <PhCalendarCheck weight="duotone" class="w-4 h-4" /> Acara Studio
+              <PhCalendarCheck weight="duotone" class="w-4 h-4" /> Acara
             </RouterLink>
             <RouterLink
               to="/operator"
               class="px-3 py-2 rounded-xl bg-[#F4F2FA] hover:bg-[#E9D5FF]/60 text-[#661190] text-xs font-bold flex items-center gap-1.5"
             >
-              <PhMonitorPlay weight="duotone" class="w-4 h-4" /> Operator Studio
+              <PhMonitorPlay weight="duotone" class="w-4 h-4" /> Operator
             </RouterLink>
             <RouterLink
               to="/admin"
               class="px-3 py-2 rounded-xl bg-[#F4F2FA] hover:bg-[#E9D5FF]/60 text-[#661190] text-xs font-bold flex items-center gap-1.5"
             >
-              <PhSlidersHorizontal weight="duotone" class="w-4 h-4" /> Semua Panel
+              <PhSlidersHorizontal weight="duotone" class="w-4 h-4" /> Panel
             </RouterLink>
             <button
               @click="handleLogout"
@@ -530,13 +544,13 @@ onUnmounted(() => {
               target="_blank"
               class="px-3.5 py-2 rounded-xl elok-purple-grad text-white font-bold flex items-center gap-1.5 shadow-xs"
             >
-              <PhAperture weight="duotone" class="w-4 h-4" /> Buka Live Photo Wall
+              <PhAperture weight="duotone" class="w-4 h-4" /> Photo Wall
             </RouterLink>
             <button
               @click="showWallOnStage"
               class="px-3.5 py-2 rounded-xl bg-[#F3E8FF] hover:bg-[#E9D5FF] text-[#661190] font-bold flex items-center gap-1.5"
             >
-              <PhMonitorPlay weight="duotone" class="w-4 h-4" /> Tayangkan Wall ke /stage
+              <PhMonitorPlay weight="duotone" class="w-4 h-4" /> Tayangkan
             </button>
             <button
               v-if="adminStore.dashboard"
@@ -548,14 +562,14 @@ onUnmounted(() => {
                   : 'bg-rose-50 border-rose-300 text-rose-800'
               "
             >
-              Instan Peserta:
-              {{ (adminStore.dashboard.settings.allow_participant_photo_upload || 'true') === 'true' ? 'DIIZINKAN' : 'DITUTUP' }}
+              Upload Peserta:
+              {{ (adminStore.dashboard.settings.allow_participant_photo_upload || 'true') === 'true' ? 'Dibuka' : 'Ditutup' }}
             </button>
             <button
               @click="downloadZipArchive(false)"
               class="px-3.5 py-2 rounded-xl bg-[#2B0942] text-[#FDE68A] font-bold flex items-center gap-1.5"
             >
-              <PhArchive weight="duotone" class="w-4 h-4" /> Unduh Semua Foto (.zip)
+              <PhArchive weight="duotone" class="w-4 h-4" /> Unduh ZIP
             </button>
           </div>
 
@@ -572,13 +586,13 @@ onUnmounted(() => {
       </header>
 
       <!-- 4 Bento KPI Strip -->
-      <section class="grid grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+      <section class="elok-stagger grid grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
         <button
           @click="activeTab = 'gallery'; sourceFilter = 'ALL'"
           class="bg-white p-4 rounded-2xl border border-[#DCDFF2] hover:border-[#911CCB] text-left shadow-xs space-y-1 transition-all"
         >
           <div class="flex items-center justify-between text-[#6B5B7B] font-semibold">
-            <span>Total Koleksi Foto</span>
+            <span>Foto</span>
             <PhImages weight="duotone" class="w-4 h-4 text-[#661190]" />
           </div>
           <div class="text-2xl font-black text-[#661190] tabular-nums">{{ stats.total }} Foto</div>
@@ -592,7 +606,7 @@ onUnmounted(() => {
           class="bg-white p-4 rounded-2xl border border-[#DCDFF2] hover:border-[#911CCB] text-left shadow-xs space-y-1 transition-all"
         >
           <div class="flex items-center justify-between text-[#6B5B7B] font-semibold">
-            <span>Sorotan &amp; Moderasi</span>
+            <span>Sorotan</span>
             <PhStar weight="duotone" class="w-4 h-4 text-amber-500" />
           </div>
           <div class="text-2xl font-black text-amber-600 tabular-nums">{{ stats.featured }} Sorotan</div>
@@ -606,7 +620,7 @@ onUnmounted(() => {
           class="bg-white p-4 rounded-2xl border border-[#DCDFF2] hover:border-[#911CCB] text-left shadow-xs space-y-1 transition-all"
         >
           <div class="flex items-center justify-between text-[#6B5B7B] font-semibold">
-            <span>Apresiasi Peserta</span>
+            <span>Reaksi</span>
             <PhTrophy weight="duotone" class="w-4 h-4 text-[#911CCB]" />
           </div>
           <div class="text-2xl font-black text-[#911CCB] tabular-nums">{{ stats.totalReactions }} Reaksi</div>
@@ -618,7 +632,7 @@ onUnmounted(() => {
           class="bg-white p-4 rounded-2xl border border-[#DCDFF2] hover:border-[#911CCB] text-left shadow-xs space-y-1 transition-all"
         >
           <div class="flex items-center justify-between text-[#6B5B7B] font-semibold">
-            <span>Momen Wajib &amp; Resolusi</span>
+            <span>Target Momen</span>
             <PhSparkle weight="duotone" class="w-4 h-4 text-[#661190]" />
           </div>
           <div class="text-2xl font-black text-[#661190] tabular-nums">
@@ -637,28 +651,28 @@ onUnmounted(() => {
           class="px-4 py-2.5 rounded-xl text-xs font-extrabold flex items-center justify-center sm:justify-start gap-2 transition-all shrink-0"
           :class="activeTab === 'gallery' ? 'elok-purple-grad text-white shadow-sm' : 'text-[#6B5B7B] hover:bg-[#F4F2FA]'"
         >
-          <PhCloudArrowUp weight="duotone" class="w-4 h-4 shrink-0" /> Batch Upload &amp; Moderasi Galeri
+          <PhCloudArrowUp weight="duotone" class="w-4 h-4 shrink-0" /> Galeri
         </button>
         <button
           @click="activeTab = 'top'"
           class="px-4 py-2.5 rounded-xl text-xs font-extrabold flex items-center justify-center sm:justify-start gap-2 transition-all shrink-0"
           :class="activeTab === 'top' ? 'elok-purple-grad text-white shadow-sm' : 'text-[#6B5B7B] hover:bg-[#F4F2FA]'"
         >
-          <PhTrophy weight="duotone" class="w-4 h-4 shrink-0" /> Rekap Foto Terfavorit
+          <PhTrophy weight="duotone" class="w-4 h-4 shrink-0" /> Terfavorit
         </button>
         <button
           @click="activeTab = 'resolutions'"
           class="px-4 py-2.5 rounded-xl text-xs font-extrabold flex items-center justify-center sm:justify-start gap-2 transition-all shrink-0"
           :class="activeTab === 'resolutions' ? 'elok-purple-grad text-white shadow-sm' : 'text-[#6B5B7B] hover:bg-[#F4F2FA]'"
         >
-          <PhQuotes weight="duotone" class="w-4 h-4 shrink-0" /> Moderasi Resolusi 2027 ({{ adminStore.resolutions.length }})
+          <PhQuotes weight="duotone" class="w-4 h-4 shrink-0" /> Resolusi ({{ adminStore.resolutions.length }})
         </button>
         <button
           @click="activeTab = 'checklist'"
           class="px-4 py-2.5 rounded-xl text-xs font-extrabold flex items-center justify-center sm:justify-start gap-2 transition-all shrink-0"
           :class="activeTab === 'checklist' ? 'elok-purple-grad text-white shadow-sm' : 'text-[#6B5B7B] hover:bg-[#F4F2FA]'"
         >
-          <PhCheckCircle weight="duotone" class="w-4 h-4 shrink-0" /> Target Momen &amp; Live Report ({{ docChecklistDone }}/{{ docChecklists.length }})
+          <PhCheckCircle weight="duotone" class="w-4 h-4 shrink-0" /> Target Momen ({{ docChecklistDone }}/{{ docChecklists.length }})
         </button>
       </nav>
 
@@ -666,20 +680,17 @@ onUnmounted(() => {
       <Transition name="elok-tab" mode="out-in">
       <div v-if="activeTab === 'gallery'" key="doc-gallery" class="grid grid-cols-1 lg:grid-cols-12 gap-4 text-xs">
         <!-- Left Rail: Multi-Upload FG Andra & Google Drive Utama -->
-        <div class="lg:col-span-4 space-y-4">
+        <div class="elok-stagger lg:col-span-4 space-y-4">
           <div class="bg-white rounded-3xl border border-[#DCDFF2] p-5 space-y-3 shadow-xs">
             <h2 class="text-sm font-extrabold flex items-center gap-2">
               <PhCamera weight="duotone" class="w-4 h-4 text-[#911CCB]" />
-              Batch Upload Foto Resmi (FG Andra / Panitia)
+              Upload Foto
             </h2>
-            <p class="text-[11px] text-[#6B5B7B]">
-              Pilih banyak foto sekaligus dari kamera/laptop untuk langsung tampil di Galeri Peserta, Photobooth &amp; Photo Wall.
-            </p>
 
             <label class="block p-4 rounded-2xl border-2 border-dashed border-[#DCDFF2] hover:border-[#911CCB] bg-[#F4F2FA]/70 text-center cursor-pointer transition-all space-y-1.5">
               <PhCloudArrowUp weight="duotone" class="w-6 h-6 text-[#661190] mx-auto" />
               <div class="font-extrabold text-[#2B0942]">
-                {{ pendingFiles.length ? `${pendingFiles.length} foto dipilih siap unggah` : 'Pilih Banyak Foto (JPG / PNG / WebP)' }}
+                {{ pendingFiles.length ? `${pendingFiles.length} foto dipilih` : 'Pilih Foto' }}
               </div>
               <div class="text-[11px] text-[#6B5B7B]">Maks. 12 MB per foto · Bisa langsung 10–50 foto</div>
               <input
@@ -722,7 +733,7 @@ onUnmounted(() => {
 
             <label class="flex items-center gap-2 font-bold text-[#2B0942]">
               <input v-model="uploadFeatured" type="checkbox" class="accent-[#661190]" />
-              Langsung sorot utama di Live Photo Wall (/wall)
+              Jadikan sorotan
             </label>
 
             <button
@@ -730,14 +741,14 @@ onUnmounted(() => {
               :disabled="uploadingBatch || pendingFiles.length === 0"
               class="w-full py-3 rounded-xl elok-purple-grad text-white font-bold shadow-sm disabled:opacity-50"
             >
-              {{ uploadingBatch ? 'Mengunggah Foto...' : `Unggah ${pendingFiles.length || ''} Foto ke Galeri` }}
+              {{ uploadingBatch ? 'Mengunggah...' : `Upload ${pendingFiles.length || ''} Foto` }}
             </button>
           </div>
 
-          <!-- Pengaturan Live Photo Wall (/wall & /stage) -->
+          <!-- Pengaturan Photo Wall -->
           <div class="bg-white rounded-3xl border border-[#DCDFF2] p-5 space-y-3 shadow-xs">
             <h2 class="text-sm font-extrabold flex items-center gap-2">
-              <PhTelevisionSimple weight="duotone" class="w-4 h-4 text-[#911CCB]" /> Pengaturan Live Photo Wall (/wall)
+              <PhTelevisionSimple weight="duotone" class="w-4 h-4 text-[#911CCB]" /> Pengaturan Wall
             </h2>
             <div class="grid grid-cols-2 gap-2">
               <div>
@@ -782,25 +793,22 @@ onUnmounted(() => {
                 @change="wallConfigDraft.allow_audience_wall_spotlight = ($event.target as HTMLInputElement).checked ? 'true' : 'false'"
                 class="accent-[#661190]"
               />
-              Izinkan peserta klik "Ke Wall" di Feed IG (Spotlight)
+              Izinkan peserta kirim ke Wall
             </label>
             <button
               @click="saveWallConfig"
               :disabled="savingWallConfig"
               class="w-full py-2.5 rounded-xl elok-purple-grad text-white font-bold disabled:opacity-60"
             >
-              Terapkan Pengaturan Photo Wall Live
+              Simpan
             </button>
           </div>
 
           <!-- Google Drive Archive Link -->
           <div class="bg-white rounded-3xl border border-[#DCDFF2] p-5 space-y-3 shadow-xs">
             <h2 class="text-sm font-extrabold flex items-center gap-2">
-              <PhArrowSquareOut weight="bold" class="w-4 h-4 text-[#661190]" /> Tautan Google Drive Dokumentasi Utama
+              <PhArrowSquareOut weight="bold" class="w-4 h-4 text-[#661190]" /> Link Google Drive
             </h2>
-            <p class="text-[11px] text-[#6B5B7B]">
-              Tampil di tombol <b>Drive</b> pada Galeri HP peserta untuk unduhan foto &amp; video resolusi mentah dari vendor Andra.
-            </p>
             <input
               v-model="gdriveUrlDraft"
               type="url"
@@ -812,22 +820,22 @@ onUnmounted(() => {
               :disabled="savingDrive"
               class="w-full py-2.5 rounded-xl bg-[#2B0942] text-[#FDE68A] font-bold disabled:opacity-60"
             >
-              Simpan Tautan Google Drive
+              Simpan Link
             </button>
           </div>
         </div>
 
         <!-- Right Panel: Full Gallery & Moderation -->
-        <div class="lg:col-span-8 bg-white rounded-3xl border border-[#DCDFF2] p-4 sm:p-5 space-y-4 shadow-xs">
+        <div style="--d: 120ms" class="elok-card-in lg:col-span-8 bg-white rounded-3xl border border-[#DCDFF2] p-4 sm:p-5 space-y-4 shadow-xs">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <h2 class="text-sm font-extrabold">
-              Moderasi Galeri Lengkap ({{ filteredPhotos.length }} / {{ adminStore.adminPhotos.length }} Foto)
+              Daftar Foto ({{ filteredPhotos.length }} / {{ adminStore.adminPhotos.length }})
             </h2>
             <button
               @click="downloadZipArchive(true)"
               class="px-3 py-1.5 rounded-xl bg-[#F4F2FA] hover:bg-[#E9D5FF] text-[#661190] font-bold flex items-center gap-1.5"
             >
-              <PhDownloadSimple weight="bold" class="w-3.5 h-3.5" /> Unduh ZIP Foto Tayang
+              <PhDownloadSimple weight="bold" class="w-3.5 h-3.5" /> Unduh ZIP
             </button>
           </div>
 
@@ -858,7 +866,7 @@ onUnmounted(() => {
             Belum ada foto pada filter ini. Unggah foto resmi FG Andra di panel kiri atau tunggu unggahan Instan peserta.
           </div>
 
-          <div v-else class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3 max-h-[680px] overflow-y-auto pr-1">
+          <div v-else class="elok-stagger grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3 max-h-[680px] overflow-y-auto pr-1">
             <div
               v-for="ph in filteredPhotos"
               :key="ph.id"
@@ -937,21 +945,18 @@ onUnmounted(() => {
       </div>
 
       <!-- ================= TAB 2: TOP FOTO TERFAVORIT ================= -->
-      <div v-else-if="activeTab === 'top'" key="doc-top" class="bg-white rounded-3xl border border-[#DCDFF2] p-5 space-y-4 text-xs shadow-xs">
+      <div v-else-if="activeTab === 'top'" key="doc-top" class="elok-stagger bg-white rounded-3xl border border-[#DCDFF2] p-5 space-y-4 text-xs shadow-xs">
         <div>
           <h2 class="text-sm font-extrabold flex items-center gap-2">
-            <PhTrophy weight="duotone" class="w-4 h-4 text-amber-500" /> Peringkat Foto Terfavorit (Berdasarkan Apresiasi Peserta)
+            <PhTrophy weight="duotone" class="w-4 h-4 text-amber-500" /> Foto Terfavorit
           </h2>
-          <p class="text-[11px] text-[#6B5B7B] mt-0.5">
-            Otomatis mengurutkan momen dengan total reaksi tertinggi untuk ditayangkan saat penutupan atau dipilih menjadi thumbnail utama.
-          </p>
         </div>
 
         <div v-if="topPhotos.length === 0" class="p-10 rounded-2xl bg-[#F4F2FA] text-center text-[#6B5B7B]">
           Belum ada foto yang dinilai peserta.
         </div>
 
-        <div v-else class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div v-else class="elok-stagger grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           <div
             v-for="(ph, idx) in topPhotos"
             :key="ph.id"
@@ -989,15 +994,12 @@ onUnmounted(() => {
       </div>
 
       <!-- ================= TAB 3: MODERASI RESOLUSI 2027 ================= -->
-      <div v-else-if="activeTab === 'resolutions'" key="doc-resolutions" class="bg-white rounded-3xl border border-[#DCDFF2] p-5 space-y-4 text-xs shadow-xs">
+      <div v-else-if="activeTab === 'resolutions'" key="doc-resolutions" class="elok-stagger bg-white rounded-3xl border border-[#DCDFF2] p-5 space-y-4 text-xs shadow-xs">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 class="text-sm font-extrabold flex items-center gap-2">
-              <PhQuotes weight="duotone" class="w-4 h-4 text-[#661190]" /> Moderasi Resolusi 2027 di Live Photo Wall (/wall)
+              <PhQuotes weight="duotone" class="w-4 h-4 text-[#661190]" /> Resolusi 2027
             </h2>
-            <p class="text-[11px] text-[#6B5B7B] mt-0.5">
-              Kurasi pesan resolusi peserta yang berputar di footer layar proyektor Photo Wall.
-            </p>
           </div>
           <div class="relative min-w-[220px]">
             <PhMagnifyingGlass weight="bold" class="w-4 h-4 text-[#6B5B7B] absolute left-3 top-1/2 -translate-y-1/2" />
@@ -1048,21 +1050,21 @@ onUnmounted(() => {
       </div>
 
       <!-- ================= TAB 4: TARGET MOMEN DOKUMENTASI & LIVE REPORT ================= -->
-      <div v-else-if="activeTab === 'checklist'" key="doc-checklist" class="bg-white rounded-3xl border border-[#DCDFF2] p-5 space-y-4 text-xs shadow-xs">
+      <div v-else-if="activeTab === 'checklist'" key="doc-checklist" class="elok-stagger bg-white rounded-3xl border border-[#DCDFF2] p-5 space-y-4 text-xs shadow-xs">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 class="text-sm font-extrabold flex items-center gap-2">
-              <PhSparkle weight="duotone" class="w-4 h-4 text-[#911CCB]" /> Target Momen Wajib Fotografer Andra &amp; Publikasi Adinda
+              <PhSparkle weight="duotone" class="w-4 h-4 text-[#911CCB]" /> Target Momen
             </h2>
             <p class="text-[11px] text-[#6B5B7B] mt-0.5">
-              {{ docChecklistDone }} dari {{ docChecklists.length }} momen dokumentasi &amp; live report terselesaikan.
+              {{ docChecklistDone }}/{{ docChecklists.length }} selesai
             </p>
           </div>
           <button
             @click="openNewDocCheck"
             class="px-3.5 py-2 rounded-xl elok-purple-grad text-white font-bold flex items-center gap-1.5"
           >
-            <PhPlus weight="bold" class="w-4 h-4" /> Tambah Target Momen
+            <PhPlus weight="bold" class="w-4 h-4" /> Tambah Target
           </button>
         </div>
 
@@ -1144,7 +1146,7 @@ onUnmounted(() => {
           </div>
           <div class="flex items-center gap-4 font-bold">
             <label class="flex items-center gap-1.5"><input v-model="editingPhoto.is_approved" type="checkbox" /> Tampilkan di Galeri</label>
-            <label class="flex items-center gap-1.5"><input v-model="editingPhoto.is_featured" type="checkbox" /> Sorot Utama (/wall)</label>
+            <label class="flex items-center gap-1.5"><input v-model="editingPhoto.is_featured" type="checkbox" /> Jadikan Sorotan</label>
           </div>
           <div class="flex justify-end gap-2 pt-2">
             <button @click="editingPhoto = null" class="px-4 py-2 rounded-xl bg-[#F4F2FA] font-bold">Batal</button>

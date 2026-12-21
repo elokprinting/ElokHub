@@ -38,6 +38,7 @@ export const useEventStore = defineStore('event', () => {
     onTimerUpdated?: () => void
     onPPTUpdated?: () => void
     onAcaraChecklistUpdated?: () => void
+    onVenueUpdated?: () => void
     onWallSpotlight?: (payload: any) => void
   }
   let activeCallbacks: SSECallbacks = {}
@@ -72,6 +73,8 @@ export const useEventStore = defineStore('event', () => {
         activeCallbacks.onAttendanceUpdated?.()
       } else if (type === 'ppt_updated') {
         activeCallbacks.onPPTUpdated?.()
+      } else if (type === 'venue_updated') {
+        activeCallbacks.onVenueUpdated?.()
       }
     }
   }
@@ -192,6 +195,10 @@ export const useEventStore = defineStore('event', () => {
 
     eventSource.addEventListener('acara_checklist_updated', () => {
       activeCallbacks.onAcaraChecklistUpdated?.()
+    })
+
+    eventSource.addEventListener('venue_updated', () => {
+      activeCallbacks.onVenueUpdated?.()
     })
 
     eventSource.onerror = () => {

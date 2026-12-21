@@ -82,10 +82,10 @@ const restBoard = computed(() => (props.quizData?.leaderboard || []).slice(3, 10
         />
       </div>
       <h1 class="lux-rise font-ppt-serif gold-metallic-shimmer text-3xl md:text-5xl font-bold" style="--d: 520ms">
-        Siap Uji Ketangkasan &amp; Recall?
+        Siap Mulai Quiz?
       </h1>
       <p class="lux-rise text-base md:text-xl text-[#E8EEFF]" style="--d: 700ms">
-        Buka menu <strong>Quiz</strong> di HP Anda untuk bersiap menjawab secepat dan setepat mungkin!
+        Buka menu <strong>Quiz</strong> di HP Anda untuk mulai menjawab.
       </p>
     </div>
 
@@ -146,7 +146,7 @@ const restBoard = computed(() => (props.quizData?.leaderboard || []).slice(3, 10
         <div
           v-for="(opt, idx) in (['A', 'B', 'C', 'D'] as const)"
           :key="opt"
-          class="lux-rise relative overflow-hidden p-4 md:p-5 rounded-2xl border-2 transition-all duration-500"
+          class="lux-rise relative overflow-hidden p-4 md:p-5 rounded-2xl border-2 transition-all duration-650"
           :style="{ '--d': `${420 + idx * 110}ms` }"
           :class="
             quizData.state.status === 'ANSWER_REVEALED'
@@ -159,7 +159,7 @@ const restBoard = computed(() => (props.quizData?.leaderboard || []).slice(3, 10
           <!-- Animated Live Vote Share Bar when Revealed -->
           <div
             v-if="quizData.state.status === 'ANSWER_REVEALED'"
-            class="absolute inset-y-0 left-0 transition-all duration-700 pointer-events-none"
+            class="absolute inset-y-0 left-0 transition-all duration-900 pointer-events-none"
             :class="quizData.active_question.correct_option === opt ? 'bg-emerald-400/20' : 'bg-white/10'"
             :style="{ width: `${pctFor(opt)}%` }"
           ></div>
@@ -196,7 +196,7 @@ const restBoard = computed(() => (props.quizData?.leaderboard || []).slice(3, 10
           <PhTrophy weight="duotone" class="w-4 h-4" /> KLASEMEN SEMENTARA
         </div>
         <h1 class="lux-rise font-ppt-serif gold-metallic-shimmer text-3xl md:text-5xl font-bold" style="--d: 280ms">
-          Peringkat Quiz Recall
+          Klasemen Quiz
         </h1>
       </div>
 

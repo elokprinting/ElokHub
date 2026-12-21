@@ -36,6 +36,11 @@ const urgencyClass = computed(() => {
   return 'text-white'
 })
 
+// Detak pelan pada angka countdown di 60 detik terakhir saat timer berjalan
+const timerHeartbeat = computed(
+  () => eventStore.timer.status === 'RUNNING' && remSec.value > 0 && remSec.value <= 60
+)
+
 watch(
   () => `${eventStore.timer.session_title}::${eventStore.timer.status}`,
   () => {
@@ -79,7 +84,7 @@ onUnmounted(() => {
           class="h-8 md:h-9 w-auto object-contain shrink-0"
         />
         <span class="hidden sm:inline pl-3 border-l border-[#F5CB5C]/45 text-xs font-bold tracking-[0.2em] uppercase text-[#F6D268]">
-          STAGE TIMEKEEPER · ANNUAL MEETING 2027
+          TIMER · ELOK 2027
         </span>
       </div>
 
@@ -99,7 +104,7 @@ onUnmounted(() => {
             class="w-2 h-2 rounded-full"
             :class="eventStore.timer.status === 'RUNNING' ? 'bg-emerald-400 animate-ping' : 'bg-current'"
           ></span>
-          {{ eventStore.timer.status }}
+          {{ eventStore.timer.status === 'RUNNING' ? 'Jalan' : eventStore.timer.status === 'PAUSED' ? 'Jeda' : 'Siap' }}
         </span>
       </Transition>
     </header>
@@ -136,12 +141,14 @@ onUnmounted(() => {
           }"
         ></div>
         <div class="xpansion-flare pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 h-[2px] bg-gradient-to-r from-transparent via-[#FFF6C6]/65 to-transparent"></div>
-        <div
-          class="lux-hero-zoom relative font-ppt-num text-[120px] md:text-[184px] font-bold leading-none transition-colors duration-500"
-          style="--d: 420ms"
-          :class="urgencyClass"
-        >
-          {{ formattedTime }}
+        <div class="relative" :class="timerHeartbeat ? 'stage-heartbeat' : ''">
+          <div
+            class="lux-hero-zoom relative font-ppt-num text-[120px] md:text-[184px] font-bold leading-none transition-colors duration-650"
+            style="--d: 420ms"
+            :class="urgencyClass"
+          >
+            {{ formattedTime }}
+          </div>
         </div>
       </div>
 

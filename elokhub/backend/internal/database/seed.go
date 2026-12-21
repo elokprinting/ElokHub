@@ -42,6 +42,9 @@ func SeedInitialData(db *sql.DB) error {
 	if err := seedDokumentasiChecklists(db); err != nil {
 		return err
 	}
+	if err := seedVenueSpaces(db); err != nil {
+		return err
+	}
 	return nil
 }
 
@@ -446,5 +449,54 @@ func seedDokumentasiChecklists(db *sql.DB) error {
 			return fmt.Errorf("seed dokumentasi checklist %d: %w", idx+1, err)
 		}
 	}
+	return nil
+}
+
+func seedVenueSpaces(db *sql.DB) error {
+	var alreadySeeded string
+	_ = db.QueryRow(`SELECT value FROM event_settings WHERE key = 'venue_spaces_seeded'`).Scan(&alreadySeeded)
+	if alreadySeeded == "true" {
+		return nil
+	}
+	var count int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM venue_spaces`).Scan(&count); err != nil {
+		return err
+	}
+	if count == 0 {
+		pins := []models.VenuePin{
+			{ID: "P_STAGE", Code: "P0", Title: "Layar & Panggung", Sub: "Depan Ballroom", Zone: "Depan", TableLabel: "", X: 0.0, Y: 2.3, Z: -7.2},
+			{ID: "P_DIR", Code: "D1", Title: "Meja Direksi", Sub: "Sisi Depan Tengah", Zone: "Depan", TableLabel: "Meja Direksi - 01", X: 0.0, Y: 1.9, Z: -4.2},
+			{ID: "P_FHC1", Code: "F1", Title: "Meja FHC 01", Sub: "Sisi Kiri Depan", Zone: "Kiri Depan", TableLabel: "Meja FHC - 01", X: -3.1, Y: 1.9, Z: -2.4},
+			{ID: "P_FHC2", Code: "F2", Title: "Meja FHC 02", Sub: "Sisi Kiri Tengah", Zone: "Kiri Tengah", TableLabel: "Meja FHC - 02", X: -3.1, Y: 1.9, Z: 0.4},
+			{ID: "P_MS1", Code: "M1", Title: "Meja M&S 01", Sub: "Sisi Kanan Depan", Zone: "Kanan Depan", TableLabel: "Meja M&S - 01", X: 3.1, Y: 1.9, Z: -2.6},
+			{ID: "P_MS2", Code: "M2", Title: "Meja M&S 02", Sub: "Sisi Kanan Tengah", Zone: "Kanan Tengah", TableLabel: "Meja M&S - 02", X: 3.1, Y: 1.9, Z: 0.2},
+			{ID: "P_MS3", Code: "M3", Title: "Meja M&S 03", Sub: "Sisi Kanan Belakang", Zone: "Kanan Belakang", TableLabel: "Meja M&S - 03", X: 3.1, Y: 1.9, Z: 2.8},
+			{ID: "P_OPS1", Code: "O1", Title: "Meja Ops 01", Sub: "Sisi Kiri Belakang", Zone: "Kiri Belakang", TableLabel: "Meja Ops - 01", X: -3.1, Y: 1.9, Z: 3.0},
+			{ID: "P_OPS2", Code: "O2", Title: "Meja Ops 02", Sub: "Belakang Kiri", Zone: "Belakang", TableLabel: "Meja Ops - 02", X: -1.6, Y: 1.9, Z: 5.5},
+			{ID: "P_OPS3", Code: "O3", Title: "Meja Ops 03", Sub: "Belakang Tengah", Zone: "Belakang", TableLabel: "Meja Ops - 03", X: 0.2, Y: 1.9, Z: 5.5},
+			{ID: "P_OPS4", Code: "O4", Title: "Meja Ops 04", Sub: "Belakang Kanan", Zone: "Belakang", TableLabel: "Meja Ops - 04", X: 1.9, Y: 1.9, Z: 5.5},
+			{ID: "P_OPR", Code: "OP", Title: "Meja Operator", Sub: "Kontrol Proyektor", Zone: "Depan Kiri", TableLabel: "Meja Operator", X: -4.6, Y: 1.9, Z: -5.6},
+			{ID: "P_LO", Code: "LO", Title: "Pintu & Meja LO", Sub: "Registrasi QR & ATK", Zone: "Sisi Kanan", TableLabel: "Meja Panitia / LO", X: 5.4, Y: 2.1, Z: 3.6},
+		}
+		kitItems := []models.VenueKitItem{
+			{ID: "shirt", Label: "Kemeja Elok Corp & Baseball Jersey", Part: "shirt"},
+			{ID: "pants", Label: "Bawahan Krem (Non-Jeans)", Part: "pants"},
+			{ID: "lanyard", Label: "ID Card & Lanyard", Part: "lanyard"},
+			{ID: "shoes", Label: "Sepatu Nyaman", Part: "shoes"},
+			{ID: "bag", Label: "Perlengkapan Ibadah & Charger HP", Part: "bag"},
+		}
+		pinsJSON, _ := json.Marshal(pins)
+		kitJSON, _ := json.Marshal(kitItems)
+
+		_, err := db.Exec(`
+			INSERT INTO venue_spaces (name, source_type, layout_type, seat_capacity, floor_label, model_url, photo_url, pins_json, kit_items_json, is_active)
+			VALUES (?, 'PHOTO', 'ushape', 37, 'Lantai 2', '', '/ballroom_aston.jpg', ?, ?, 1)`,
+			"Ballroom ASTON", string(pinsJSON), string(kitJSON),
+		)
+		if err != nil {
+			return fmt.Errorf("seed venue_spaces: %w", err)
+		}
+	}
+	_, _ = db.Exec(`INSERT OR IGNORE INTO event_settings (key, value) VALUES ('venue_spaces_seeded', 'true')`)
 	return nil
 }

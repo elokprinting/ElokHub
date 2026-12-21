@@ -1,0 +1,2603 @@
+<script setup lang="ts">
+import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
+import * as THREE from 'three'
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { useTheme, type ElokTheme } from '../composables/useTheme'
+import type { PublicVenue3DPayload, VenueHotelRoom, VenueKitPart } from '../types/elok'
+import { PhLockKey, PhStar, PhCube } from '@phosphor-icons/vue'
+
+export type KestrelMode = 'gedung' | 'ballroom' | 'kamar' | 'kit'
+export type KitOutfitKey = 'pagi' | 'malam' | 'minggu'
+
+export interface ProjectedPin {
+  id: string
+  code: string
+  title: string
+  sub: string
+  tag: string
+  photoUrl: string
+  isMine: boolean
+  isLocked: boolean
+  screenX: number
+  screenY: number
+  visible: boolean
+  wx: number
+  wy: number
+  wz: number
+}
+
+const props = withDefaults(
+  defineProps<{
+    mode: KestrelMode
+    floor?: number
+    venueData?: PublicVenue3DPayload | null
+    myTableLabel?: string
+    myRoomNumber?: string
+    roomRevealed?: boolean
+    roomDoorOpen?: boolean
+    selectedPinId?: string
+    kitOutfit?: KitOutfitKey
+    kitHighlight?: VenueKitPart | ''
+    waveTrigger?: number
+    autoRotate?: boolean
+    hidePins?: boolean
+    theme?: ElokTheme
+  }>(),
+  {
+    floor: 2,
+    venueData: null,
+    myTableLabel: '',
+    myRoomNumber: '',
+    roomRevealed: false,
+    roomDoorOpen: false,
+    selectedPinId: '',
+    kitOutfit: 'pagi',
+    kitHighlight: '',
+    waveTrigger: 0,
+    autoRotate: false,
+    hidePins: false,
+    theme: undefined,
+  }
+)
+
+const { theme: sharedTheme } = useTheme()
+const isLightMode = computed(() => (props.theme ?? sharedTheme.value) === 'light')
+
+const emit = defineEmits<{
+  (e: 'select-pin', pinId: string): void
+  (e: 'select-floor', floorNum: number): void
+  (e: 'compass-yaw', yawRad: number): void
+}>()
+
+const containerRef = ref<HTMLDivElement | null>(null)
+const canvasRef = ref<HTMLCanvasElement | null>(null)
+const projectedPins = ref<ProjectedPin[]>([])
+const hoveredPin = ref<ProjectedPin | null>(null)
+const hoverPos = ref({ x: 0, y: 0 })
+const glbLoading = ref(false)
+const webglUnsupported = ref(false)
+const hoverImgBroken = ref(false)
+
+const OUTFIT_THEMES: Record<
+  KitOutfitKey,
+  {
+    shirt: number
+    trim: number
+    pants: number
+    shoes: number
+    hasCap: boolean
+    hasBag: boolean
+  }
+> = {
+  pagi: {
+    shirt: 0x661190,
+    trim: 0xffcb80,
+    pants: 0xd9c7a7,
+    shoes: 0x1e2028,
+    hasCap: false,
+    hasBag: true,
+  },
+  malam: {
+    shirt: 0x1b2559,
+    trim: 0xffcb80,
+    pants: 0x1f2937,
+    shoes: 0xf8fafc,
+    hasCap: true,
+    hasBag: false,
+  },
+  minggu: {
+    shirt: 0x0f766e,
+    trim: 0xfde68a,
+    pants: 0x334155,
+    shoes: 0x27272a,
+    hasCap: false,
+    hasBag: true,
+  },
+}
+
+// Camera spherical controller (STRICTLY clamped above floor — NEVER goes underneath!)
+const camTarget = {
+  yaw: 0.36,
+  pitch: 0.24,
+  dist: 35.0,
+  tx: 0,
+  ty: 9.2,
+  tz: 0,
+}
+const camCur = { ...camTarget }
+
+function getViewportAspect(): number {
+  const w = containerRef.value?.clientWidth || window.innerWidth || 1024
+  const h = containerRef.value?.clientHeight || window.innerHeight || 768
+  return w / Math.max(h, 1)
+}
+
+function getPitchBounds(m: KestrelMode): [number, number] {
+  if (m === 'kit') return [0.09, 0.62]
+  if (m === 'gedung') return [0.14, 0.78]
+  if (m === 'ballroom') return [0.3, 1.08]
+  return [0.36, 1.18]
+}
+
+function getDistBounds(m: KestrelMode): [number, number] {
+  if (m === 'kit') return [4.2, 10.5]
+  if (m === 'gedung') return [17.0, 56.0]
+  if (m === 'ballroom') return [10.5, 32.0]
+  return [9.5, 30.0]
+}
+
+function resetCameraToFront() {
+  const isPortrait = getViewportAspect() < 0.85
+  if (props.mode === 'gedung') {
+    if (props.floor === 12) {
+      // Focus Sky Lounge & ASTON rooftop crown
+      Object.assign(camTarget, {
+        yaw: 0.32,
+        pitch: 0.22,
+        dist: isPortrait ? 24.0 : 19.5,
+        tx: 0,
+        ty: 16.5,
+        tz: 0,
+      })
+    } else if (props.floor === 1) {
+      // Focus Grand Lobby & Canopy Drop-off
+      Object.assign(camTarget, {
+        yaw: 0.26,
+        pitch: 0.2,
+        dist: isPortrait ? 25.0 : 20.5,
+        tx: 0,
+        ty: 3.4,
+        tz: 3.2,
+      })
+    } else {
+      // Full 12-story Aston Jambi Tower framing (pulls back neatly on mobile portrait)
+      Object.assign(camTarget, {
+        yaw: 0.38,
+        pitch: 0.22,
+        dist: isPortrait ? 43.0 : 34.0,
+        tx: 0,
+        ty: isPortrait ? 9.5 : 9.2,
+        tz: 0,
+      })
+    }
+  } else if (props.mode === 'ballroom') {
+    Object.assign(camTarget, {
+      yaw: 0.24,
+      pitch: 0.5,
+      dist: isPortrait ? 24.5 : 19.2,
+      tx: 0,
+      ty: 1.3,
+      tz: 0,
+    })
+  } else if (props.mode === 'kamar') {
+    Object.assign(camTarget, {
+      yaw: 0.16,
+      pitch: 0.64,
+      dist: isPortrait ? 22.0 : 17.5,
+      tx: 0,
+      ty: 0.85,
+      tz: 0,
+    })
+  } else {
+    Object.assign(camTarget, {
+      yaw: 0.0,
+      pitch: 0.15,
+      dist: isPortrait ? 7.0 : 5.9,
+      tx: 0,
+      ty: 1.48,
+      tz: 0,
+    })
+  }
+}
+
+defineExpose({ resetCameraToFront })
+
+// Three.js core instances
+let renderer: THREE.WebGLRenderer | null = null
+let scene: THREE.Scene | null = null
+let camera: THREE.PerspectiveCamera | null = null
+let worldRoot: THREE.Group | null = null
+let hemiLight: THREE.HemisphereLight | null = null
+let dirLight: THREE.DirectionalLight | null = null
+let warmFillLight: THREE.PointLight | null = null
+let purpleRimLight: THREE.PointLight | null = null
+let starsPoints: THREE.Points | null = null
+let rafId = 0
+let clockStart = performance.now()
+let waveUntilMs = 0
+let glbLoadToken = 0
+
+// Animated object handles
+let car1Group: THREE.Group | null = null
+let car2Group: THREE.Group | null = null
+let poolMesh: THREE.Mesh | null = null
+let floorPickMeshes: { mesh: THREE.Mesh; floor: number }[] = []
+let wavingArms: { pivot: THREE.Group; alwaysWave: boolean }[] = []
+let bobbingAvatars: { group: THREE.Group; baseY: number; phase: number }[] = []
+let doorPivots: { roomNum: string; pivot: THREE.Group; dir: number; isOpen: () => boolean }[] = []
+let kitHighlightMeshes: Record<VenueKitPart, THREE.MeshStandardMaterial[]> = {
+  shirt: [],
+  pants: [],
+  lanyard: [],
+  shoes: [],
+  bag: [],
+}
+
+// Active world pins before screen projection
+interface WorldAnchor {
+  id: string
+  code: string
+  title: string
+  sub: string
+  tag: string
+  photoUrl: string
+  isMine: boolean
+  isLocked: boolean
+  wx: number
+  wy: number
+  wz: number
+}
+let activeAnchors: WorldAnchor[] = []
+
+const activePhotoUrl = computed(() => {
+  const u = props.venueData?.active_space?.photo_url?.trim()
+  return u || '/ballroom_aston.jpg'
+})
+
+function normalizeLabel(s?: string | null) {
+  return (s || '').trim().toLowerCase()
+}
+
+function disposeGroup(group: THREE.Object3D) {
+  group.traverse((obj) => {
+    const mesh = obj as THREE.Mesh
+    if (mesh.geometry) {
+      mesh.geometry.dispose()
+    }
+    if (mesh.material) {
+      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material]
+      mats.forEach((m) => {
+        const anyMat = m as any
+        if (anyMat.map && typeof anyMat.map.dispose === 'function') anyMat.map.dispose()
+        if (anyMat.emissiveMap && typeof anyMat.emissiveMap.dispose === 'function')
+          anyMat.emissiveMap.dispose()
+        m.dispose()
+      })
+    }
+  })
+}
+
+// Procedural Canvas Textures for sharp architectural realism (zero external texture downloads)
+function createAstonCrownTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas')
+  c.width = 512
+  c.height = 160
+  const ctx = c.getContext('2d')
+  if (ctx) {
+    ctx.fillStyle = '#141926'
+    ctx.fillRect(0, 0, c.width, c.height)
+
+    // Subtle crimson/gold Aston architectural top & bottom trim bar
+    const barGrad = ctx.createLinearGradient(0, 0, c.width, 0)
+    barGrad.addColorStop(0, '#991B1B')
+    barGrad.addColorStop(0.5, '#DC2626')
+    barGrad.addColorStop(1, '#991B1B')
+    ctx.fillStyle = barGrad
+    ctx.fillRect(36, 126, c.width - 72, 10)
+
+    // Illuminated ASTON architectural crown typography
+    ctx.fillStyle = '#FFFFFF'
+    ctx.font = '900 84px Inter, system-ui, -apple-system, sans-serif'
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.shadowColor = 'rgba(255, 224, 160, 0.75)'
+    ctx.shadowBlur = 18
+    ctx.fillText('A S T O N', c.width / 2, 70)
+  }
+  const tex = new THREE.CanvasTexture(c)
+  tex.colorSpace = THREE.SRGBColorSpace
+  return tex
+}
+
+function createRibbonWindowTexture(seedOffset: number): THREE.CanvasTexture {
+  const isDay = isLightMode.value
+  const c = document.createElement('canvas')
+  c.width = 512
+  c.height = 96
+  const ctx = c.getContext('2d')
+  if (ctx) {
+    ctx.fillStyle = isDay ? '#334155' : '#0E1526'
+    ctx.fillRect(0, 0, c.width, c.height)
+
+    const panes = 8
+    const paneW = c.width / panes
+    for (let i = 0; i < panes; i++) {
+      const h = (i * 7 + seedOffset * 13) % 11
+      const x = i * paneW + 4
+      const w = paneW - 8
+      if (isDay) {
+        const g = ctx.createLinearGradient(x, 6, x, c.height - 6)
+        g.addColorStop(0, h % 3 === 0 ? '#93C5FD' : '#60A5FA')
+        g.addColorStop(0.55, '#3B82F6')
+        g.addColorStop(1, '#1E3A5F')
+        ctx.fillStyle = g
+      } else {
+        const isWarmLit = h !== 2 && h !== 6 && h !== 9
+        if (isWarmLit) {
+          const g = ctx.createLinearGradient(x, 6, x, c.height - 6)
+          const bright = h % 3 === 0
+          g.addColorStop(0, bright ? '#FFE7B0' : '#E0AE6E')
+          g.addColorStop(0.65, bright ? '#F4BD6D' : '#A97845')
+          g.addColorStop(1, '#3B2C28')
+          ctx.fillStyle = g
+        } else {
+          const g = ctx.createLinearGradient(x, 6, x, c.height - 6)
+          g.addColorStop(0, '#23324D')
+          g.addColorStop(1, '#121B2E')
+          ctx.fillStyle = g
+        }
+      }
+      ctx.fillRect(x, 8, w, c.height - 16)
+
+      // Subtle glass sheen highlight
+      ctx.fillStyle = isDay ? 'rgba(255,255,255,0.28)' : 'rgba(255,255,255,0.08)'
+      ctx.fillRect(x + 2, 8, w * 0.28, c.height - 16)
+
+      // Vertical mullion divider inside glass pane
+      ctx.fillStyle = isDay ? '#475569' : '#0F1524'
+      ctx.fillRect(x + w / 2 - 1.5, 8, 3, c.height - 16)
+    }
+  }
+  const tex = new THREE.CanvasTexture(c)
+  tex.colorSpace = THREE.SRGBColorSpace
+  return tex
+}
+
+function createSkylineWindowTexture(): THREE.CanvasTexture {
+  const isDay = isLightMode.value
+  const c = document.createElement('canvas')
+  c.width = 256
+  c.height = 128
+  const ctx = c.getContext('2d')
+  if (ctx) {
+    const g = ctx.createLinearGradient(0, 0, 0, c.height)
+    if (isDay) {
+      g.addColorStop(0, '#7DD3FC')
+      g.addColorStop(0.62, '#BAE6FD')
+      g.addColorStop(1, '#E2E8F0')
+    } else {
+      g.addColorStop(0, '#091124')
+      g.addColorStop(0.62, '#1A2847')
+      g.addColorStop(1, '#2D2542')
+    }
+    ctx.fillStyle = g
+    ctx.fillRect(0, 0, c.width, c.height)
+
+    if (!isDay) {
+      ctx.fillStyle = 'rgba(255, 203, 128, 0.25)'
+      ctx.fillRect(0, 88, c.width, 40)
+      for (let i = 0; i < 36; i++) {
+        const lx = (i * 37) % c.width
+        const ly = 78 + ((i * 19) % 42)
+        ctx.fillStyle = i % 3 === 0 ? '#FFE29E' : '#93C5FD'
+        ctx.fillRect(lx, ly, 3, 2)
+      }
+    }
+  }
+  const tex = new THREE.CanvasTexture(c)
+  tex.colorSpace = THREE.SRGBColorSpace
+  return tex
+}
+
+interface RobloxBuildOpts {
+  shirt: number
+  trim: number
+  pants: number
+  shoes: number
+  skin?: number
+  hair?: number
+  hasCap?: boolean
+  hasBag?: boolean
+  scale?: number
+  alwaysWave?: boolean
+  registerHighlight?: boolean
+  phase?: number
+}
+
+function createRobloxCharacter(opts: RobloxBuildOpts): THREE.Group {
+  const s = opts.scale ?? 1
+  const root = new THREE.Group()
+  root.scale.setScalar(s)
+
+  const skinMat = new THREE.MeshStandardMaterial({ color: opts.skin ?? 0xf4c79b, roughness: 0.55 })
+  const hairMat = new THREE.MeshStandardMaterial({
+    color: opts.hasCap ? 0x661190 : (opts.hair ?? 0x261815),
+    roughness: 0.6,
+  })
+  const shirtMat = new THREE.MeshStandardMaterial({ color: opts.shirt, roughness: 0.5 })
+  const trimMat = new THREE.MeshStandardMaterial({
+    color: opts.trim,
+    roughness: 0.35,
+    emissive: opts.trim,
+    emissiveIntensity: 0.18,
+  })
+  const pantsMat = new THREE.MeshStandardMaterial({ color: opts.pants, roughness: 0.65 })
+  const shoesMat = new THREE.MeshStandardMaterial({ color: opts.shoes, roughness: 0.45 })
+  const lanyardStrapMat = new THREE.MeshStandardMaterial({
+    color: 0xffcb80,
+    roughness: 0.3,
+    emissive: 0xffcb80,
+    emissiveIntensity: 0.25,
+  })
+  const idCardMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    roughness: 0.25,
+    emissive: 0xffffff,
+    emissiveIntensity: 0.22,
+  })
+  const bagMat = new THREE.MeshStandardMaterial({ color: 0x3b1768, roughness: 0.55 })
+
+  if (opts.registerHighlight) {
+    kitHighlightMeshes.shirt.push(shirtMat)
+    kitHighlightMeshes.pants.push(pantsMat)
+    kitHighlightMeshes.lanyard.push(lanyardStrapMat, idCardMat)
+    kitHighlightMeshes.shoes.push(shoesMat)
+    kitHighlightMeshes.bag.push(bagMat)
+  }
+
+  // Legs & Shoes
+  for (const side of [-0.23, 0.23]) {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.84, 0.4), pantsMat)
+    leg.position.set(side, 0.56, 0)
+    leg.castShadow = true
+    root.add(leg)
+
+    const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.22, 0.52), shoesMat)
+    shoe.position.set(side, 0.11, 0.05)
+    shoe.castShadow = true
+    root.add(shoe)
+  }
+
+  // Blocky Torso
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.94, 1.04, 0.48), shirtMat)
+  torso.position.set(0, 1.5, 0)
+  torso.castShadow = true
+  root.add(torso)
+
+  // Collar / Emblem Trim (+Z front)
+  const collar = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.15, 0.04), trimMat)
+  collar.position.set(0, 1.88, 0.25)
+  root.add(collar)
+
+  // Lanyard & ID Card Badge
+  const strapL = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.52, 0.03), lanyardStrapMat)
+  strapL.position.set(-0.1, 1.72, 0.255)
+  strapL.rotation.z = 0.16
+  root.add(strapL)
+
+  const strapR = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.52, 0.03), lanyardStrapMat)
+  strapR.position.set(0.1, 1.72, 0.255)
+  strapR.rotation.z = -0.16
+  root.add(strapR)
+
+  const badge = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.3, 0.04), idCardMat)
+  badge.position.set(0, 1.32, 0.265)
+  root.add(badge)
+
+  // Backpack / Kit Bag
+  if (opts.hasBag) {
+    const bag = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.78, 0.28), bagMat)
+    bag.position.set(0, 1.5, -0.37)
+    bag.castShadow = true
+    root.add(bag)
+  }
+
+  // Left Arm
+  const leftArm = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.94, 0.38), shirtMat)
+  leftArm.position.set(-0.68, 1.48, 0)
+  leftArm.castShadow = true
+  root.add(leftArm)
+
+  const leftHand = new THREE.Mesh(new THREE.BoxGeometry(0.33, 0.22, 0.35), skinMat)
+  leftHand.position.set(-0.68, 0.93, 0)
+  root.add(leftHand)
+
+  // Right Arm pivoted at shoulder
+  const rightShoulder = new THREE.Group()
+  rightShoulder.position.set(0.68, 1.92, 0)
+  const rightArm = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.94, 0.38), shirtMat)
+  rightArm.position.set(0, -0.44, 0)
+  rightArm.castShadow = true
+  rightShoulder.add(rightArm)
+
+  const rightHand = new THREE.Mesh(new THREE.BoxGeometry(0.33, 0.22, 0.35), skinMat)
+  rightHand.position.set(0, -0.99, 0)
+  rightShoulder.add(rightHand)
+  root.add(rightShoulder)
+
+  wavingArms.push({ pivot: rightShoulder, alwaysWave: Boolean(opts.alwaysWave) })
+
+  // Head + Friendly Face + Hair / Baseball Cap
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.66, 0.66), skinMat)
+  head.position.set(0, 2.38, 0)
+  head.castShadow = true
+  root.add(head)
+
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0x111827 })
+  for (const ex of [-0.15, 0.15]) {
+    const eye = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.12, 0.03), eyeMat)
+    eye.position.set(ex, 2.42, 0.335)
+    root.add(eye)
+  }
+  const smile = new THREE.Mesh(
+    new THREE.BoxGeometry(0.22, 0.05, 0.03),
+    new THREE.MeshBasicMaterial({ color: 0x7c2d12 })
+  )
+  smile.position.set(0, 2.23, 0.335)
+  root.add(smile)
+
+  const hairTop = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.23, 0.72), hairMat)
+  hairTop.position.set(0, 2.74, -0.02)
+  root.add(hairTop)
+
+  if (opts.hasCap) {
+    const visor = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.07, 0.3), trimMat)
+    visor.position.set(0, 2.65, 0.42)
+    root.add(visor)
+  }
+
+  return root
+}
+
+function buildCarMesh(bodyHex: number, cabinHex: number, facingRight: boolean): THREE.Group {
+  const g = new THREE.Group()
+  const body = new THREE.Mesh(
+    new THREE.BoxGeometry(2.25, 0.48, 1.02),
+    new THREE.MeshStandardMaterial({ color: bodyHex, roughness: 0.35, metalness: 0.25 })
+  )
+  body.position.y = 0.34
+  body.castShadow = true
+  g.add(body)
+
+  const cabin = new THREE.Mesh(
+    new THREE.BoxGeometry(1.22, 0.36, 0.88),
+    new THREE.MeshStandardMaterial({ color: cabinHex, roughness: 0.25, metalness: 0.3 })
+  )
+  cabin.position.set(facingRight ? -0.1 : 0.1, 0.7, 0)
+  g.add(cabin)
+
+  const headMat = new THREE.MeshBasicMaterial({ color: 0xfff3c4 })
+  const tailMat = new THREE.MeshBasicMaterial({ color: 0xef4444 })
+  const frontX = facingRight ? 1.14 : -1.14
+  const backX = -frontX
+  for (const zOff of [-0.28, 0.28]) {
+    const hl = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.14, 0.22), headMat)
+    hl.position.set(frontX, 0.35, zOff)
+    g.add(hl)
+
+    const tl = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.13, 0.2), tailMat)
+    tl.position.set(backX, 0.35, zOff)
+    g.add(tl)
+  }
+  return g
+}
+
+function createTreeCluster(x: number, z: number, scale = 1): THREE.Group {
+  const g = new THREE.Group()
+  g.position.set(x, 0, z)
+  const trunk = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.12 * scale, 0.16 * scale, 1.5 * scale, 8),
+    new THREE.MeshStandardMaterial({ color: 0x3b2a20, roughness: 0.9 })
+  )
+  trunk.position.y = 0.75 * scale
+  g.add(trunk)
+
+  const crown = new THREE.Mesh(
+    new THREE.DodecahedronGeometry(0.85 * scale, 1),
+    new THREE.MeshStandardMaterial({ color: 0x1e4234, roughness: 0.85 })
+  )
+  crown.position.y = 1.9 * scale
+  crown.castShadow = true
+  g.add(crown)
+  return g
+}
+
+// =============================================================================
+// SCENE 1: REALISTIC 12-FLOOR ASTON JAMBI HOTEL & CONFERENCE CENTER
+// =============================================================================
+function buildGedungScene(group: THREE.Group) {
+  floorPickMeshes = []
+  activeAnchors = []
+  poolMesh = null
+  const isDay = isLightMode.value
+
+  // Ground Plane & Jalan Sultan Agung Jambi Avenue
+  const ground = new THREE.Mesh(
+    new THREE.BoxGeometry(64, 0.3, 56),
+    new THREE.MeshStandardMaterial({ color: isDay ? 0xdbe4ef : 0x0a101d, roughness: 0.92 })
+  )
+  ground.position.y = -0.15
+  ground.receiveShadow = true
+  group.add(ground)
+
+  // Elevated Hotel Granite Plaza & Curved Drop-off Forecourt
+  const plaza = new THREE.Mesh(
+    new THREE.BoxGeometry(24.5, 0.12, 18.8),
+    new THREE.MeshStandardMaterial({ color: isDay ? 0xe8edf5 : 0x1d2538, roughness: 0.78 })
+  )
+  plaza.position.set(0, 0.06, 1.0)
+  plaza.receiveShadow = true
+  group.add(plaza)
+
+  // Drop-off Asphalt Loop right under the Grand Canopy
+  const dropOffLane = new THREE.Mesh(
+    new THREE.BoxGeometry(19.0, 0.05, 3.6),
+    new THREE.MeshStandardMaterial({ color: isDay ? 0x64748b : 0x151b2b, roughness: 0.86 })
+  )
+  dropOffLane.position.set(0, 0.13, 8.2)
+  dropOffLane.receiveShadow = true
+  group.add(dropOffLane)
+
+  // Main Avenue Road (+Z)
+  const avenue = new THREE.Mesh(
+    new THREE.BoxGeometry(64, 0.06, 6.2),
+    new THREE.MeshStandardMaterial({ color: isDay ? 0x475569 : 0x12192a, roughness: 0.88 })
+  )
+  avenue.position.set(0, 0.03, 14.5)
+  avenue.receiveShadow = true
+  group.add(avenue)
+
+  const laneMat = new THREE.MeshBasicMaterial({ color: isDay ? 0xf8fafc : 0x475569 })
+  for (let x = -24; x <= 24; x += 4.6) {
+    const dash = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.02, 0.14), laneMat)
+    dash.position.set(x, 0.07, 14.5)
+    group.add(dash)
+  }
+
+  // Surrounding Jambi Urban Silhouettes (lower than 12-floor Aston Tower!)
+  const cityMat = new THREE.MeshStandardMaterial({ color: isDay ? 0xcbd5e1 : 0x101727, roughness: 0.88 })
+  const cityBlocks: [number, number, number, number, number, number][] = [
+    [-19.5, 3.4, -3.0, 7.2, 6.8, 10.5],
+    [-19.0, 2.2, 7.5, 6.2, 4.4, 6.5],
+    [19.5, 4.0, -3.5, 7.4, 8.0, 10.5],
+    [19.2, 2.6, 7.2, 6.0, 5.2, 6.5],
+    [-9.0, 3.2, -14.5, 9.0, 6.4, 7.0],
+    [8.5, 4.2, -15.0, 10.0, 8.4, 7.0],
+  ]
+  cityBlocks.forEach(([x, y, z, sx, sy, sz]) => {
+    const blk = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), cityMat)
+    blk.position.set(x, y, z)
+    group.add(blk)
+  })
+
+  // Tropical Landscaping & Palm/Tree Planters around Plaza
+  const planterCoords: [number, number][] = [
+    [-10.4, 8.8],
+    [-7.8, 10.2],
+    [7.8, 10.2],
+    [10.4, 8.8],
+    [-11.2, 2.0],
+    [11.2, 2.0],
+  ]
+  planterCoords.forEach(([tx, tz], i) => {
+    group.add(createTreeCluster(tx, tz, i % 2 === 0 ? 1.05 : 0.88))
+  })
+
+  // Warm Bollards & Sidewalk Streetlamps
+  const poleMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.55 })
+  const bulbMat = new THREE.MeshBasicMaterial({ color: 0xffe4a3 })
+  for (const lx of [-10.5, -5.2, 5.2, 10.5]) {
+    const pole = new THREE.Mesh(new THREE.BoxGeometry(0.13, 3.1, 0.13), poleMat)
+    pole.position.set(lx, 1.55, 11.2)
+    group.add(pole)
+
+    const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.24, 0.36), bulbMat)
+    lamp.position.set(lx, 3.18, 11.2)
+    group.add(lamp)
+  }
+
+  // ===========================================================================
+  // PODIUM LEVELS (L1 LOBBY, L2 CONFERENCE CENTER/BALLROOM, L3 POOL DECK)
+  // ===========================================================================
+  const podW = 17.6
+  const podD = 11.4
+  const stoneCladMat = new THREE.MeshStandardMaterial({ color: isDay ? 0xd9dde6 : 0x2a2d3d, roughness: 0.62 })
+  const darkBronzeMat = new THREE.MeshStandardMaterial({
+    color: isDay ? 0x475569 : 0x1b2030,
+    roughness: 0.42,
+    metalness: 0.35,
+  })
+  const warmGlassMat = new THREE.MeshStandardMaterial({
+    color: isDay ? 0x93c5fd : 0xffd592,
+    emissive: isDay ? 0x3b82f6 : 0xffcb80,
+    emissiveIntensity: isDay ? 0.25 : 0.72,
+    roughness: 0.2,
+    metalness: 0.2,
+  })
+
+  // L1 Ground Lobby Level (y = 0 .. 2.2)
+  const l1Core = new THREE.Mesh(new THREE.BoxGeometry(podW, 2.2, podD), stoneCladMat)
+  l1Core.position.set(0, 1.1, 0)
+  l1Core.castShadow = true
+  l1Core.receiveShadow = true
+  group.add(l1Core)
+  floorPickMeshes.push({ mesh: l1Core, floor: 1 })
+
+  // Floor-to-ceiling glowing Lobby Glass Curtain Wall (+Z front)
+  const lobbyGlass = new THREE.Mesh(new THREE.BoxGeometry(podW - 2.4, 1.75, 0.12), warmGlassMat)
+  lobbyGlass.position.set(0, 1.0, podD / 2 + 0.04)
+  group.add(lobbyGlass)
+
+  // Lobby structural mullions
+  for (let mx = -6.8; mx <= 6.8; mx += 2.25) {
+    const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.16, 2.15, 0.2), darkBronzeMat)
+    mullion.position.set(mx, 1.08, podD / 2 + 0.09)
+    group.add(mullion)
+  }
+
+  // GRAND CANTILEVERED DROP-OFF CANOPY (Signature Aston Jambi Feature!)
+  const canopyRoof = new THREE.Mesh(
+    new THREE.BoxGeometry(9.6, 0.34, 4.4),
+    new THREE.MeshStandardMaterial({ color: 0x22293c, roughness: 0.4, metalness: 0.3 })
+  )
+  canopyRoof.position.set(0, 2.25, podD / 2 + 2.1)
+  canopyRoof.castShadow = true
+  group.add(canopyRoof)
+
+  // Warm recessed soffit glow under canopy
+  const canopySoffit = new THREE.Mesh(
+    new THREE.BoxGeometry(8.8, 0.06, 3.8),
+    new THREE.MeshBasicMaterial({ color: 0xffe4ad })
+  )
+  canopySoffit.position.set(0, 2.06, podD / 2 + 2.1)
+  group.add(canopySoffit)
+
+  // Subtle Aston Crimson-Gold Edge Trim on Front Canopy Fascia
+  const canopyFascia = new THREE.Mesh(
+    new THREE.BoxGeometry(9.65, 0.09, 0.08),
+    new THREE.MeshBasicMaterial({ color: 0xdc2626 })
+  )
+  canopyFascia.position.set(0, 2.24, podD / 2 + 4.32)
+  group.add(canopyFascia)
+
+  // 4 Sleek Illuminated Canopy Support Pillars
+  for (const px of [-4.2, -1.6, 1.6, 4.2]) {
+    const col = new THREE.Mesh(new THREE.BoxGeometry(0.28, 2.18, 0.28), darkBronzeMat)
+    col.position.set(px, 1.09, podD / 2 + 3.9)
+    col.castShadow = true
+    group.add(col)
+  }
+
+  // L2 Conference Center & Ballroom Podium (y = 2.2 .. 4.3)
+  const l2Body = new THREE.Mesh(
+    new THREE.BoxGeometry(podW + 0.3, 2.05, podD + 0.2),
+    new THREE.MeshStandardMaterial({
+      color: isDay ? 0xe2e8f0 : props.floor === 2 ? 0x3b284d : 0x2e2a3e,
+      roughness: 0.58,
+      emissive: !isDay && props.floor === 2 ? 0x661190 : 0x000000,
+      emissiveIntensity: !isDay && props.floor === 2 ? 0.18 : 0,
+    })
+  )
+  l2Body.position.set(0, 3.25, 0)
+  l2Body.castShadow = true
+  l2Body.receiveShadow = true
+  group.add(l2Body)
+  floorPickMeshes.push({ mesh: l2Body, floor: 2 })
+
+  // L2 Conference Panoramic Ballroom Ribbon Windows (front & sides)
+  const ballroomGlassTex = createRibbonWindowTexture(2)
+  const ballroomGlassMat = new THREE.MeshStandardMaterial({
+    map: ballroomGlassTex,
+    emissiveMap: ballroomGlassTex,
+    emissive: 0xffffff,
+    emissiveIntensity: 0.82,
+    roughness: 0.2,
+    metalness: 0.25,
+  })
+  const l2FrontWin = new THREE.Mesh(new THREE.BoxGeometry(podW - 0.9, 1.38, 0.12), ballroomGlassMat)
+  l2FrontWin.position.set(0, 3.25, (podD + 0.2) / 2 + 0.04)
+  group.add(l2FrontWin)
+
+  const l2BackWin = l2FrontWin.clone()
+  l2BackWin.position.z = -(podD + 0.2) / 2 - 0.04
+  group.add(l2BackWin)
+
+  for (const sideX of [-1, 1]) {
+    const l2SideWin = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.38, podD - 1.2), ballroomGlassMat)
+    l2SideWin.position.set(sideX * ((podW + 0.3) / 2 + 0.04), 3.25, 0)
+    group.add(l2SideWin)
+  }
+
+  // Podium Roof Cornice + L3 Outdoor Swimming Pool Wing Deck (y = 4.35)
+  const podiumRoof = new THREE.Mesh(new THREE.BoxGeometry(podW + 0.6, 0.24, podD + 0.5), darkBronzeMat)
+  podiumRoof.position.set(0, 4.38, 0)
+  group.add(podiumRoof)
+
+  // Glowing purple-gold conference accent strip around L2
+  const confTrim = new THREE.Mesh(
+    new THREE.BoxGeometry(podW + 0.66, 0.07, podD + 0.56),
+    new THREE.MeshBasicMaterial({ color: 0x911ccb })
+  )
+  confTrim.position.set(0, 4.32, 0)
+  group.add(confTrim)
+
+  // Outdoor Pool Deck on Left Podium Wing (L3 Recreational Terrace!)
+  const poolDeck = new THREE.Mesh(
+    new THREE.BoxGeometry(3.3, 0.12, 7.6),
+    new THREE.MeshStandardMaterial({ color: 0x5c4635, roughness: 0.72 })
+  )
+  poolDeck.position.set(-6.9, 4.54, 0.3)
+  group.add(poolDeck)
+
+  poolMesh = new THREE.Mesh(
+    new THREE.BoxGeometry(2.1, 0.08, 6.2),
+    new THREE.MeshStandardMaterial({
+      color: 0x38bdf8,
+      emissive: 0x0284c7,
+      emissiveIntensity: 0.65,
+      roughness: 0.15,
+      metalness: 0.2,
+    })
+  )
+  poolMesh.position.set(-6.9, 4.58, 0.3)
+  group.add(poolMesh)
+
+  // Right Podium Terrace Garden
+  const gardenDeck = new THREE.Mesh(
+    new THREE.BoxGeometry(3.2, 0.12, 7.6),
+    new THREE.MeshStandardMaterial({ color: 0x25483a, roughness: 0.85 })
+  )
+  gardenDeck.position.set(6.9, 4.54, 0.3)
+  group.add(gardenDeck)
+
+  // ===========================================================================
+  // SLENDER GUEST ROOM TOWER (LANTAI 3 – 11: 9 STACKED CONTEMPORARY FLOORS!)
+  // ===========================================================================
+  const towW = 10.6
+  const towD = 7.4
+  const floorH = 1.38
+  const towerStartY = 4.5
+  const towerWallMat = new THREE.MeshStandardMaterial({ color: isDay ? 0xedf2f7 : 0x2d3244, roughness: 0.55 })
+  const finMat = new THREE.MeshStandardMaterial({
+    color: isDay ? 0x94a3b8 : 0x454e66,
+    roughness: 0.42,
+    metalness: 0.25,
+  })
+  const spandrelMat = new THREE.MeshStandardMaterial({ color: isDay ? 0x64748b : 0x1c2233, roughness: 0.5 })
+
+  // 9 Guest-Room Tower Floors (L3 through L11 -> total height up to 16.92m)
+  for (let fl = 3; fl <= 11; fl++) {
+    const idx = fl - 3
+    const yc = towerStartY + idx * floorH + floorH / 2
+    const mappedRoomFloor = fl >= 9 ? 5 : fl >= 6 ? 4 : 3
+    const isHighlighted = props.floor >= 3 && props.floor <= 5 && props.floor === mappedRoomFloor
+
+    const floorSlab = new THREE.Mesh(
+      new THREE.BoxGeometry(towW, floorH - 0.1, towD),
+      isHighlighted
+        ? new THREE.MeshStandardMaterial({
+            color: 0x37304d,
+            emissive: 0x661190,
+            emissiveIntensity: 0.15,
+            roughness: 0.55,
+          })
+        : towerWallMat
+    )
+    floorSlab.position.set(0, yc, 0)
+    floorSlab.castShadow = true
+    floorSlab.receiveShadow = true
+    group.add(floorSlab)
+    floorPickMeshes.push({ mesh: floorSlab, floor: mappedRoomFloor })
+
+    // Horizontal architectural spandrel band between floors
+    const spandrel = new THREE.Mesh(new THREE.BoxGeometry(towW + 0.18, 0.14, towD + 0.18), spandrelMat)
+    spandrel.position.set(0, yc + floorH / 2 - 0.04, 0)
+    group.add(spandrel)
+
+    // Continuous Ribbon Glass Windows (+Z front, -Z back, ±X sides)
+    const winTex = createRibbonWindowTexture(fl)
+    const winMat = new THREE.MeshStandardMaterial({
+      map: winTex,
+      emissiveMap: winTex,
+      emissive: 0xffffff,
+      emissiveIntensity: 0.78,
+      roughness: 0.18,
+      metalness: 0.3,
+    })
+
+    const wFront = new THREE.Mesh(new THREE.BoxGeometry(towW - 0.65, floorH * 0.62, 0.08), winMat)
+    wFront.position.set(0, yc + 0.02, towD / 2 + 0.03)
+    group.add(wFront)
+
+    const wBack = wFront.clone()
+    wBack.position.z = -towD / 2 - 0.03
+    group.add(wBack)
+
+    const wRight = new THREE.Mesh(new THREE.BoxGeometry(0.08, floorH * 0.62, towD - 0.8), winMat)
+    wRight.position.set(towW / 2 + 0.03, yc + 0.02, 0)
+    group.add(wRight)
+
+    const wLeft = wRight.clone()
+    wLeft.position.x = -towW / 2 - 0.03
+    group.add(wLeft)
+  }
+
+  // Slender Vertical Architectural Pilaster Fins spanning the full Tower Height (L3–L11)
+  const towerTotalH = 9 * floorH
+  const towerMidY = towerStartY + towerTotalH / 2
+  for (const fx of [-towW / 2 - 0.02, -towW * 0.22, towW * 0.22, towW / 2 + 0.02]) {
+    const fFront = new THREE.Mesh(new THREE.BoxGeometry(0.28, towerTotalH + 0.4, 0.26), finMat)
+    fFront.position.set(fx, towerMidY, towD / 2 + 0.08)
+    group.add(fFront)
+
+    const fBack = fFront.clone()
+    fBack.position.z = -towD / 2 - 0.08
+    group.add(fBack)
+  }
+  // Subtle vertical warm LED accent strips on tower edges
+  const edgeLightMat = new THREE.MeshBasicMaterial({ color: 0xffcb80 })
+  for (const ex of [-towW / 2 - 0.14, towW / 2 + 0.14]) {
+    const strip = new THREE.Mesh(new THREE.BoxGeometry(0.05, towerTotalH, 0.06), edgeLightMat)
+    strip.position.set(ex, towerMidY, towD / 2 + 0.12)
+    group.add(strip)
+  }
+
+  // ===========================================================================
+  // LANTAI 12: SKY LOUNGE TERRACE & ARCHITECTURAL CROWN WITH "ASTON" SIGNAGE
+  // ===========================================================================
+  const skyY = towerStartY + towerTotalH // ~16.92m
+  const skySlab = new THREE.Mesh(new THREE.BoxGeometry(towW + 0.5, 0.26, towD + 0.5), darkBronzeMat)
+  skySlab.position.set(0, skyY + 0.13, 0)
+  group.add(skySlab)
+
+  // L12 Panoramic Glass Sky Lounge Pavilion
+  const skyLoungeGlass = new THREE.Mesh(
+    new THREE.BoxGeometry(towW - 1.6, 1.55, towD - 1.6),
+    new THREE.MeshStandardMaterial({
+      color: 0xffd79b,
+      emissive: 0xffcb80,
+      emissiveIntensity: 0.72,
+      roughness: 0.18,
+      metalness: 0.2,
+    })
+  )
+  skyLoungeGlass.position.set(0, skyY + 1.0, -0.25)
+  group.add(skyLoungeGlass)
+  floorPickMeshes.push({ mesh: skyLoungeGlass, floor: 12 })
+
+  // Sky Lounge Perimeter Glass Balustrade (+Z open terrace edge)
+  const terraceGlass = new THREE.Mesh(
+    new THREE.BoxGeometry(towW + 0.1, 0.48, 0.08),
+    new THREE.MeshStandardMaterial({
+      color: 0x93c5fd,
+      transparent: true,
+      opacity: 0.38,
+      roughness: 0.15,
+    })
+  )
+  terraceGlass.position.set(0, skyY + 0.5, towD / 2 + 0.12)
+  group.add(terraceGlass)
+
+  // Architectural Overhanging Crown Roof above Sky Lounge
+  const crownRoof = new THREE.Mesh(new THREE.BoxGeometry(towW + 0.7, 0.32, towD + 0.7), darkBronzeMat)
+  crownRoof.position.set(0, skyY + 1.92, 0)
+  group.add(crownRoof)
+
+  // Glowing warm roof soffit under Sky Lounge overhang
+  const crownGlow = new THREE.Mesh(
+    new THREE.BoxGeometry(towW + 0.2, 0.05, towD + 0.2),
+    new THREE.MeshBasicMaterial({ color: 0xffcb80 })
+  )
+  crownGlow.position.set(0, skyY + 1.74, 0)
+  group.add(crownGlow)
+
+  // Parapet Crown Wall + Illuminated "ASTON" Rooftop Signboard (+Z & -Z)
+  const crownParapet = new THREE.Mesh(
+    new THREE.BoxGeometry(towW * 0.82, 1.48, towD * 0.65),
+    new THREE.MeshStandardMaterial({ color: 0x192030, roughness: 0.5 })
+  )
+  crownParapet.position.set(0, skyY + 2.75, 0)
+  group.add(crownParapet)
+
+  const astonSignTex = createAstonCrownTexture()
+  const astonSignMat = new THREE.MeshStandardMaterial({
+    map: astonSignTex,
+    emissiveMap: astonSignTex,
+    emissive: 0xffffff,
+    emissiveIntensity: 0.95,
+    roughness: 0.25,
+  })
+  const signFront = new THREE.Mesh(new THREE.PlaneGeometry(5.8, 1.45), astonSignMat)
+  signFront.position.set(0, skyY + 2.78, (towD * 0.65) / 2 + 0.06)
+  group.add(signFront)
+
+  const signBack = new THREE.Mesh(new THREE.PlaneGeometry(5.8, 1.45), astonSignMat)
+  signBack.position.set(0, skyY + 2.78, -(towD * 0.65) / 2 - 0.06)
+  signBack.rotation.y = Math.PI
+  group.add(signBack)
+
+  // Animated Streetcars along Jalan Sultan Agung
+  car1Group = buildCarMesh(0x1e293b, 0x334155, true)
+  car1Group.position.set(-10, 0.05, 13.3)
+  group.add(car1Group)
+
+  car2Group = buildCarMesh(0x0f172a, 0x1e293b, false)
+  car2Group.position.set(11, 0.05, 15.8)
+  group.add(car2Group)
+
+  // Building Interactive Anchors (L2 Ballroom, L5-L11 Kamar, L12 Sky Lounge)
+  if (!props.hidePins) {
+    const spaceName = props.venueData?.active_space?.name || 'Ballroom ASTON'
+    activeAnchors = [
+      {
+        id: 'BLD_BALLROOM',
+        code: 'L2',
+        title: spaceName,
+        sub: props.myTableLabel || 'Denah Lokasi Duduk 3D',
+        tag: 'CONFERENCE PODIUM',
+        photoUrl: activePhotoUrl.value,
+        isMine: Boolean(props.myTableLabel),
+        isLocked: false,
+        wx: -5.4,
+        wy: 3.4,
+        wz: 6.2,
+      },
+      {
+        id: 'BLD_KAMAR',
+        code: 'KAMAR',
+        title: props.roomRevealed && props.myRoomNumber ? `Kamar ${props.myRoomNumber}` : 'Menara Kamar (Lt. 4–11)',
+        sub: props.roomRevealed ? 'Ketuk untuk buka kamar 3D' : 'Terkunci · Dibuka 16.50 WIB',
+        tag: '17 KAMAR',
+        photoUrl: '',
+        isMine: Boolean(props.roomRevealed && props.myRoomNumber),
+        isLocked: !props.roomRevealed,
+        wx: 4.2,
+        wy: 11.4,
+        wz: 4.1,
+      },
+      {
+        id: 'BLD_SKY',
+        code: 'L12',
+        title: 'Sky Lounge',
+        sub: 'Puncak Gedung Aston Jambi',
+        tag: 'ROOFTOP',
+        photoUrl: '',
+        isMine: false,
+        isLocked: false,
+        wx: -3.2,
+        wy: 17.9,
+        wz: 3.9,
+      },
+    ]
+  }
+}
+
+function populateBallroomAnchorsAndAvatar(group: THREE.Group) {
+  const space = props.venueData?.active_space
+  const tables = props.venueData?.seating_tables || []
+  const myTblNorm = normalizeLabel(props.myTableLabel)
+  const rawPins =
+    space?.pins && space.pins.length > 0
+      ? space.pins
+      : [
+          {
+            id: 'M1',
+            code: 'M1',
+            title: 'Meja Direksi',
+            sub: 'Depan Tengah',
+            zone: 'Depan',
+            table_label: 'Meja Direksi - 01',
+            x: 0,
+            y: 1.9,
+            z: -3.9,
+          },
+          {
+            id: 'OP',
+            code: 'OP',
+            title: 'Meja Operator',
+            sub: 'Kontrol Panggung',
+            zone: 'Depan Kiri',
+            table_label: 'Meja Operator',
+            x: -4.6,
+            y: 1.9,
+            z: -5.8,
+          },
+        ]
+
+  activeAnchors = rawPins.map((p) => {
+    const tblMatch = tables.find((t) => normalizeLabel(t.table_label) === normalizeLabel(p.table_label))
+    const isMine = Boolean(myTblNorm && normalizeLabel(p.table_label) === myTblNorm)
+    const countTxt = tblMatch?.members?.length ? `${tblMatch.members.length} peserta` : p.sub || p.zone || 'Area Ballroom'
+    return {
+      id: p.id,
+      code: p.code,
+      title: isMine ? `${p.title} (Anda)` : p.title,
+      sub: countTxt,
+      tag: p.zone || space?.floor_label || 'BALLROOM',
+      photoUrl: activePhotoUrl.value,
+      isMine,
+      isLocked: false,
+      wx: p.x,
+      wy: p.y || 1.9,
+      wz: p.z,
+    }
+  })
+
+  const mineAnchor = activeAnchors.find((a) => a.isMine)
+  if (mineAnchor) {
+    const ring = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.68, 0.76, 0.06, 24),
+      new THREE.MeshStandardMaterial({
+        color: 0xffcb80,
+        emissive: 0xffcb80,
+        emissiveIntensity: 0.65,
+        roughness: 0.25,
+      })
+    )
+    const offsetX = mineAnchor.wx >= 0 ? Math.min(5.2, mineAnchor.wx + 0.85) : Math.max(-5.2, mineAnchor.wx - 0.85)
+    ring.position.set(offsetX, 0.05, mineAnchor.wz)
+    group.add(ring)
+
+    const outfit = OUTFIT_THEMES[props.kitOutfit]
+    const miniAvatar = createRobloxCharacter({
+      ...outfit,
+      scale: 0.54,
+      alwaysWave: true,
+    })
+    miniAvatar.position.set(offsetX, 0.08, mineAnchor.wz)
+    miniAvatar.rotation.y = Math.atan2(-offsetX, -6 - mineAnchor.wz)
+    group.add(miniAvatar)
+    bobbingAvatars.push({ group: miniAvatar, baseY: 0.08, phase: 0 })
+  }
+}
+
+function buildProceduralBallroom(group: THREE.Group, layout: 'ushape' | 'round' | 'class') {
+  const RW = 12.8
+  const RD = 16.8
+  const WH = 3.9
+
+  const plinth = new THREE.Mesh(
+    new THREE.BoxGeometry(RW + 0.7, 0.32, RD + 0.7),
+    new THREE.MeshStandardMaterial({ color: 0x1a2235, roughness: 0.85 })
+  )
+  plinth.position.y = -0.16
+  plinth.receiveShadow = true
+  group.add(plinth)
+
+  // Patterned ASTON Ballroom Carpet
+  const cols = 8
+  const rows = 10
+  const dx = RW / cols
+  const dz = RD / rows
+  const matBase = new THREE.MeshStandardMaterial({ color: 0x3b4254, roughness: 0.9 })
+  const matSlate = new THREE.MeshStandardMaterial({ color: 0x555e72, roughness: 0.88 })
+  const matCream = new THREE.MeshStandardMaterial({ color: 0x8b8680, roughness: 0.86 })
+
+  for (let ix = 0; ix < cols; ix++) {
+    for (let iz = 0; iz < rows; iz++) {
+      const pat = (ix * 3 + iz * 2) % 7
+      const m = pat === 0 ? matCream : pat === 3 ? matSlate : matBase
+      const tile = new THREE.Mesh(new THREE.BoxGeometry(dx - 0.02, 0.04, dz - 0.02), m)
+      tile.position.set(-RW / 2 + dx * (ix + 0.5), 0.02, -RD / 2 + dz * (iz + 0.5))
+      tile.receiveShadow = true
+      group.add(tile)
+    }
+  }
+
+  // Front Walnut Wood Panel Wall (-Z)
+  const woodA = new THREE.MeshStandardMaterial({ color: 0x7c4d2b, roughness: 0.62 })
+  const woodB = new THREE.MeshStandardMaterial({ color: 0x6c4122, roughness: 0.65 })
+  for (let i = 0; i < 8; i++) {
+    const panel = new THREE.Mesh(new THREE.BoxGeometry(1.58, WH, 0.26), i % 2 === 0 ? woodA : woodB)
+    panel.position.set(-RW / 2 + 0.8 + i * 1.6, WH / 2, -RD / 2)
+    panel.castShadow = true
+    panel.receiveShadow = true
+    group.add(panel)
+  }
+
+  const coveMat = new THREE.MeshBasicMaterial({ color: 0xffcb80 })
+  const frontCove = new THREE.Mesh(new THREE.BoxGeometry(RW - 0.3, 0.11, 0.16), coveMat)
+  frontCove.position.set(0, WH - 0.08, -RD / 2 + 0.2)
+  group.add(frontCove)
+
+  // Large White Presentation Projector Screen
+  const screenFrame = new THREE.Mesh(
+    new THREE.BoxGeometry(4.5, 2.42, 0.08),
+    new THREE.MeshStandardMaterial({ color: 0x1e2433, roughness: 0.5 })
+  )
+  screenFrame.position.set(0, 2.25, -RD / 2 + 0.18)
+  group.add(screenFrame)
+
+  const screenWhite = new THREE.Mesh(
+    new THREE.BoxGeometry(4.24, 2.18, 0.06),
+    new THREE.MeshStandardMaterial({
+      color: 0xf8fafc,
+      emissive: 0xf8fafc,
+      emissiveIntensity: 0.38,
+      roughness: 0.25,
+    })
+  )
+  screenWhite.position.set(0, 2.25, -RD / 2 + 0.23)
+  group.add(screenWhite)
+
+  const slideBanner = new THREE.Mesh(
+    new THREE.BoxGeometry(3.45, 0.38, 0.03),
+    new THREE.MeshBasicMaterial({ color: 0x661190 })
+  )
+  slideBanner.position.set(0, 2.86, -RD / 2 + 0.27)
+  group.add(slideBanner)
+
+  const slideAccent = new THREE.Mesh(
+    new THREE.BoxGeometry(2.35, 0.16, 0.03),
+    new THREE.MeshBasicMaterial({ color: 0xffcb80 })
+  )
+  slideAccent.position.set(0, 2.32, -RD / 2 + 0.27)
+  group.add(slideAccent)
+
+  // Right Wall (+X): Cream Geometric Acoustic Panels + Lattice Columns + 2 Dark Wood Double Doors
+  const creamPanelMat = new THREE.MeshStandardMaterial({ color: 0xc6a782, roughness: 0.65 })
+  const latticeMat = new THREE.MeshStandardMaterial({ color: 0xdfd1bc, roughness: 0.55 })
+  for (let j = 0; j < 8; j++) {
+    const isLattice = j === 1 || j === 4 || j === 7
+    const rPanel = new THREE.Mesh(
+      new THREE.BoxGeometry(0.26, WH, 2.08),
+      isLattice ? latticeMat : creamPanelMat
+    )
+    rPanel.position.set(RW / 2, WH / 2, -RD / 2 + 1.05 + j * 2.1)
+    rPanel.castShadow = true
+    group.add(rPanel)
+  }
+
+  const rightCove = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.11, RD - 0.3), coveMat)
+  rightCove.position.set(RW / 2 - 0.2, WH - 0.08, 0)
+  group.add(rightCove)
+
+  const doorWoodMat = new THREE.MeshStandardMaterial({ color: 0x4a2b18, roughness: 0.55 })
+  for (const dz of [-2.2, 3.4]) {
+    const dblDoor = new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.85, 1.85), doorWoodMat)
+    dblDoor.position.set(RW / 2 - 0.14, 1.43, dz)
+    group.add(dblDoor)
+  }
+
+  const rimMat = new THREE.MeshStandardMaterial({ color: 0x2b344c, roughness: 0.75 })
+  const leftRim = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.52, RD), rimMat)
+  leftRim.position.set(-RW / 2, 0.26, 0)
+  group.add(leftRim)
+
+  const frontRim = new THREE.Mesh(new THREE.BoxGeometry(RW, 0.36, 0.24), rimMat)
+  frontRim.position.set(0, 0.18, RD / 2)
+  group.add(frontRim)
+
+  const tableMat = new THREE.MeshStandardMaterial({ color: 0x191c25, roughness: 0.78 })
+  const chairMat = new THREE.MeshStandardMaterial({ color: 0x262b38, roughness: 0.72 })
+  const padMat = new THREE.MeshBasicMaterial({ color: 0xf1f5f9 })
+
+  if (layout === 'ushape') {
+    for (let s = 0; s < 5; s++) {
+      const tz = -3.8 + s * 2.0
+      for (const tx of [-2.15, 2.15]) {
+        const tbl = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.84, 1.96), tableMat)
+        tbl.position.set(tx, 0.42, tz)
+        tbl.castShadow = true
+        tbl.receiveShadow = true
+        group.add(tbl)
+
+        for (const pz of [-0.46, 0.46]) {
+          const pad = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.02, 0.4), padMat)
+          pad.position.set(tx + (tx < 0 ? -0.18 : 0.18), 0.85, tz + pz)
+          group.add(pad)
+        }
+      }
+    }
+    for (const bx of [-1.05, 0, 1.05]) {
+      const fTbl = new THREE.Mesh(new THREE.BoxGeometry(1.08, 0.84, 1.05), tableMat)
+      fTbl.position.set(bx, 0.42, -4.35)
+      fTbl.castShadow = true
+      group.add(fTbl)
+
+      const bTbl = fTbl.clone()
+      bTbl.position.z = 4.75
+      group.add(bTbl)
+    }
+
+    const foliage = new THREE.Mesh(
+      new THREE.BoxGeometry(0.62, 0.24, 0.52),
+      new THREE.MeshStandardMaterial({ color: 0x2e6f40, roughness: 0.7 })
+    )
+    foliage.position.set(0, 0.96, -4.35)
+    group.add(foliage)
+
+    for (let i = 0; i < 10; i++) {
+      const cz = -3.8 + i * 0.92
+      for (const side of [-1, 1]) {
+        const seat = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.5, 0.5), chairMat)
+        seat.position.set(side * 3.12, 0.25, cz)
+        seat.castShadow = true
+        group.add(seat)
+
+        const back = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.56, 0.5), chairMat)
+        back.position.set(side * 3.35, 0.68, cz)
+        back.castShadow = true
+        group.add(back)
+      }
+    }
+    for (let k = 0; k < 4; k++) {
+      const cx = -1.5 + k * 1.0
+      const seat = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 0.52), chairMat)
+      seat.position.set(cx, 0.25, 5.72)
+      group.add(seat)
+
+      const back = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.56, 0.1), chairMat)
+      back.position.set(cx, 0.68, 5.95)
+      group.add(back)
+    }
+  } else if (layout === 'round') {
+    const centers: [number, number][] = [
+      [-2.8, -3.2],
+      [2.8, -3.2],
+      [-2.8, 0.9],
+      [2.8, 0.9],
+      [-2.8, 5.0],
+      [2.8, 5.0],
+    ]
+    centers.forEach(([cx, cz]) => {
+      const rTbl = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.15, 0.84, 24), tableMat)
+      rTbl.position.set(cx, 0.42, cz)
+      rTbl.castShadow = true
+      group.add(rTbl)
+
+      for (let a = 0; a < 6; a++) {
+        const ang = (a / 6) * Math.PI * 2
+        const ch = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.58, 0.48), chairMat)
+        ch.position.set(cx + Math.cos(ang) * 1.62, 0.29, cz + Math.sin(ang) * 1.62)
+        ch.rotation.y = -ang
+        ch.castShadow = true
+        group.add(ch)
+      }
+    })
+  } else {
+    for (let r = 0; r < 4; r++) {
+      const rz = -3.4 + r * 2.5
+      for (const tx of [-2.6, 2.6]) {
+        const cTbl = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.84, 0.86), tableMat)
+        cTbl.position.set(tx, 0.42, rz)
+        cTbl.castShadow = true
+        group.add(cTbl)
+      }
+      for (let c = 0; c < 4; c++) {
+        for (const base of [-4.0, 1.2]) {
+          const ch = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.56, 0.48), chairMat)
+          ch.position.set(base + c * 0.95, 0.28, rz + 0.84)
+          ch.castShadow = true
+          group.add(ch)
+        }
+      }
+    }
+  }
+}
+
+function buildBallroomScene(group: THREE.Group) {
+  floorPickMeshes = []
+  const space = props.venueData?.active_space
+  const layout = space?.layout_type || 'ushape'
+
+  if (space?.source_type === 'GLB' && space.model_url) {
+    const plinth = new THREE.Mesh(
+      new THREE.BoxGeometry(15.6, 0.3, 18.2),
+      new THREE.MeshStandardMaterial({ color: 0x182032, roughness: 0.85 })
+    )
+    plinth.position.y = -0.15
+    plinth.receiveShadow = true
+    group.add(plinth)
+
+    populateBallroomAnchorsAndAvatar(group)
+
+    const token = ++glbLoadToken
+    glbLoading.value = true
+    const loader = new GLTFLoader()
+    loader.load(
+      space.model_url,
+      (gltf) => {
+        if (token !== glbLoadToken || props.mode !== 'ballroom' || !worldRoot) return
+        glbLoading.value = false
+        const model = gltf.scene
+        const box = new THREE.Box3().setFromObject(model)
+        const size = new THREE.Vector3()
+        box.getSize(size)
+        const maxHoriz = Math.max(size.x, size.z, 0.001)
+        const scale = 14.2 / maxHoriz
+        model.scale.setScalar(scale)
+
+        const scaledBox = new THREE.Box3().setFromObject(model)
+        const scaledCenter = new THREE.Vector3()
+        scaledBox.getCenter(scaledCenter)
+        model.position.x -= scaledCenter.x
+        model.position.z -= scaledCenter.z
+        model.position.y -= scaledBox.min.y
+
+        model.traverse((child) => {
+          const m = child as THREE.Mesh
+          if (m.isMesh) {
+            m.castShadow = true
+            m.receiveShadow = true
+          }
+        })
+        group.add(model)
+      },
+      undefined,
+      () => {
+        if (token !== glbLoadToken) return
+        glbLoading.value = false
+        buildProceduralBallroom(group, layout)
+      }
+    )
+    return
+  }
+
+  glbLoading.value = false
+  buildProceduralBallroom(group, layout)
+  populateBallroomAnchorsAndAvatar(group)
+}
+
+function getFloorRooms(floorNum: number): (VenueHotelRoom & { x: number; z: number; isSuite: boolean })[] {
+  const allRooms = props.venueData?.hotel_rooms || []
+  const targetFloor = floorNum >= 3 && floorNum <= 5 ? floorNum : 5
+  const filtered = allRooms.filter((r) => r.floor_num === targetFloor)
+
+  const list: VenueHotelRoom[] =
+    filtered.length > 0
+      ? filtered
+      : targetFloor === 3
+        ? [{ room_number: '17', floor_num: 3, bed_type: 'Suite', locked: !props.roomRevealed }]
+        : Array.from({ length: 8 }, (_, idx) => {
+            const num = targetFloor === 5 ? idx + 1 : idx + 9
+            return {
+              room_number: String(num).padStart(2, '0'),
+              floor_num: targetFloor,
+              locked: !props.roomRevealed,
+            }
+          })
+
+  if (list.length === 1) {
+    return [{ ...list[0], x: 0, z: -1.1, isSuite: true }]
+  }
+
+  const slotCoords: [number, number][] = [
+    [-5.25, -3.1],
+    [-1.75, -3.1],
+    [1.75, -3.1],
+    [5.25, -3.1],
+    [-5.25, 3.1],
+    [-1.75, 3.1],
+    [1.75, 3.1],
+    [5.25, 3.1],
+  ]
+  return list.slice(0, 8).map((rm, idx) => ({
+    ...rm,
+    x: slotCoords[idx]?.[0] ?? 0,
+    z: slotCoords[idx]?.[1] ?? 0,
+    isSuite: (rm.bed_type || '').toLowerCase().includes('suite'),
+  }))
+}
+
+// =============================================================================
+// SCENE 3: CONTEMPORARY ASTON JAMBI HOTEL ROOMS (SUPERIOR, DELUXE, SUITE)
+// =============================================================================
+function buildKamarScene(group: THREE.Group) {
+  floorPickMeshes = []
+  doorPivots = []
+  const activeFloor = props.floor >= 3 && props.floor <= 5 ? props.floor : 5
+  const rooms = getFloorRooms(activeFloor)
+  const isSingleSuiteFloor = rooms.length === 1 && rooms[0].isSuite
+
+  const FW = isSingleSuiteFloor ? 9.2 : 14.4
+  const FD = isSingleSuiteFloor ? 7.6 : 9.8
+  const WH = 1.82
+
+  // Architectural floorplan slab
+  const slab = new THREE.Mesh(
+    new THREE.BoxGeometry(FW + 0.65, 0.32, FD + 0.65),
+    new THREE.MeshStandardMaterial({ color: 0x182032, roughness: 0.85 })
+  )
+  slab.position.y = -0.16
+  slab.receiveShadow = true
+  group.add(slab)
+
+  // Central Luxury Hotel Corridor Carpet
+  const corridor = new THREE.Mesh(
+    new THREE.BoxGeometry(FW, 0.05, isSingleSuiteFloor ? 1.9 : 2.35),
+    new THREE.MeshStandardMaterial({ color: 0x342847, roughness: 0.9 })
+  )
+  corridor.position.set(0, 0.025, isSingleSuiteFloor ? 2.65 : 0)
+  corridor.receiveShadow = true
+  group.add(corridor)
+
+  // Outer Low-Cut Architectural Facade Walls
+  const outerWallMat = new THREE.MeshStandardMaterial({ color: 0x2c3448, roughness: 0.68 })
+  const backWall = new THREE.Mesh(new THREE.BoxGeometry(FW, WH, 0.18), outerWallMat)
+  backWall.position.set(0, WH / 2, -FD / 2)
+  group.add(backWall)
+
+  const frontLowWall = new THREE.Mesh(new THREE.BoxGeometry(FW, WH * 0.46, 0.18), outerWallMat)
+  frontLowWall.position.set(0, WH * 0.23, FD / 2)
+  group.add(frontLowWall)
+
+  for (const sx of [-FW / 2, FW / 2]) {
+    const sideW = new THREE.Mesh(new THREE.BoxGeometry(0.18, WH, FD), outerWallMat)
+    sideW.position.set(sx, WH / 2, 0)
+    group.add(sideW)
+  }
+
+  // Contemporary Interior Material Palette (Aston Jambi)
+  const partWallMat = new THREE.MeshStandardMaterial({ color: 0xe6dfd3, roughness: 0.68 })
+  const parquetMat = new THREE.MeshStandardMaterial({ color: 0xb89066, roughness: 0.62 })
+  const parquetMineMat = new THREE.MeshStandardMaterial({
+    color: 0xe2bc88,
+    emissive: 0xffcb80,
+    emissiveIntensity: 0.12,
+    roughness: 0.52,
+  })
+  const rugMat = new THREE.MeshStandardMaterial({ color: 0x4b4658, roughness: 0.92 })
+  const sheetMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.72 })
+  const pillowMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.65 })
+  const runnerMat = new THREE.MeshStandardMaterial({ color: 0x661190, roughness: 0.6 })
+  const walnutMat = new THREE.MeshStandardMaterial({ color: 0x563520, roughness: 0.55 })
+  const paddedHeadMat = new THREE.MeshStandardMaterial({ color: 0x8f7a68, roughness: 0.75 })
+  const tvMat = new THREE.MeshStandardMaterial({
+    color: 0x0f172a,
+    emissive: 0x1e293b,
+    emissiveIntensity: 0.45,
+    roughness: 0.2,
+  })
+  const chairFabMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.75 })
+  const sofaMat = new THREE.MeshStandardMaterial({ color: 0x645b72, roughness: 0.8 })
+  const curtainMat = new THREE.MeshStandardMaterial({ color: 0xd6cbb8, roughness: 0.85 })
+  const frostedGlassMat = new THREE.MeshStandardMaterial({
+    color: 0xcbe7f8,
+    transparent: true,
+    opacity: 0.48,
+    roughness: 0.18,
+  })
+  const tileBathMat = new THREE.MeshStandardMaterial({ color: 0xd8dce3, roughness: 0.42 })
+  const lampGlowMat = new THREE.MeshBasicMaterial({ color: 0xffe4a8 })
+  const skylineTex = createSkylineWindowTexture()
+  const windowGlassMat = new THREE.MeshStandardMaterial({
+    map: skylineTex,
+    emissiveMap: skylineTex,
+    emissive: 0xffffff,
+    emissiveIntensity: 0.65,
+    roughness: 0.15,
+  })
+
+  activeAnchors = []
+
+  rooms.forEach((rm) => {
+    const pinId = `R${rm.room_number}`
+    const isMine = Boolean(
+      props.roomRevealed &&
+        (rm.is_mine || (props.myRoomNumber && rm.room_number === props.myRoomNumber))
+    )
+    const isLocked = !props.roomRevealed || rm.locked
+    const isSuite = rm.isSuite || isSingleSuiteFloor
+    const bedLower = (rm.bed_type || '').toLowerCase()
+    const isKingOrDeluxe = bedLower.includes('king') || bedLower.includes('extra') || bedLower.includes('deluxe')
+
+    const rw = isSuite ? 8.2 : 3.42
+    const rd = isSuite ? 5.1 : 3.55
+    const northSide = rm.z <= 0
+
+    // Warm Parquet Floor
+    const floorPad = new THREE.Mesh(
+      new THREE.BoxGeometry(rw, 0.05, rd),
+      isMine && !isLocked ? parquetMineMat : parquetMat
+    )
+    floorPad.position.set(rm.x, 0.03, rm.z)
+    floorPad.receiveShadow = true
+    group.add(floorPad)
+
+    // Left & Right Suite Partition Walls
+    for (const px of [rm.x - rw / 2, rm.x + rw / 2]) {
+      const pWall = new THREE.Mesh(new THREE.BoxGeometry(0.11, WH * 0.94, rd), partWallMat)
+      pWall.position.set(px, WH * 0.47, rm.z)
+      pWall.castShadow = true
+      group.add(pWall)
+    }
+
+    // Corridor Partition + Hinged 3D Hotel Door
+    const doorZ = northSide ? rm.z + rd / 2 : rm.z - rd / 2
+    const doorOffsetX = isSuite ? -2.2 : -0.68
+    const leftSegW = Math.max(0.2, rw / 2 + doorOffsetX - 0.44)
+    const rightSegW = Math.max(0.2, rw / 2 - doorOffsetX - 0.44)
+
+    const cWallL = new THREE.Mesh(new THREE.BoxGeometry(leftSegW, WH * 0.94, 0.12), partWallMat)
+    cWallL.position.set(rm.x - rw / 2 + leftSegW / 2, WH * 0.47, doorZ)
+    group.add(cWallL)
+
+    const cWallR = new THREE.Mesh(new THREE.BoxGeometry(rightSegW, WH * 0.94, 0.12), partWallMat)
+    cWallR.position.set(rm.x + rw / 2 - rightSegW / 2, WH * 0.47, doorZ)
+    group.add(cWallR)
+
+    const hingeGroup = new THREE.Group()
+    hingeGroup.position.set(rm.x + doorOffsetX - 0.42, 0, doorZ)
+    const doorHex = isLocked ? 0x382636 : isMine ? 0xffcb80 : 0x5c3820
+    const doorMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(0.84, WH * 0.88, 0.09),
+      new THREE.MeshStandardMaterial({
+        color: doorHex,
+        emissive: isMine && !isLocked ? 0xffcb80 : isLocked ? 0xef4444 : 0x000000,
+        emissiveIntensity: isMine && !isLocked ? 0.25 : isLocked ? 0.12 : 0,
+        roughness: 0.48,
+      })
+    )
+    doorMesh.position.set(0.42, WH * 0.44, 0)
+    doorMesh.castShadow = true
+    hingeGroup.add(doorMesh)
+    group.add(hingeGroup)
+
+    const swingDir = northSide ? -1 : 1
+    doorPivots.push({
+      roomNum: rm.room_number,
+      pivot: hingeGroup,
+      dir: swingDir,
+      isOpen: () => {
+        if (isLocked || !props.roomDoorOpen) return false
+        if (props.selectedPinId) return props.selectedPinId === pinId
+        return isMine
+      },
+    })
+
+    if (isLocked) {
+      // Frosted privacy cover while locked before 16.50 WIB
+      const privacyRoof = new THREE.Mesh(
+        new THREE.BoxGeometry(rw - 0.08, 0.08, rd - 0.08),
+        new THREE.MeshStandardMaterial({
+          color: 0x171e30,
+          roughness: 0.4,
+          transparent: true,
+          opacity: 0.93,
+        })
+      )
+      privacyRoof.position.set(rm.x, WH * 0.86, rm.z)
+      group.add(privacyRoof)
+    } else if (isSuite) {
+      // =====================================================================
+      // FULL ASTON SUITE INTERIOR (Bedroom + Living Room + Dining + Bathtub!)
+      // =====================================================================
+      // Wide Panoramic City Window on Outer Back Wall (-Z) with Curtains
+      const suiteWin = new THREE.Mesh(new THREE.BoxGeometry(6.4, 1.24, 0.07), windowGlassMat)
+      suiteWin.position.set(rm.x, 1.05, rm.z - rd / 2 + 0.08)
+      group.add(suiteWin)
+      for (const cx of [rm.x - 3.35, rm.x + 3.35]) {
+        const drape = new THREE.Mesh(new THREE.BoxGeometry(0.42, 1.48, 0.14), curtainMat)
+        drape.position.set(cx, 0.94, rm.z - rd / 2 + 0.14)
+        group.add(drape)
+      }
+
+      // Wood-Slat Room Divider between Bedroom (Left) & Living Room (Right)
+      for (let s = 0; s < 5; s++) {
+        const slat = new THREE.Mesh(new THREE.BoxGeometry(0.08, WH * 0.86, 0.12), walnutMat)
+        slat.position.set(rm.x - 0.15, WH * 0.43, rm.z - 1.4 + s * 0.48)
+        group.add(slat)
+      }
+
+      // LEFT ZONE: Master King Bedroom
+      const bedRug = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.03, 2.3), rugMat)
+      bedRug.position.set(rm.x - 2.2, 0.06, rm.z - 0.85)
+      group.add(bedRug)
+
+      const kingBed = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.38, 1.85), sheetMat)
+      kingBed.position.set(rm.x - 2.2, 0.25, rm.z - 1.05)
+      kingBed.castShadow = true
+      group.add(kingBed)
+
+      const runner = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.05, 0.45), runnerMat)
+      runner.position.set(rm.x - 2.2, 0.46, rm.z - 0.45)
+      group.add(runner)
+
+      for (const px of [-0.42, 0.42]) {
+        const pil = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.14, 0.34), pillowMat)
+        pil.position.set(rm.x - 2.2 + px, 0.5, rm.z - 1.72)
+        group.add(pil)
+      }
+
+      const hb = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.88, 0.12), paddedHeadMat)
+      hb.position.set(rm.x - 2.2, 0.52, rm.z - 2.02)
+      group.add(hb)
+
+      const hbGlow = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.05, 0.06), lampGlowMat)
+      hbGlow.position.set(rm.x - 2.2, 0.98, rm.z - 1.98)
+      group.add(hbGlow)
+
+      // RIGHT ZONE: Living Room (Large L-Sofa, Coffee Table, TV Console & Small Dining Set)
+      const livRug = new THREE.Mesh(new THREE.BoxGeometry(3.1, 0.03, 2.6), rugMat)
+      livRug.position.set(rm.x + 2.0, 0.06, rm.z - 0.7)
+      group.add(livRug)
+
+      const sofaMain = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.48, 0.82), sofaMat)
+      sofaMain.position.set(rm.x + 2.2, 0.28, rm.z - 1.65)
+      sofaMain.castShadow = true
+      group.add(sofaMain)
+
+      const sofaBack = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.42, 0.18), sofaMat)
+      sofaBack.position.set(rm.x + 2.2, 0.65, rm.z - 2.0)
+      group.add(sofaBack)
+
+      const coffeeTbl = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.32, 0.65), walnutMat)
+      coffeeTbl.position.set(rm.x + 2.15, 0.2, rm.z - 0.65)
+      group.add(coffeeTbl)
+
+      // Long Work/Media Console + Flat-Screen TV
+      const mediaDesk = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.55, 0.42), walnutMat)
+      mediaDesk.position.set(rm.x + 2.15, 0.31, rm.z + 0.55)
+      group.add(mediaDesk)
+
+      const suiteTV = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.68, 0.06), tvMat)
+      suiteTV.position.set(rm.x + 2.15, 1.0, rm.z + 0.62)
+      group.add(suiteTV)
+
+      // Small Dining Table + 2 Chairs near entrance
+      const dineTbl = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.48, 0.62, 16), walnutMat)
+      dineTbl.position.set(rm.x + 2.6, 0.34, rm.z + 1.65)
+      group.add(dineTbl)
+
+      // EN-SUITE LUXURY BATHROOM WITH BATHTUB (Front-Left Corner)
+      const bathFloor = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.06, 1.65), tileBathMat)
+      bathFloor.position.set(rm.x - 2.8, 0.05, rm.z + 1.65)
+      group.add(bathFloor)
+
+      const bathGlass = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.38, 1.55), frostedGlassMat)
+      bathGlass.position.set(rm.x - 1.66, 0.72, rm.z + 1.65)
+      group.add(bathGlass)
+
+      // Freestanding White Bathtub
+      const tubOuter = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.48, 0.78), pillowMat)
+      tubOuter.position.set(rm.x - 3.0, 0.28, rm.z + 1.82)
+      group.add(tubOuter)
+      const tubWater = new THREE.Mesh(
+        new THREE.BoxGeometry(1.25, 0.05, 0.58),
+        new THREE.MeshBasicMaterial({ color: 0x7dd3fc })
+      )
+      tubWater.position.set(rm.x - 3.0, 0.51, rm.z + 1.82)
+      group.add(tubWater)
+    } else {
+      // =====================================================================
+      // SUPERIOR (24m²) & DELUXE (36m²) CONTEMPORARY ASTON JAMBI ROOMS
+      // =====================================================================
+      const dir = northSide ? -1 : 1 // Outer window wall direction
+      const outerZ = rm.z + dir * (rd / 2 - 0.12)
+
+      // Wide Picture Window on Outer Wall + Left/Right Curtains (North rooms show full window, South rooms low-cut for clear camera view)
+      if (northSide) {
+        const winPane = new THREE.Mesh(new THREE.BoxGeometry(2.25, 1.16, 0.07), windowGlassMat)
+        winPane.position.set(rm.x, 1.0, outerZ)
+        group.add(winPane)
+        for (const cx of [-1.25, 1.25]) {
+          const drape = new THREE.Mesh(new THREE.BoxGeometry(0.32, 1.44, 0.14), curtainMat)
+          drape.position.set(rm.x + cx, 0.9, outerZ + 0.06)
+          group.add(drape)
+        }
+      }
+
+      // Soft Area Rug under Bed Zone
+      const areaRug = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.025, 1.78), rugMat)
+      areaRug.position.set(rm.x + 0.35, 0.06, rm.z + dir * 0.42)
+      group.add(areaRug)
+
+      // Padded Headboard against Right Partition Wall (+X) with warm recessed glow!
+      const hbX = rm.x + rw / 2 - 0.18
+      const headBoard = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.82, 1.92), paddedHeadMat)
+      headBoard.position.set(hbX, 0.48, rm.z + dir * 0.42)
+      group.add(headBoard)
+
+      const hbLight = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 1.76), lampGlowMat)
+      hbLight.position.set(hbX - 0.05, 0.92, rm.z + dir * 0.42)
+      group.add(hbLight)
+
+      // Bedside Lamp Glow
+      const lamp = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 0.18, 10), lampGlowMat)
+      lamp.position.set(hbX - 0.18, 0.56, rm.z + dir * 1.26)
+      group.add(lamp)
+
+      // Beds: King (Deluxe / King) OR Twin 2 Single Beds (Superior Twin)
+      if (isKingOrDeluxe) {
+        const mattress = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.36, 1.44), sheetMat)
+        mattress.position.set(rm.x + 0.65, 0.22, rm.z + dir * 0.42)
+        mattress.castShadow = true
+        group.add(mattress)
+
+        const runner = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.04, 1.46), runnerMat)
+        runner.position.set(rm.x + 0.12, 0.41, rm.z + dir * 0.42)
+        group.add(runner)
+
+        for (const pz of [-0.34, 0.34]) {
+          const pillow = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.13, 0.52), pillowMat)
+          pillow.position.set(rm.x + 1.22, 0.45, rm.z + dir * 0.42 + pz)
+          group.add(pillow)
+        }
+
+        // Deluxe Lounge Armchair / Small Sofa near the Wide Window!
+        const armchair = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.44, 0.56), sofaMat)
+        armchair.position.set(rm.x - 0.92, 0.26, rm.z + dir * 1.22)
+        armchair.castShadow = true
+        group.add(armchair)
+      } else {
+        // 2 Single / Twin Beds
+        for (const bz of [-0.46, 0.46]) {
+          const mattress = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.34, 0.72), sheetMat)
+          mattress.position.set(rm.x + 0.66, 0.21, rm.z + dir * 0.42 + bz)
+          mattress.castShadow = true
+          group.add(mattress)
+
+          const runner = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.04, 0.74), runnerMat)
+          runner.position.set(rm.x + 0.15, 0.39, rm.z + dir * 0.42 + bz)
+          group.add(runner)
+
+          const pillow = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.12, 0.48), pillowMat)
+          pillow.position.set(rm.x + 1.22, 0.42, rm.z + dir * 0.42 + bz)
+          group.add(pillow)
+        }
+      }
+
+      // Long Work Desk + Chair + Wall-Mounted Flat-Screen TV facing the Bed (Left Partition Wall -X!)
+      const deskX = rm.x - rw / 2 + 0.32
+      const desk = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.56, 1.56), walnutMat)
+      desk.position.set(deskX, 0.31, rm.z + dir * 0.36)
+      desk.castShadow = true
+      group.add(desk)
+
+      const deskChair = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.44, 0.36), chairFabMat)
+      deskChair.position.set(deskX + 0.42, 0.24, rm.z + dir * 0.2)
+      group.add(deskChair)
+
+      const tvPanel = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.64, 0.98), tvMat)
+      tvPanel.position.set(rm.x - rw / 2 + 0.1, 1.02, rm.z + dir * 0.42)
+      group.add(tvPanel)
+
+      // Minibar / Mini-Fridge + Coffee/Tea Station near Entrance Corridor
+      const minibar = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.72, 0.48), walnutMat)
+      minibar.position.set(rm.x - rw / 2 + 0.32, 0.38, doorZ - dir * 0.38)
+      group.add(minibar)
+
+      const kettle = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.06, 0.07, 0.14, 10),
+        new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.6, roughness: 0.2 })
+      )
+      kettle.position.set(rm.x - rw / 2 + 0.32, 0.81, doorZ - dir * 0.38)
+      group.add(kettle)
+
+      // En-Suite Bathroom with Frosted Glass Shower Partition (Entrance Corner opposite door)
+      const bathFloor = new THREE.Mesh(new THREE.BoxGeometry(1.22, 0.06, 1.02), tileBathMat)
+      bathFloor.position.set(rm.x + rw / 2 - 0.68, 0.05, doorZ - dir * 0.56)
+      group.add(bathFloor)
+
+      const showerGlass = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1.32, 0.98), frostedGlassMat)
+      showerGlass.position.set(rm.x + rw / 2 - 1.28, 0.68, doorZ - dir * 0.56)
+      group.add(showerGlass)
+    }
+
+    // Roommates Roblox characters inside selected / own unlocked room!
+    if (!isLocked) {
+      const isFocusedRoom = props.selectedPinId ? props.selectedPinId === pinId : isMine
+      if (isFocusedRoom) {
+        const occCount = Math.max(1, Math.min(2, rm.occupants?.length || 2))
+        const charX = isSuite ? rm.x + 0.6 : rm.x - 0.25
+        const charZ = isSuite ? rm.z + 1.15 : doorZ - (northSide ? 0.85 : -0.85)
+        const av1 = createRobloxCharacter({
+          ...OUTFIT_THEMES.pagi,
+          scale: 0.46,
+          alwaysWave: true,
+        })
+        av1.position.set(occCount > 1 ? charX - 0.34 : charX, 0.06, charZ)
+        av1.rotation.y = occCount > 1 ? 0.25 : 0
+        group.add(av1)
+        bobbingAvatars.push({ group: av1, baseY: 0.06, phase: 0 })
+
+        if (occCount > 1) {
+          const av2 = createRobloxCharacter({
+            ...OUTFIT_THEMES.malam,
+            skin: 0xeab688,
+            scale: 0.46,
+            alwaysWave: true,
+          })
+          av2.position.set(charX + 0.34, 0.06, charZ)
+          av2.rotation.y = -0.25
+          group.add(av2)
+          bobbingAvatars.push({ group: av2, baseY: 0.06, phase: 1.6 })
+        }
+      }
+    }
+
+    const occSummary = isLocked
+      ? 'Terkunci · Dibuka 16.50 WIB'
+      : rm.occupants && rm.occupants.length > 0
+        ? rm.occupants.join(' & ')
+        : rm.bed_type || 'Superior Twin'
+
+    activeAnchors.push({
+      id: pinId,
+      code: rm.room_number,
+      title: isLocked
+        ? `Kamar ${rm.room_number}`
+        : `Kamar ${rm.room_number}${rm.physical_room_number ? ` · No. ${rm.physical_room_number}` : ''}`,
+      sub: occSummary,
+      tag: isSuite ? 'SUITE · LT. 3' : isKingOrDeluxe ? `DELUXE · LT. ${activeFloor}` : `SUPERIOR · LT. ${activeFloor}`,
+      photoUrl: '',
+      isMine,
+      isLocked,
+      wx: rm.x,
+      wy: 1.72,
+      wz: rm.z,
+    })
+  })
+}
+
+function buildKitScene(group: THREE.Group) {
+  floorPickMeshes = []
+  activeAnchors = []
+  kitHighlightMeshes = { shirt: [], pants: [], lanyard: [], shoes: [], bag: [] }
+
+  const outerBase = new THREE.Mesh(
+    new THREE.CylinderGeometry(2.35, 2.55, 0.22, 40),
+    new THREE.MeshStandardMaterial({ color: 0x151c2e, roughness: 0.6, metalness: 0.2 })
+  )
+  outerBase.position.y = 0.11
+  outerBase.receiveShadow = true
+  group.add(outerBase)
+
+  const goldRing = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.88, 1.92, 0.25, 40),
+    new THREE.MeshStandardMaterial({
+      color: 0xffcb80,
+      emissive: 0xffcb80,
+      emissiveIntensity: 0.55,
+      roughness: 0.3,
+    })
+  )
+  goldRing.position.y = 0.13
+  group.add(goldRing)
+
+  const stageTop = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.78, 1.78, 0.28, 40),
+    new THREE.MeshStandardMaterial({ color: 0x221a36, roughness: 0.5 })
+  )
+  stageTop.position.y = 0.15
+  stageTop.receiveShadow = true
+  group.add(stageTop)
+
+  const outfit = OUTFIT_THEMES[props.kitOutfit]
+  const heroAvatar = createRobloxCharacter({
+    ...outfit,
+    scale: 1.05,
+    alwaysWave: false,
+    registerHighlight: true,
+  })
+  heroAvatar.position.set(0, 0.29, 0)
+  heroAvatar.rotation.y = 0
+  group.add(heroAvatar)
+  bobbingAvatars.push({ group: heroAvatar, baseY: 0.29, phase: 0 })
+
+  if (!outfit.hasBag) {
+    const sideBagMat = new THREE.MeshStandardMaterial({ color: 0x4c1d95, roughness: 0.55 })
+    kitHighlightMeshes.bag.push(sideBagMat)
+    const sideBag = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.48, 0.44), sideBagMat)
+    sideBag.position.set(-1.15, 0.53, 0.25)
+    sideBag.rotation.y = 0.35
+    sideBag.castShadow = true
+    group.add(sideBag)
+  }
+}
+
+function rebuildActiveScene() {
+  if (!scene) return
+  glbLoadToken++
+  wavingArms = []
+  bobbingAvatars = []
+  doorPivots = []
+  car1Group = null
+  car2Group = null
+  poolMesh = null
+  hoveredPin.value = null
+
+  if (worldRoot) {
+    scene.remove(worldRoot)
+    disposeGroup(worldRoot)
+  }
+  worldRoot = new THREE.Group()
+  scene.add(worldRoot)
+
+  if (props.mode === 'gedung') {
+    buildGedungScene(worldRoot)
+  } else if (props.mode === 'ballroom') {
+    buildBallroomScene(worldRoot)
+  } else if (props.mode === 'kamar') {
+    buildKamarScene(worldRoot)
+  } else {
+    buildKitScene(worldRoot)
+  }
+}
+
+function focusAnchorIfSelected(pinId: string) {
+  if (!pinId) return
+  const hit = activeAnchors.find((a) => a.id === pinId)
+  if (!hit) return
+  const isPortrait = getViewportAspect() < 0.85
+  if (props.mode === 'ballroom') {
+    camTarget.tx = hit.wx * 0.36
+    camTarget.tz = hit.wz * 0.36
+    camTarget.pitch = Math.max(0.44, camTarget.pitch)
+    camTarget.dist = isPortrait ? 19.5 : 16.2
+  } else if (props.mode === 'kamar') {
+    camTarget.tx = hit.wx * 0.52
+    camTarget.tz = hit.wz * 0.48
+    camTarget.pitch = Math.max(0.58, camTarget.pitch)
+    camTarget.dist = isPortrait ? 15.2 : 12.6
+  }
+}
+
+function triggerWave(durationMs = 2600) {
+  waveUntilMs = performance.now() + durationMs
+}
+
+// Pointer Orbit, Zoom & Building Floor Raycasting
+let isDragging = false
+let dragMoved = false
+let pointerDownPos = { x: 0, y: 0 }
+let lastPointerPos = { x: 0, y: 0 }
+const activePointers = new Map<number, { x: number; y: number }>()
+let lastPinchDist = 0
+
+function onPointerDown(e: PointerEvent) {
+  if (!canvasRef.value) return
+  canvasRef.value.setPointerCapture(e.pointerId)
+  activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
+  if (activePointers.size === 1) {
+    isDragging = true
+    dragMoved = false
+    pointerDownPos = { x: e.clientX, y: e.clientY }
+    lastPointerPos = { x: e.clientX, y: e.clientY }
+  } else if (activePointers.size === 2) {
+    const pts = Array.from(activePointers.values())
+    lastPinchDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y)
+  }
+}
+
+function onPointerMove(e: PointerEvent) {
+  if (!activePointers.has(e.pointerId)) return
+  activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
+
+  if (activePointers.size === 2) {
+    const pts = Array.from(activePointers.values())
+    const d = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y)
+    if (lastPinchDist > 0) {
+      const delta = (lastPinchDist - d) * 0.06
+      const [minD, maxD] = getDistBounds(props.mode)
+      camTarget.dist = Math.min(maxD, Math.max(minD, camTarget.dist + delta))
+    }
+    lastPinchDist = d
+    dragMoved = true
+    return
+  }
+
+  if (!isDragging) return
+  const dx = e.clientX - lastPointerPos.x
+  const dy = e.clientY - lastPointerPos.y
+  lastPointerPos = { x: e.clientX, y: e.clientY }
+
+  if (Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y) > 5) {
+    dragMoved = true
+  }
+
+  camTarget.yaw -= dx * 0.0068
+  const [minP, maxP] = getPitchBounds(props.mode)
+  camTarget.pitch = Math.min(maxP, Math.max(minP, camTarget.pitch + dy * 0.0055))
+}
+
+function onPointerUp(e: PointerEvent) {
+  activePointers.delete(e.pointerId)
+  if (activePointers.size < 2) lastPinchDist = 0
+  if (activePointers.size === 0) {
+    const wasClick = isDragging && !dragMoved
+    isDragging = false
+    if (wasClick && props.mode === 'gedung' && !props.hidePins && camera && canvasRef.value && floorPickMeshes.length) {
+      const rect = canvasRef.value.getBoundingClientRect()
+      const ndc = new THREE.Vector2(
+        ((e.clientX - rect.left) / rect.width) * 2 - 1,
+        -((e.clientY - rect.top) / rect.height) * 2 + 1
+      )
+      const raycaster = new THREE.Raycaster()
+      raycaster.setFromCamera(ndc, camera)
+      const hits = raycaster.intersectObjects(
+        floorPickMeshes.map((f) => f.mesh),
+        false
+      )
+      if (hits.length > 0) {
+        const hitFloor = floorPickMeshes.find((f) => f.mesh === hits[0].object)
+        if (hitFloor) {
+          emit('select-floor', hitFloor.floor)
+        }
+      }
+    }
+  }
+}
+
+function onWheel(e: WheelEvent) {
+  e.preventDefault()
+  const [minD, maxD] = getDistBounds(props.mode)
+  camTarget.dist = Math.min(maxD, Math.max(minD, camTarget.dist + e.deltaY * 0.015))
+}
+
+function handleResize() {
+  if (!containerRef.value || !renderer || !camera) return
+  const w = containerRef.value.clientWidth || window.innerWidth
+  const h = containerRef.value.clientHeight || window.innerHeight
+  camera.aspect = w / h
+  camera.updateProjectionMatrix()
+  renderer.setSize(w, h, false)
+}
+
+function updateProjectedPins() {
+  if (!camera || !containerRef.value || props.hidePins || activeAnchors.length === 0) {
+    if (projectedPins.value.length > 0) projectedPins.value = []
+    return
+  }
+  const w = containerRef.value.clientWidth || window.innerWidth
+  const h = containerRef.value.clientHeight || window.innerHeight
+  const v = new THREE.Vector3()
+
+  projectedPins.value = activeAnchors.map((a) => {
+    v.set(a.wx, a.wy, a.wz)
+    v.project(camera!)
+    const inFront = v.z >= -1 && v.z <= 1
+    const sx = (v.x * 0.5 + 0.5) * w
+    const sy = (-v.y * 0.5 + 0.5) * h
+    const visible = inFront && sx >= -40 && sx <= w + 40 && sy >= 36 && sy <= h - 40
+    return {
+      ...a,
+      screenX: sx,
+      screenY: sy,
+      visible,
+    }
+  })
+}
+
+function onPinClick(pin: ProjectedPin) {
+  hoveredPin.value = null
+  if (pin.id === 'BLD_BALLROOM') {
+    emit('select-floor', 2)
+    return
+  }
+  if (pin.id === 'BLD_KAMAR') {
+    emit('select-floor', 5)
+    return
+  }
+  if (pin.id === 'BLD_SKY') {
+    emit('select-floor', 12)
+    return
+  }
+  emit('select-pin', pin.id)
+}
+
+function onPinHover(pin: ProjectedPin | null, ev?: MouseEvent) {
+  if (!pin) {
+    hoveredPin.value = null
+    return
+  }
+  hoverImgBroken.value = false
+  hoveredPin.value = pin
+  if (ev && containerRef.value) {
+    const w = containerRef.value.clientWidth || window.innerWidth
+    hoverPos.value = {
+      x: Math.min(w - 208, Math.max(12, pin.screenX - 96)),
+      y: Math.max(64, pin.screenY - 156),
+    }
+  }
+}
+
+function animate(nowMs: number) {
+  rafId = requestAnimationFrame(animate)
+  if (!renderer || !scene || !camera) return
+
+  const t = (nowMs - clockStart) * 0.001
+
+  if (props.autoRotate && !isDragging && props.mode === 'gedung') {
+    camTarget.yaw += 0.0015
+  }
+
+  const [minP, maxP] = getPitchBounds(props.mode)
+  camTarget.pitch = Math.min(maxP, Math.max(minP, camTarget.pitch))
+
+  const damp = 0.1
+  camCur.yaw += (camTarget.yaw - camCur.yaw) * damp
+  camCur.pitch += (camTarget.pitch - camCur.pitch) * damp
+  camCur.dist += (camTarget.dist - camCur.dist) * damp
+  camCur.tx += (camTarget.tx - camCur.tx) * damp
+  camCur.ty += (camTarget.ty - camCur.ty) * damp
+  camCur.tz += (camTarget.tz - camCur.tz) * damp
+
+  const cosP = Math.cos(camCur.pitch)
+  const ex = camCur.tx + camCur.dist * cosP * Math.sin(camCur.yaw)
+  const ey = Math.max(0.65, camCur.ty + camCur.dist * Math.sin(camCur.pitch))
+  const ez = camCur.tz + camCur.dist * cosP * Math.cos(camCur.yaw)
+
+  camera.position.set(ex, ey, ez)
+  camera.lookAt(camCur.tx, camCur.ty, camCur.tz)
+  emit('compass-yaw', camCur.yaw)
+
+  // Streetcars motion along Jalan Sultan Agung
+  if (car1Group) {
+    car1Group.position.x = ((t * 4.2 + 28) % 56) - 28
+  }
+  if (car2Group) {
+    car2Group.position.x = 28 - ((t * 3.4 + 11) % 56)
+  }
+
+  // Gentle outdoor swimming pool shimmer
+  if (poolMesh) {
+    const pm = poolMesh.material as THREE.MeshStandardMaterial
+    pm.emissiveIntensity = 0.55 + Math.sin(t * 2.2) * 0.14
+  }
+
+  // Roblox avatar breathing/bobbing & cheerful arm waving
+  const waveActive = nowMs < waveUntilMs
+  for (const av of bobbingAvatars) {
+    av.group.position.y = av.baseY + Math.sin(t * 2.8 + av.phase) * 0.025
+  }
+  for (const arm of wavingArms) {
+    const shouldWave = arm.alwaysWave || waveActive
+    const targetRotX = shouldWave ? -2.45 : 0
+    const targetRotZ = shouldWave ? 0.35 + Math.sin(t * 9.5) * 0.34 : 0
+    arm.pivot.rotation.x += (targetRotX - arm.pivot.rotation.x) * 0.16
+    arm.pivot.rotation.z += (targetRotZ - arm.pivot.rotation.z) * 0.22
+  }
+
+  // 3D Hotel Door Hinge Swing Animation
+  for (const dp of doorPivots) {
+    const targetAngle = dp.isOpen() ? dp.dir * 1.82 : 0
+    dp.pivot.rotation.y += (targetAngle - dp.pivot.rotation.y) * 0.1
+  }
+
+  // Kit Highlight Pulse
+  if (props.mode === 'kit') {
+    const pulse = 0.45 + 0.35 * Math.sin(t * 6.5)
+    ;(['shirt', 'pants', 'lanyard', 'shoes', 'bag'] as VenueKitPart[]).forEach((part) => {
+      const isHl = props.kitHighlight === part
+      for (const mat of kitHighlightMeshes[part]) {
+        if (isHl) {
+          mat.emissive.setHex(0xffcb80)
+          mat.emissiveIntensity = pulse
+        } else if (part === 'lanyard') {
+          mat.emissive.setHex(0xffcb80)
+          mat.emissiveIntensity = 0.22
+        } else {
+          mat.emissive.setHex(0x000000)
+          mat.emissiveIntensity = 0
+        }
+      }
+    })
+  }
+
+  renderer.render(scene, camera)
+  updateProjectedPins()
+}
+
+function applyLightingTheme() {
+  const isDay = isLightMode.value
+  if (hemiLight) {
+    hemiLight.color.setHex(isDay ? 0xf0f7ff : 0xa9c7ff)
+    hemiLight.groundColor.setHex(isDay ? 0x94a3b8 : 0x1b152a)
+    hemiLight.intensity = isDay ? 1.85 : 1.08
+  }
+  if (dirLight) {
+    dirLight.color.setHex(isDay ? 0xfffaf0 : 0xffe6bd)
+    dirLight.intensity = isDay ? 2.15 : 1.48
+  }
+  if (warmFillLight) {
+    warmFillLight.color.setHex(isDay ? 0xffffff : 0xffcb80)
+    warmFillLight.intensity = isDay ? 0.9 : 1.65
+  }
+  if (purpleRimLight) {
+    purpleRimLight.color.setHex(isDay ? 0x93c5fd : 0x911ccb)
+    purpleRimLight.intensity = isDay ? 0.65 : 1.0
+  }
+  if (starsPoints) {
+    starsPoints.visible = !isDay
+  }
+  if (renderer) {
+    renderer.toneMappingExposure = isDay ? 1.25 : 1.14
+  }
+}
+
+watch(isLightMode, () => {
+  applyLightingTheme()
+  rebuildActiveScene()
+})
+
+watch(
+  () => props.mode,
+  () => {
+    resetCameraToFront()
+    rebuildActiveScene()
+    if (props.mode === 'kit') triggerWave(2800)
+    if (props.selectedPinId) focusAnchorIfSelected(props.selectedPinId)
+  }
+)
+
+watch(
+  () => [
+    props.floor,
+    props.roomRevealed,
+    props.myTableLabel,
+    props.myRoomNumber,
+    props.kitOutfit,
+    props.hidePins,
+    props.venueData?.active_space?.id,
+    props.venueData?.active_space?.updated_at,
+    props.venueData?.active_space?.layout_type,
+    props.venueData?.active_space?.model_url,
+    props.venueData?.hotel_rooms?.length,
+  ],
+  () => {
+    if (props.mode === 'gedung') {
+      resetCameraToFront()
+    }
+    rebuildActiveScene()
+    if (props.mode === 'kit') triggerWave(2000)
+    if (props.selectedPinId) focusAnchorIfSelected(props.selectedPinId)
+  }
+)
+
+watch(
+  () => props.selectedPinId,
+  (pinId) => {
+    if (props.mode === 'kamar') {
+      rebuildActiveScene()
+    }
+    if (pinId) focusAnchorIfSelected(pinId)
+  }
+)
+
+watch(
+  () => props.waveTrigger,
+  () => {
+    triggerWave(2800)
+  }
+)
+
+onMounted(() => {
+  if (!canvasRef.value || !containerRef.value) return
+  try {
+    renderer = new THREE.WebGLRenderer({
+      canvas: canvasRef.value,
+      alpha: true,
+      antialias: true,
+      powerPreference: 'high-performance',
+    })
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
+    renderer.shadowMap.enabled = true
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap
+    renderer.toneMapping = THREE.ACESFilmicToneMapping
+    renderer.toneMappingExposure = 1.14
+  } catch {
+    webglUnsupported.value = true
+    return
+  }
+
+  scene = new THREE.Scene()
+  const w = containerRef.value.clientWidth || window.innerWidth
+  const h = containerRef.value.clientHeight || window.innerHeight
+  camera = new THREE.PerspectiveCamera(42, w / h, 0.25, 220)
+
+  // Kestrel Wharf Blue-Hour / Daylight Architectural Lighting Rig
+  hemiLight = new THREE.HemisphereLight(0xa9c7ff, 0x1b152a, 1.08)
+  scene.add(hemiLight)
+
+  dirLight = new THREE.DirectionalLight(0xffe6bd, 1.48)
+  dirLight.position.set(16, 28, 22)
+  dirLight.castShadow = true
+  dirLight.shadow.mapSize.set(1024, 1024)
+  dirLight.shadow.camera.near = 1
+  dirLight.shadow.camera.far = 90
+  const d = 24
+  dirLight.shadow.camera.left = -d
+  dirLight.shadow.camera.right = d
+  dirLight.shadow.camera.top = d
+  dirLight.shadow.camera.bottom = -d
+  scene.add(dirLight)
+
+  warmFillLight = new THREE.PointLight(0xffcb80, 1.65, 48)
+  warmFillLight.position.set(0, 10, 12)
+  scene.add(warmFillLight)
+
+  purpleRimLight = new THREE.PointLight(0x911ccb, 1.0, 42)
+  purpleRimLight.position.set(-14, 12, -10)
+  scene.add(purpleRimLight)
+
+  // Subtle twilight starfield in upper sky (hidden in light/daylight mode)
+  const starGeo = new THREE.BufferGeometry()
+  const starPts = new Float32Array(90 * 3)
+  for (let i = 0; i < 90; i++) {
+    const ang = (i / 90) * Math.PI * 2
+    const rad = 64 + (i % 7) * 5
+    starPts[i * 3] = Math.cos(ang) * rad
+    starPts[i * 3 + 1] = 22 + (i % 13) * 3.1
+    starPts[i * 3 + 2] = Math.sin(ang) * rad - 10
+  }
+  starGeo.setAttribute('position', new THREE.BufferAttribute(starPts, 3))
+  starsPoints = new THREE.Points(
+    starGeo,
+    new THREE.PointsMaterial({ color: 0xfff4d6, size: 0.42, transparent: true, opacity: 0.75 })
+  )
+  scene.add(starsPoints)
+
+  applyLightingTheme()
+  resetCameraToFront()
+  Object.assign(camCur, camTarget)
+  handleResize()
+  rebuildActiveScene()
+  if (props.selectedPinId) focusAnchorIfSelected(props.selectedPinId)
+
+  window.addEventListener('resize', handleResize)
+  rafId = requestAnimationFrame(animate)
+})
+
+onBeforeUnmount(() => {
+  cancelAnimationFrame(rafId)
+  window.removeEventListener('resize', handleResize)
+  glbLoadToken++
+  if (worldRoot && scene) {
+    scene.remove(worldRoot)
+    disposeGroup(worldRoot)
+  }
+  if (renderer) {
+    renderer.dispose()
+    renderer = null
+  }
+})
+</script>
+
+<template>
+  <div
+    ref="containerRef"
+    class="fixed inset-0 overflow-hidden select-none transition-colors duration-500"
+    :class="isLightMode ? 'kestrel-sky-light' : 'kestrel-sky-bg'"
+  >
+    <!-- Ambient Atmospheric Glow Backdrop -->
+    <div
+      aria-hidden="true"
+      class="pointer-events-none absolute inset-0"
+      :class="
+        isLightMode
+          ? 'bg-[radial-gradient(circle_at_50%_22%,rgba(255,255,255,0.55),rgba(145,28,203,0.06)_55%,transparent_80%)]'
+          : 'bg-[radial-gradient(circle_at_50%_46%,rgba(255,203,128,0.14),rgba(145,28,203,0.08)_50%,transparent_78%)]'
+      "
+    ></div>
+
+    <!-- WebGL 3D World Canvas -->
+    <canvas
+      v-if="!webglUnsupported"
+      ref="canvasRef"
+      class="block w-full h-full cursor-grab active:cursor-grabbing touch-none"
+      @pointerdown="onPointerDown"
+      @pointermove="onPointerMove"
+      @pointerup="onPointerUp"
+      @pointercancel="onPointerUp"
+      @wheel.passive="false"
+      @wheel="onWheel"
+    ></canvas>
+
+    <!-- Fallback if WebGL disabled -->
+    <div
+      v-else
+      class="w-full h-full flex items-center justify-center p-6 text-center text-zinc-300 text-xs"
+    >
+      <div class="max-w-xs kestrel-glass rounded-3xl p-5 space-y-2">
+        <PhCube :size="28" weight="duotone" class="mx-auto text-[#FFCB80]" />
+        <div class="font-bold text-white text-sm">Mode Grafis Ringan</div>
+        <p class="text-zinc-400">Aktifkan akselerasi WebGL browser untuk memutar model 3D penuh.</p>
+      </div>
+    </div>
+
+    <!-- Subtle GLB Loading Indicator -->
+    <div
+      v-if="glbLoading"
+      class="fixed top-16 left-1/2 -translate-x-1/2 z-20 kestrel-glass rounded-full px-3.5 py-1.5 text-[11px] font-bold text-[#FFCB80] flex items-center gap-2 pointer-events-none"
+    >
+      <span class="w-2 h-2 rounded-full bg-[#FFCB80] animate-ping"></span>
+      Memuat Model 3D...
+    </div>
+
+    <!-- 3D Projected Pins Layer -->
+    <div v-if="!hidePins" class="fixed inset-0 pointer-events-none z-10 overflow-hidden">
+      <template v-for="pin in projectedPins" :key="pin.id">
+        <button
+          v-if="pin.visible"
+          type="button"
+          :style="{
+            transform: `translate3d(${pin.screenX}px, ${pin.screenY}px, 0) translate(-50%, -50%)`,
+          }"
+          class="pointer-events-auto absolute left-0 top-0 px-2.5 py-1 rounded-full text-[11px] font-extrabold tracking-wide flex items-center gap-1.5 transition-transform duration-150 hover:scale-110 active:scale-95 shadow-xl"
+          :class="
+            selectedPinId === pin.id
+              ? isLightMode
+                ? 'bg-[#661190] text-white ring-2 ring-[#FFCB80]'
+                : 'bg-white text-[#0A0D14] ring-2 ring-[#FFCB80]'
+              : pin.isMine
+                ? 'bg-[#661190]/95 text-[#FFCB80] border border-[#FFCB80]/80 shadow-[0_0_18px_rgba(145,28,203,0.35)]'
+                : isLightMode
+                  ? 'kestrel-glass-light text-[#2B0942] hover:border-[#661190]/50'
+                  : 'kestrel-glass text-white hover:border-white/40'
+          "
+          @click.stop="onPinClick(pin)"
+          @mouseenter="onPinHover(pin, $event)"
+          @mouseleave="onPinHover(null)"
+        >
+          <PhStar v-if="pin.isMine" :size="11" weight="fill" class="text-[#FFCB80]" />
+          <PhLockKey v-else-if="pin.isLocked" :size="11" weight="bold" class="text-zinc-400" />
+          <span>{{ pin.code }}</span>
+        </button>
+      </template>
+    </div>
+
+    <!-- Kestrel Wharf Floating Photo Hover Popover (Desktop) -->
+    <div
+      v-if="hoveredPin"
+      :style="{ left: `${hoverPos.x}px`, top: `${hoverPos.y}px` }"
+      class="hidden md:block fixed z-30 pointer-events-none w-48 rounded-2xl p-2 shadow-2xl"
+      :class="isLightMode ? 'kestrel-glass-light text-[#2B0942]' : 'kestrel-glass text-white'"
+    >
+      <div class="relative h-24 rounded-xl overflow-hidden bg-[#131929]">
+        <img
+          v-if="hoveredPin.photoUrl && !hoverImgBroken"
+          :src="hoveredPin.photoUrl"
+          alt=""
+          class="w-full h-full object-cover"
+          @error="hoverImgBroken = true"
+        />
+        <div
+          v-else
+          class="absolute inset-0 bg-gradient-to-br from-[#2B1745] via-[#182038] to-[#3B2618] flex items-center justify-center text-sm font-black tracking-wider text-[#FFCB80]"
+        >
+          {{ hoveredPin.code }}
+        </div>
+        <div class="absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-black/80 to-transparent"></div>
+        <span class="absolute top-1.5 left-1.5 px-2 py-0.5 rounded-full bg-black/75 text-[9px] font-bold tracking-wider uppercase text-[#FFCB80]">
+          {{ hoveredPin.tag }}
+        </span>
+      </div>
+      <div class="px-1.5 pt-1.5 pb-0.5">
+        <div class="text-xs font-bold truncate" :class="isLightMode ? 'text-[#2B0942]' : 'text-white'">
+          {{ hoveredPin.title }}
+        </div>
+        <div class="text-[11px] truncate" :class="isLightMode ? 'text-[#6B5B7B]' : 'text-zinc-400'">
+          {{ hoveredPin.sub }}
+        </div>
+        <div
+          class="pt-1 text-[9px] font-extrabold tracking-[0.14em] uppercase"
+          :class="isLightMode ? 'text-[#661190]' : 'text-[#FFCB80]'"
+        >
+          Klik untuk buka
+        </div>
+      </div>
+    </div>
+  </div>
+</template>

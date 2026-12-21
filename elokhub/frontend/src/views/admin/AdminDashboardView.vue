@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import QRCode from 'qrcode'
 import { useAdminStore } from '../../stores/admin'
 import { useEventStore } from '../../stores/event'
+import { useTheme } from '../../composables/useTheme'
 import { apiRequest } from '../../api/client'
 import type { QuizPayload } from '../../types/elok'
 import {
@@ -29,11 +30,14 @@ import {
   PhAperture,
   PhCalendarCheck,
   PhSlidersHorizontal,
+  PhSun,
+  PhMoon,
 } from '@phosphor-icons/vue'
 
 const router = useRouter()
 const adminStore = useAdminStore()
 const eventStore = useEventStore()
+const { isDark, toggleTheme } = useTheme()
 
 type RoleKey = 'acara' | 'operator' | 'dokumentasi'
 type AdminTab = 'overview' | 'attendance' | 'rooms' | 'timekeeper' | 'stage' | 'quiz' | 'materials' | 'dokumentasi'
@@ -42,29 +46,29 @@ const activeTab = ref<AdminTab>('overview')
 
 const ROLE_CONFIG: Record<RoleKey, { title: string; subtitle: string; defaultTab: AdminTab; tabs: { id: AdminTab; label: string }[] }> = {
   acara: {
-    title: 'Kendali Acara & LO',
-    subtitle: 'Registrasi, 17 Kamar & Timekeeper',
+    title: 'Acara',
+    subtitle: 'Presensi, Kamar & Timer',
     defaultTab: 'overview',
     tabs: [
-      { id: 'overview', label: 'Sakelar Hari-H & 1-QR' },
-      { id: 'attendance', label: 'Presensi & Data Peserta' },
-      { id: 'rooms', label: 'Pembagian 17 Kamar' },
-      { id: 'timekeeper', label: 'Timekeeper & Rundown' },
+      { id: 'overview', label: 'Pengaturan' },
+      { id: 'attendance', label: 'Peserta' },
+      { id: 'rooms', label: 'Kamar' },
+      { id: 'timekeeper', label: 'Timer' },
     ],
   },
   operator: {
-    title: 'Operator Panggung',
-    subtitle: 'Proyektor, Quiz & Materi Paparan',
+    title: 'Operator',
+    subtitle: 'Proyektor, Quiz & Materi',
     defaultTab: 'stage',
     tabs: [
-      { id: 'stage', label: 'Kendali Layar Proyektor' },
-      { id: 'quiz', label: 'Live Quiz Recall' },
-      { id: 'materials', label: 'Bank Materi, PPT & Video' },
+      { id: 'stage', label: 'Proyektor' },
+      { id: 'quiz', label: 'Quiz' },
+      { id: 'materials', label: 'Materi' },
     ],
   },
   dokumentasi: {
-    title: 'Tim Dokumentasi',
-    subtitle: 'Foto Resmi Andra, Galeri & Photo Wall',
+    title: 'Dokumentasi',
+    subtitle: 'Galeri & Photo Wall',
     defaultTab: 'dokumentasi',
     tabs: [],
   },
@@ -175,7 +179,7 @@ function notify(msg: string, isError = false) {
   statusIsError.value = isError
   setTimeout(() => {
     if (statusMsg.value === msg) statusMsg.value = ''
-  }, 4000)
+  }, 5500)
 }
 
 async function refreshQuizLiveState() {
@@ -580,29 +584,41 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="min-h-[100dvh] elok-grid-bg text-[#2B0942] p-3 sm:p-6 pb-16">
+  <div
+    class="min-h-[100dvh] p-3 sm:p-6 pb-16 transition-colors duration-300"
+    :class="isDark ? 'elok-studio-dark' : 'elok-grid-bg text-[#2B0942]'"
+  >
     <div class="max-w-6xl mx-auto space-y-4">
       <!-- Top Bar (Clean Header + Screen Launcher Strip) -->
-      <div class="bg-white rounded-2xl border border-[#DCDFF2] p-4 space-y-3 shadow-xs">
+      <div style="--d: 0ms" class="elok-card-in bg-white rounded-2xl border border-[#DCDFF2] p-4 space-y-3 shadow-xs">
         <div class="flex items-center justify-between gap-3">
           <div class="flex items-center gap-3 min-w-0">
             <div class="w-10 h-10 rounded-xl elok-purple-grad text-white flex items-center justify-center shrink-0">
-              <PhShieldCheck :size="22" weight="duotone" />
+              <PhShieldCheck :size="22" weight="duotone" class="elok-float" />
             </div>
             <div class="min-w-0">
-              <div class="text-[11px] font-extrabold tracking-wider uppercase text-[#911CCB] truncate">
-                ELOKHUB · MODE PANITIA
-              </div>
-              <h1 class="text-base sm:text-lg font-extrabold truncate">Dashboard Kontrol Panitia</h1>
+              <h1 class="text-base sm:text-lg font-extrabold truncate">Panel Panitia</h1>
             </div>
           </div>
 
-          <button
-            @click="handleLogout"
-            class="px-3 py-2 rounded-xl border border-[#DCDFF2] hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200 text-[#6B5B7B] text-xs font-bold flex items-center gap-1.5 shrink-0 whitespace-nowrap transition-colors"
-          >
-            <PhSignOut :size="15" weight="bold" /> Keluar
-          </button>
+          <div class="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              :title="isDark ? 'Tema Terang' : 'Tema Gelap'"
+              class="px-3 py-2 rounded-xl border border-[#DCDFF2] bg-white hover:bg-[#F4F2FA] text-[#661190] text-xs font-bold flex items-center gap-1.5 whitespace-nowrap transition-colors"
+              @click="toggleTheme"
+            >
+              <PhSun v-if="isDark" :size="15" weight="duotone" class="text-[#FFCB80]" />
+              <PhMoon v-else :size="15" weight="duotone" />
+              <span>{{ isDark ? 'Terang' : 'Gelap' }}</span>
+            </button>
+            <button
+              @click="handleLogout"
+              class="px-3 py-2 rounded-xl border border-[#DCDFF2] hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200 text-[#6B5B7B] text-xs font-bold flex items-center gap-1.5 shrink-0 whitespace-nowrap transition-colors"
+            >
+              <PhSignOut :size="15" weight="bold" /> Keluar
+            </button>
+          </div>
         </div>
 
         <div class="pt-3 border-t border-[#DCDFF2]/70 flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -611,14 +627,14 @@ onUnmounted(() => {
               to="/operator"
               class="px-3.5 py-2 rounded-xl elok-purple-grad text-white font-bold flex items-center gap-1.5 shadow-xs whitespace-nowrap"
             >
-              <PhSlidersHorizontal :size="16" weight="duotone" /> Konsol Operator (/operator)
+              <PhSlidersHorizontal :size="16" weight="duotone" /> Operator
             </RouterLink>
             <RouterLink
               to="/stage"
               target="_blank"
               class="px-3.5 py-2 rounded-xl bg-[#2B0942] text-[#FDE68A] font-bold flex items-center gap-1.5 shadow-xs whitespace-nowrap"
             >
-              <PhMonitorPlay :size="16" weight="duotone" /> Buka Proyektor Utama
+              <PhMonitorPlay :size="16" weight="duotone" /> Proyektor
             </RouterLink>
 
             <div class="inline-flex items-center rounded-xl bg-[#F4F2FA] p-1 gap-1 border border-[#DCDFF2]/80">
@@ -634,30 +650,28 @@ onUnmounted(() => {
                 target="_blank"
                 class="px-2.5 py-1.5 rounded-lg hover:bg-white text-[#661190] font-bold flex items-center gap-1.5 whitespace-nowrap transition-colors"
               >
-                <PhTimer :size="14" weight="duotone" /> Layar Timer
+                <PhTimer :size="14" weight="duotone" /> Timer
               </RouterLink>
               <RouterLink
                 to="/stage-quiz"
                 target="_blank"
                 class="px-2.5 py-1.5 rounded-lg hover:bg-white text-[#661190] font-bold flex items-center gap-1.5 whitespace-nowrap transition-colors"
               >
-                <PhTrophy :size="14" weight="duotone" /> Layar Quiz
+                <PhTrophy :size="14" weight="duotone" /> Quiz
               </RouterLink>
             </div>
           </div>
 
           <div class="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2] text-[11px] font-bold text-[#661190]">
             <span class="w-2 h-2 rounded-full" :class="eventStore.sseConnected ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500'"></span>
-            <span>Proyektor: {{ stageMode }}</span>
-            <span class="text-[#DCDFF2]">|</span>
-            <span class="tabular-nums">Timer: {{ formattedAdminTime }} ({{ eventStore.timer.status }})</span>
+            <span class="tabular-nums">Timer: {{ formattedAdminTime }} ({{ eventStore.timer.status === 'RUNNING' ? 'Jalan' : eventStore.timer.status === 'PAUSED' ? 'Jeda' : 'Siap' }})</span>
           </div>
         </div>
       </div>
 
       <!-- Bento Stats -->
-      <div v-if="adminStore.dashboard" class="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <div class="bg-white p-4 rounded-2xl border border-[#DCDFF2] shadow-xs">
+      <div v-if="adminStore.dashboard" class="elok-stagger grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div class="elok-hover-lift bg-white p-4 rounded-2xl border border-[#DCDFF2] shadow-xs">
           <div class="text-xs text-[#6B5B7B] font-semibold">Presensi Pagi</div>
           <div class="text-2xl font-extrabold text-[#661190] mt-1">
             {{ adminStore.dashboard.morning_count }} / {{ adminStore.dashboard.tim_elok_count || adminStore.dashboard.total_participants }}
@@ -666,22 +680,22 @@ onUnmounted(() => {
             Tim Elok: {{ adminStore.dashboard.tim_elok_count }} · Pendamping: {{ adminStore.dashboard.pendamping_count }}
           </div>
         </div>
-        <div class="bg-white p-4 rounded-2xl border border-[#DCDFF2] shadow-xs">
+        <div class="elok-hover-lift bg-white p-4 rounded-2xl border border-[#DCDFF2] shadow-xs">
           <div class="text-xs text-[#6B5B7B] font-semibold">Presensi Malam</div>
           <div class="text-2xl font-extrabold text-[#911CCB] mt-1">
             {{ adminStore.dashboard.night_count }} / {{ adminStore.dashboard.tim_elok_count || adminStore.dashboard.total_participants }}
           </div>
-          <div class="text-[11px] text-[#6B5B7B] mt-1">Sesi aktif: {{ adminStore.dashboard.settings?.active_checkin_session }}</div>
+          <div class="text-[11px] text-[#6B5B7B] mt-1">Sesi aktif: {{ adminStore.dashboard.settings?.active_checkin_session === 'NIGHT' ? 'Malam' : 'Pagi' }}</div>
         </div>
-        <div class="bg-white p-4 rounded-2xl border border-[#DCDFF2] shadow-xs">
-          <div class="text-xs text-[#6B5B7B] font-semibold">Kunci 17 Kamar</div>
+        <div class="elok-hover-lift bg-white p-4 rounded-2xl border border-[#DCDFF2] shadow-xs">
+          <div class="text-xs text-[#6B5B7B] font-semibold">Kamar</div>
           <div class="text-2xl font-extrabold text-[#661190] mt-1">
             {{ adminStore.dashboard.handed_rooms }} / {{ adminStore.dashboard.total_rooms }}
           </div>
-          <div class="text-[11px] text-[#6B5B7B] mt-1">Dikembalikan: {{ adminStore.dashboard.returned_rooms }}</div>
+          <div class="text-[11px] text-[#6B5B7B] mt-1">Check-out: {{ adminStore.dashboard.returned_rooms }}</div>
         </div>
-        <div class="bg-white p-4 rounded-2xl border border-[#DCDFF2] shadow-xs">
-          <div class="text-xs text-[#6B5B7B] font-semibold">Foto Instan &amp; Materi</div>
+        <div class="elok-hover-lift bg-white p-4 rounded-2xl border border-[#DCDFF2] shadow-xs">
+          <div class="text-xs text-[#6B5B7B] font-semibold">Foto &amp; Materi</div>
           <div class="text-2xl font-extrabold text-[#661190] mt-1">
             {{ adminStore.dashboard.photos_count }} Foto
           </div>
@@ -692,7 +706,7 @@ onUnmounted(() => {
       </div>
 
       <!-- Role Workspace Switcher (Acara · Operator · Dokumentasi) -->
-      <div class="bg-white rounded-2xl border border-[#DCDFF2] p-3 space-y-3 shadow-xs">
+      <div style="--d: 160ms" class="elok-card-in bg-white rounded-2xl border border-[#DCDFF2] p-3 space-y-3 shadow-xs">
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
           <button
             @click="selectRole('acara')"
@@ -762,47 +776,42 @@ onUnmounted(() => {
             to="/acara"
             class="px-3.5 py-2 rounded-xl elok-purple-grad text-white text-xs font-bold flex items-center gap-1.5 whitespace-nowrap shadow-xs"
           >
-            <PhCalendarCheck :size="15" weight="duotone" /> Buka Mode Khusus Acara &amp; LO Studio
+            <PhCalendarCheck :size="15" weight="duotone" /> Buka Acara
           </RouterLink>
           <RouterLink
             v-if="activeRole === 'operator'"
             to="/operator"
             class="px-3.5 py-2 rounded-xl elok-purple-grad text-white text-xs font-bold flex items-center gap-1.5 whitespace-nowrap shadow-xs"
           >
-            <PhSlidersHorizontal :size="15" weight="duotone" /> Buka Mode Khusus Operator (Full)
+            <PhSlidersHorizontal :size="15" weight="duotone" /> Buka Operator
           </RouterLink>
         </div>
       </div>
 
       <!-- TAB 0: KENDALI PROYEKTOR & DECK PPT -->
       <Transition name="elok-tab" mode="out-in">
-      <div v-if="activeTab === 'stage'" key="adm-stage" class="grid grid-cols-1 lg:grid-cols-12 gap-4 text-xs">
+      <div v-if="activeTab === 'stage'" key="adm-stage" class="elok-stagger grid grid-cols-1 lg:grid-cols-12 gap-4 text-xs">
         <div class="lg:col-span-7 bg-white rounded-2xl border border-[#DCDFF2] p-5 space-y-4">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 class="text-sm font-extrabold">Kendali Layar Proyektor (/stage)</h2>
-              <p class="text-[#6B5B7B] mt-0.5">Slide presentasi di layar utama mengikuti file PPT yang diimpor dari Konsol Operator.</p>
+              <h2 class="text-sm font-extrabold">Proyektor</h2>
             </div>
-            <span class="px-2.5 py-1 rounded-lg bg-[#F3E8FF] text-[#661190] font-extrabold shrink-0">
-              AKTIF: {{ stageMode }}
-            </span>
           </div>
 
           <div class="p-4 rounded-2xl bg-[#F4F2FA] border border-[#DCDFF2] flex flex-wrap items-center justify-between gap-3">
             <div>
-              <div class="font-extrabold text-sm text-[#2B0942]">Deck PPT Terimpor: {{ adminStore.pptDecks.length }} Deck</div>
-              <div class="text-[#6B5B7B] mt-0.5">Unggah multiple file <code class="font-bold text-[#661190]">.pptx</code> dan pindah slide langsung di Konsol Operator.</div>
+              <div class="font-extrabold text-sm text-[#2B0942]">Slide Tersimpan: {{ adminStore.pptDecks.length }} Deck</div>
             </div>
             <RouterLink
               to="/operator"
               class="px-4 py-2.5 rounded-xl elok-purple-grad text-white font-bold flex items-center gap-1.5 shadow-xs"
             >
-              <PhMonitorPlay :size="16" weight="duotone" /> Buka Konsol Operator (/operator)
+              <PhMonitorPlay :size="16" weight="duotone" /> Buka Operator
             </RouterLink>
           </div>
 
           <div>
-            <div class="font-bold text-[#6B5B7B] mb-2">Tayangkan Layar Operasional Khusus ke /stage:</div>
+            <div class="font-bold text-[#6B5B7B] mb-2">Mode Layar</div>
             <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
               <button
                 @click="setStageMode('WELCOME')"
@@ -873,13 +882,13 @@ onUnmounted(() => {
         </div>
 
         <div class="lg:col-span-5 bg-white rounded-2xl border border-[#DCDFF2] p-5 space-y-3">
-          <h2 class="text-sm font-extrabold">Monitor Timer &amp; Akses Layar</h2>
+          <h2 class="text-sm font-extrabold">Timer</h2>
           <div class="p-4 rounded-2xl bg-[#F4F2FA] border border-[#DCDFF2] flex flex-wrap items-center justify-between gap-2">
             <div>
-              <div class="text-[11px] font-bold text-[#6B5B7B]">Timer Aktif: {{ eventStore.timer.session_title }}</div>
+              <div class="text-[11px] font-bold text-[#6B5B7B]">{{ eventStore.timer.session_title }}</div>
               <div class="text-2xl font-black text-[#661190] tabular-nums">
                 {{ formattedAdminTime }}
-                <span class="text-xs font-bold px-2 py-0.5 rounded-md bg-white border border-[#DCDFF2] ml-1">{{ eventStore.timer.status }}</span>
+                <span class="text-xs font-bold px-2 py-0.5 rounded-md bg-white border border-[#DCDFF2] ml-1">{{ eventStore.timer.status === 'RUNNING' ? 'Jalan' : eventStore.timer.status === 'PAUSED' ? 'Jeda' : 'Siap' }}</span>
               </div>
             </div>
             <button
@@ -889,24 +898,24 @@ onUnmounted(() => {
             >
               <PhPause v-if="eventStore.timer.status === 'RUNNING'" :size="15" weight="fill" />
               <PhPlay v-else :size="15" weight="fill" />
-              {{ eventStore.timer.status === 'RUNNING' ? 'Pause' : 'Start Timer' }}
+              {{ eventStore.timer.status === 'RUNNING' ? 'Jeda' : 'Mulai' }}
             </button>
           </div>
           <div class="grid grid-cols-2 gap-2">
             <RouterLink to="/stage" target="_blank" class="py-2.5 rounded-xl bg-[#2B0942] text-[#FDE68A] font-bold text-center">
-              Buka Proyektor Utama
+              Proyektor
             </RouterLink>
             <RouterLink to="/stage-timer" target="_blank" class="py-2.5 rounded-xl bg-[#F4F2FA] text-[#661190] border border-[#DCDFF2] font-bold text-center">
-              Buka Layar Timer
+              Layar Timer
             </RouterLink>
           </div>
         </div>
       </div>
 
       <!-- TAB 1: LIVE CONTROLS & 1-QR POSTER -->
-      <div v-else-if="activeTab === 'overview' && adminStore.dashboard" key="adm-overview" class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+      <div v-else-if="activeTab === 'overview' && adminStore.dashboard" key="adm-overview" class="elok-stagger grid grid-cols-1 lg:grid-cols-12 gap-4">
         <div class="lg:col-span-7 bg-white rounded-2xl border border-[#DCDFF2] p-5 space-y-4 text-xs">
-          <h2 class="text-sm font-extrabold">Sakelar Hari-H &amp; Kerahasiaan</h2>
+          <h2 class="text-sm font-extrabold">Pengaturan</h2>
 
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <button
@@ -1038,25 +1047,22 @@ onUnmounted(() => {
         <!-- 1-QR Poster Card -->
         <div class="lg:col-span-5 bg-white rounded-2xl border border-[#DCDFF2] p-5 flex flex-col items-center text-center space-y-3">
           <div class="text-xs font-extrabold text-[#911CCB] flex items-center gap-1.5">
-            <PhQrCode :size="18" weight="duotone" /> 1 QR PRESENSI UNTUK SEMUA
+            <PhQrCode :size="18" weight="duotone" /> QR Presensi
           </div>
           <img v-if="qrPosterDataUrl" :src="qrPosterDataUrl" class="w-48 h-48 rounded-2xl border border-[#DCDFF2] p-2" />
-          <p class="text-xs text-[#6B5B7B]">
-            Cetak atau tampilkan QR ini di meja registrasi. Peserta scan → klik namanya → langsung masuk &amp; tercatat hadir.
-          </p>
           <a
             v-if="qrPosterDataUrl"
             :href="qrPosterDataUrl"
             download="QR_Presensi_Elok2027.png"
             class="px-4 py-2 rounded-xl elok-purple-grad text-white text-xs font-bold flex items-center gap-1.5"
           >
-            <PhDownloadSimple :size="15" weight="duotone" /> Unduh Gambar QR
+            <PhDownloadSimple :size="15" weight="duotone" /> Unduh QR
           </a>
         </div>
       </div>
 
       <!-- TAB 2: ATTENDANCE CHECKLIST & CRUD PESERTA -->
-      <div v-else-if="activeTab === 'attendance'" key="adm-attendance" class="bg-white rounded-2xl border border-[#DCDFF2] p-5 space-y-4 text-xs">
+      <div v-else-if="activeTab === 'attendance'" key="adm-attendance" class="elok-stagger bg-white rounded-2xl border border-[#DCDFF2] p-5 space-y-4 text-xs">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="flex flex-wrap items-center gap-2">
             <input
@@ -1163,7 +1169,7 @@ onUnmounted(() => {
       </div>
 
       <!-- TAB 3: TRACKER 17 KAMAR -->
-      <div v-else-if="activeTab === 'rooms'" key="adm-rooms" class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+      <div v-else-if="activeTab === 'rooms'" key="adm-rooms" class="elok-stagger grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
         <div v-for="rm in adminStore.rooms" :key="rm.room_number" class="bg-white rounded-2xl border border-[#DCDFF2] p-4 space-y-2.5">
           <div class="flex items-center justify-between">
             <div class="font-extrabold text-sm text-[#661190] flex items-center gap-1.5">
@@ -1227,12 +1233,12 @@ onUnmounted(() => {
       </div>
 
       <!-- TAB 4: REMOTE TIMEKEEPER ADINDA & EDIT RUNDOWN -->
-      <div v-else-if="activeTab === 'timekeeper'" key="adm-timekeeper" class="grid grid-cols-1 lg:grid-cols-12 gap-4 text-xs">
+      <div v-else-if="activeTab === 'timekeeper'" key="adm-timekeeper" class="elok-stagger grid grid-cols-1 lg:grid-cols-12 gap-4 text-xs">
         <div class="lg:col-span-5 bg-white rounded-2xl border border-[#DCDFF2] p-5 space-y-4">
           <div class="flex items-center justify-between gap-2">
-            <h2 class="text-sm font-extrabold">Remote Timekeeper Adinda</h2>
+            <h2 class="text-sm font-extrabold">Timer</h2>
             <button @click="setStageMode('TIMER_FOCUS')" class="px-2.5 py-1.5 rounded-lg bg-[#F3E8FF] text-[#661190] font-bold">
-              Tayangkan di /stage
+              Tayangkan
             </button>
           </div>
 
@@ -1243,7 +1249,7 @@ onUnmounted(() => {
             </div>
             <div class="text-4xl font-black tabular-nums tracking-tight">{{ formattedAdminTime }}</div>
             <div class="flex items-center justify-center gap-2 text-[11px]">
-              <span class="px-2 py-0.5 rounded-full bg-white/15 font-bold">{{ eventStore.timer.status }}</span>
+              <span class="px-2 py-0.5 rounded-full bg-white/15 font-bold">{{ eventStore.timer.status === 'RUNNING' ? 'Jalan' : eventStore.timer.status === 'PAUSED' ? 'Jeda' : 'Siap' }}</span>
               <span v-if="eventStore.timer.flash_cue_text" class="px-2 py-0.5 rounded-full bg-[#FB4E6B] font-bold">
                 Cue: {{ eventStore.timer.flash_cue_text }}
               </span>
@@ -1281,7 +1287,7 @@ onUnmounted(() => {
         </div>
 
         <div class="lg:col-span-7 bg-white rounded-2xl border border-[#DCDFF2] p-5 space-y-2 max-h-[540px] overflow-y-auto">
-          <h2 class="text-sm font-extrabold mb-2">Pilih Sesi dari Detail Durasi (40 Baris)</h2>
+          <h2 class="text-sm font-extrabold mb-2">Daftar Sesi</h2>
           <div
             v-for="r in adminStore.rundown"
             :key="r.id"
@@ -1305,20 +1311,20 @@ onUnmounted(() => {
       </div>
 
       <!-- TAB 5: LIVE QUIZ CONTROLLER -->
-      <div v-else-if="activeTab === 'quiz'" key="adm-quiz" class="grid grid-cols-1 lg:grid-cols-12 gap-4 text-xs">
+      <div v-else-if="activeTab === 'quiz'" key="adm-quiz" class="elok-stagger grid grid-cols-1 lg:grid-cols-12 gap-4 text-xs">
         <div class="lg:col-span-7 bg-white rounded-2xl border border-[#DCDFF2] p-5 space-y-3">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <h2 class="text-sm font-extrabold">Bank Soal &amp; Kontrol Panggung</h2>
+            <h2 class="text-sm font-extrabold">Bank Soal</h2>
             <div class="flex flex-wrap gap-2">
-              <button @click="setStageMode('QUIZ_LIVE')" class="px-3 py-1.5 rounded-xl bg-[#F3E8FF] text-[#661190] font-bold">Tayangkan ke /stage</button>
-              <button @click="runQuizAction('show_leaderboard', 0, 'Klasemen Quiz ditampilkan!')" class="px-3 py-1.5 rounded-xl bg-[#F5CB5C] text-[#2B0942] font-bold">Tampil Klasemen</button>
-              <button @click="runQuizAction('reset_quiz', 0, 'Skor & status quiz di-reset!')" class="px-3 py-1.5 rounded-xl bg-rose-100 text-rose-800 font-bold">Reset Skor</button>
+              <button @click="setStageMode('QUIZ_LIVE')" class="px-3 py-1.5 rounded-xl bg-[#F3E8FF] text-[#661190] font-bold">Tayangkan</button>
+              <button @click="runQuizAction('show_leaderboard', 0, 'Klasemen ditampilkan')" class="px-3 py-1.5 rounded-xl bg-[#F5CB5C] text-[#2B0942] font-bold">Klasemen</button>
+              <button @click="runQuizAction('reset_quiz', 0, 'Skor di-reset')" class="px-3 py-1.5 rounded-xl bg-rose-100 text-rose-800 font-bold">Reset Skor</button>
             </div>
           </div>
 
           <div v-if="quizLiveState" class="p-3 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2] flex flex-wrap items-center justify-between gap-2">
             <div>
-              <span class="font-extrabold text-[#661190]">Status Live: {{ quizLiveState.state.status }}</span>
+              <span class="font-extrabold text-[#661190]">Status: {{ quizLiveState.state.status === 'QUESTION_OPEN' ? 'Soal Dibuka' : quizLiveState.state.status === 'ANSWER_REVEALED' ? 'Jawaban Dibuka' : quizLiveState.state.status === 'LEADERBOARD' ? 'Klasemen' : 'Siap' }}</span>
               <span v-if="quizLiveState.active_question" class="text-[#6B5B7B] ml-2">· Soal #{{ quizLiveState.active_question.sort_order }}</span>
             </div>
             <span class="font-bold text-[#661190]">{{ quizLiveState.total_answers }} Jawaban Masuk</span>
@@ -1345,7 +1351,7 @@ onUnmounted(() => {
         </div>
 
         <div class="lg:col-span-5 bg-white rounded-2xl border border-[#DCDFF2] p-5 space-y-2.5">
-          <h2 class="text-sm font-extrabold">Tambah Soal Quiz Recall</h2>
+          <h2 class="text-sm font-extrabold">Tambah Soal</h2>
           <input v-model="newQ.question_text" placeholder="Pertanyaan..." class="w-full p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
           <input v-model="newQ.option_a" placeholder="Opsi A" class="w-full p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
           <input v-model="newQ.option_b" placeholder="Opsi B" class="w-full p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
@@ -1365,14 +1371,13 @@ onUnmounted(() => {
       </div>
 
       <!-- TAB OPERATOR: BANK MATERI, PPT & VIDEO -->
-      <div v-else-if="activeTab === 'materials'" key="adm-materials" class="grid grid-cols-1 lg:grid-cols-12 gap-4 text-xs">
+      <div v-else-if="activeTab === 'materials'" key="adm-materials" class="elok-stagger grid grid-cols-1 lg:grid-cols-12 gap-4 text-xs">
         <div class="lg:col-span-5 bg-white rounded-2xl border border-[#DCDFF2] p-5 space-y-3">
           <h2 class="text-sm font-extrabold flex items-center gap-2">
             <PhFolderOpen :size="18" weight="duotone" class="text-[#911CCB]" />
-            Unggah Materi, PPT &amp; Video Acara
+            Upload Materi
           </h2>
-          <p class="text-[#6B5B7B]">Import file paparan, PDF panduan, video malam, atau tautan eksternal untuk ditampilkan ke peserta maupun panitia.</p>
-          <input v-model="matTitle" placeholder="Judul materi / file" class="w-full p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
+          <input v-model="matTitle" placeholder="Judul materi" class="w-full p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
           <div class="grid grid-cols-2 gap-2">
             <select v-model="matCategory" class="p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]">
               <option>Materi Paparan</option>
@@ -1402,9 +1407,9 @@ onUnmounted(() => {
         </div>
 
         <div class="lg:col-span-7 bg-white rounded-2xl border border-[#DCDFF2] p-5 space-y-2.5">
-          <h2 class="text-sm font-extrabold">Daftar Materi &amp; Bahan Tersimpan ({{ adminStore.materials.length }})</h2>
+          <h2 class="text-sm font-extrabold">Daftar Materi ({{ adminStore.materials.length }})</h2>
           <div v-if="adminStore.materials.length === 0" class="p-6 rounded-2xl bg-[#F4F2FA] text-center text-[#6B5B7B]">
-            Belum ada file materi atau video yang diunggah.
+            Belum ada materi.
           </div>
           <div v-for="m in adminStore.materials" :key="m.id" class="p-3 rounded-xl bg-[#F4F2FA] flex items-center justify-between gap-2">
             <div class="min-w-0">
@@ -1419,17 +1424,17 @@ onUnmounted(() => {
       </div>
 
       <!-- ROLE DOKUMENTASI: FOTO RESMI FG ANDRA, WALL & ARSIP DRIVE -->
-      <div v-else-if="activeTab === 'dokumentasi'" key="adm-doc" class="space-y-4 text-xs">
+      <div v-else-if="activeTab === 'dokumentasi'" key="adm-doc" class="elok-stagger space-y-4 text-xs">
         <div class="bg-white rounded-2xl border border-[#DCDFF2] p-4 flex flex-wrap items-center justify-between gap-3">
           <div class="flex flex-wrap items-center gap-2">
             <RouterLink to="/dokumentasi" class="px-3.5 py-2 rounded-xl elok-purple-grad text-white font-bold flex items-center gap-1.5">
-              <PhCamera :size="16" weight="duotone" /> Buka Dokumentasi Studio (/dokumentasi)
+              <PhCamera :size="16" weight="duotone" /> Buka Dokumentasi
             </RouterLink>
             <RouterLink to="/wall" target="_blank" class="px-3.5 py-2 rounded-xl bg-[#2B0942] text-[#FDE68A] font-bold flex items-center gap-1.5">
-              <PhAperture :size="16" weight="duotone" /> Buka Live Photo Wall
+              <PhAperture :size="16" weight="duotone" /> Photo Wall
             </RouterLink>
             <button @click="setStageMode('PHOTO_WALL')" class="px-3.5 py-2 rounded-xl bg-[#F3E8FF] text-[#661190] font-bold">
-              Tayangkan Wall di /stage
+              Tayangkan
             </button>
           </div>
 
@@ -1439,7 +1444,7 @@ onUnmounted(() => {
             class="px-3.5 py-2 rounded-xl border font-bold"
             :class="(adminStore.dashboard.settings.allow_participant_photo_upload || 'true') === 'true' ? 'bg-emerald-50 border-emerald-300 text-emerald-800' : 'bg-rose-50 border-rose-300 text-rose-800'"
           >
-            Unggah Foto Instan Peserta: {{ (adminStore.dashboard.settings.allow_participant_photo_upload || 'true') === 'true' ? 'DIIZINKAN' : 'DITUTUP' }}
+            Upload Peserta: {{ (adminStore.dashboard.settings.allow_participant_photo_upload || 'true') === 'true' ? 'Dibuka' : 'Ditutup' }}
           </button>
         </div>
 
@@ -1448,7 +1453,7 @@ onUnmounted(() => {
             <div class="bg-white rounded-2xl border border-[#DCDFF2] p-5 space-y-3">
               <h2 class="text-sm font-extrabold flex items-center gap-2">
                 <PhCamera :size="18" weight="duotone" class="text-[#911CCB]" />
-                Unggah Foto Resmi (FG Andra / Panitia)
+                Upload Foto
               </h2>
               <div class="p-3 rounded-2xl bg-[#F4F2FA] space-y-2.5">
                 <input type="file" accept="image/*" @change="(e: any) => (officialPhotoFile = e.target.files?.[0] || null)" class="w-full" />
@@ -1468,19 +1473,18 @@ onUnmounted(() => {
             </div>
 
             <div class="bg-white rounded-2xl border border-[#DCDFF2] p-5 space-y-3">
-              <h2 class="text-sm font-extrabold">Tautan Google Drive Dokumentasi Utama</h2>
-              <p class="text-[#6B5B7B]">Tautan ini tampil langsung di menu Galeri peserta untuk mengunduh hasil foto &amp; video resolusi asli.</p>
+              <h2 class="text-sm font-extrabold">Link Google Drive</h2>
               <input v-model="settingsDraft.gdrive_documentation_url" placeholder="https://drive.google.com/..." class="w-full p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
               <button @click="saveQuickSettings" class="w-full py-2.5 rounded-xl bg-[#2B0942] text-[#FDE68A] font-bold">
-                Simpan Tautan Dokumentasi
+                Simpan Link
               </button>
             </div>
           </div>
 
           <div class="lg:col-span-7 bg-white rounded-2xl border border-[#DCDFF2] p-5 space-y-3">
-            <h2 class="text-sm font-extrabold">Moderasi Galeri &amp; Foto Instan ({{ adminStore.adminPhotos.length }} Foto)</h2>
+            <h2 class="text-sm font-extrabold">Galeri ({{ adminStore.adminPhotos.length }})</h2>
             <div v-if="adminStore.adminPhotos.length === 0" class="p-8 rounded-2xl bg-[#F4F2FA] text-center text-[#6B5B7B]">
-              Belum ada foto terunggah. Unggah foto FG Andra atau foto Instan peserta akan muncul di sini.
+              Belum ada foto.
             </div>
             <div v-else class="grid grid-cols-2 sm:grid-cols-3 gap-2.5 max-h-[500px] overflow-y-auto">
               <div v-for="ph in adminStore.adminPhotos" :key="ph.id" class="rounded-xl border border-[#DCDFF2] overflow-hidden">
@@ -1567,7 +1571,7 @@ onUnmounted(() => {
     <div v-if="qrPreviewParticipant" class="fixed inset-0 z-50 bg-[#2B0942]/50 backdrop-blur-xs flex items-center justify-center p-4">
       <div class="w-full max-w-sm rounded-3xl bg-white p-5 space-y-3 text-xs border border-[#DCDFF2] shadow-xl text-center">
         <div class="flex items-center justify-between text-left">
-          <h3 class="text-sm font-extrabold text-[#2B0942]">Kartu QR E-Pass Unik</h3>
+          <h3 class="text-sm font-extrabold text-[#2B0942]">QR Peserta</h3>
           <button @click="qrPreviewParticipant = null" class="p-1 rounded-lg bg-[#F4F2FA]"><PhX :size="16" /></button>
         </div>
         <div class="font-extrabold text-base text-[#661190]">{{ qrPreviewParticipant.full_name }}</div>
@@ -1584,7 +1588,7 @@ onUnmounted(() => {
           :download="`QR_Pass_${qrPreviewParticipant.full_name.replace(/\\s+/g, '_')}.png`"
           class="w-full py-2.5 rounded-xl elok-purple-grad text-white font-bold flex items-center justify-center gap-1.5"
         >
-          <PhDownloadSimple :size="15" weight="duotone" /> Unduh PNG QR Pass
+          <PhDownloadSimple :size="15" weight="duotone" /> Unduh QR
         </a>
       </div>
     </div>
@@ -1630,17 +1634,3 @@ onUnmounted(() => {
     </Transition>
   </div>
 </template>
-
-<style scoped>
-.toast-slide-enter-active {
-  transition: all 0.44s cubic-bezier(0.16, 1, 0.3, 1);
-}
-.toast-slide-leave-active {
-  transition: all 0.28s ease;
-}
-.toast-slide-enter-from,
-.toast-slide-leave-to {
-  opacity: 0;
-  transform: translateY(12px) scale(0.96);
-}
-</style>

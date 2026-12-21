@@ -16,7 +16,7 @@ const DOCK_ORDER: Record<string, number> = {
 }
 
 function getDockOrder(path: string): number | null {
-  if (path.startsWith('/p/')) return 0
+  if (path === '/ruang-3d' || path.startsWith('/p/')) return 0
   return path in DOCK_ORDER ? DOCK_ORDER[path] : null
 }
 
@@ -38,7 +38,7 @@ watch(
 const showParticipantDock = computed(() => {
   const path = route.path
   if (['/rundown', '/galeri', '/quiz'].includes(path)) return true
-  if (path === '/' || path.startsWith('/p/')) {
+  if (path === '/' || path === '/ruang-3d' || path.startsWith('/p/')) {
     return Boolean(participantStore.pass || participantStore.token)
   }
   return false

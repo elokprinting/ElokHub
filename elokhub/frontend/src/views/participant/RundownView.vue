@@ -52,26 +52,25 @@ onMounted(async () => {
     <div class="max-w-5xl mx-auto space-y-4">
       <!-- Header & Sub Tabs aligned cleanly on wide screens -->
       <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
-        <div>
-          <div class="text-[11px] font-extrabold tracking-wider uppercase text-[#911CCB]">EVENT HUB</div>
-          <h1 class="text-lg sm:text-xl font-extrabold text-[#2B0942]">Jadwal, Info &amp; Materi</h1>
+        <div style="--d: 0ms" class="elok-card-in">
+          <h1 class="text-lg sm:text-xl font-extrabold text-[#2B0942]">Jadwal &amp; Info</h1>
         </div>
 
         <!-- Sub Tabs -->
-        <div class="grid grid-cols-3 md:w-[360px] gap-1.5 p-1 rounded-2xl bg-white border border-[#DCDFF2] shadow-xs">
+        <div style="--d: 80ms" class="elok-card-in grid grid-cols-3 md:w-[360px] gap-1.5 p-1 rounded-2xl bg-white border border-[#DCDFF2] shadow-xs">
           <button
             @click="activeTab = 'rundown'"
             class="py-2 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1"
             :class="activeTab === 'rundown' ? 'elok-purple-grad text-white shadow-xs' : 'text-[#6B5B7B]'"
           >
-            <PhCalendarStar :size="15" weight="duotone" /> Rundown
+            <PhCalendarStar :size="15" weight="duotone" /> Jadwal
           </button>
           <button
             @click="activeTab = 'info'"
             class="py-2 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1"
             :class="activeTab === 'info' ? 'elok-purple-grad text-white shadow-xs' : 'text-[#6B5B7B]'"
           >
-            <PhMapPin :size="15" weight="duotone" /> Info Hotel
+            <PhMapPin :size="15" weight="duotone" /> Lokasi
           </button>
           <button
             @click="activeTab = 'materials'"
@@ -115,9 +114,10 @@ onMounted(async () => {
                 {{ it.start_time }} – {{ it.end_time }}
               </span>
               <span
-                class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase"
+                class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase inline-flex items-center gap-1.5"
                 :class="it.is_active ? 'bg-white/20 text-white' : 'bg-[#F4F2FA] text-[#661190]'"
               >
+                <span v-if="it.is_active" class="elok-ping w-1.5 h-1.5 rounded-full bg-[#FDE68A]"></span>
                 {{ it.is_active ? 'Sedang Berlangsung' : it.block_name }}
               </span>
             </div>
@@ -130,36 +130,36 @@ onMounted(async () => {
       </div>
 
       <!-- TAB 2: INFO HOTEL & LO -->
-      <div v-else-if="activeTab === 'info' && eventStore.info" key="rd-info" class="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
-        <div class="space-y-4">
-        <div class="p-4 sm:p-5 rounded-2xl bg-white border border-[#DCDFF2] space-y-2.5 text-xs shadow-xs">
+      <div v-else-if="activeTab === 'info' && eventStore.info" key="rd-info" class="elok-stagger grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
+        <div class="elok-stagger space-y-4">
+        <div class="elok-hover-lift p-4 sm:p-5 rounded-2xl bg-white border border-[#DCDFF2] space-y-2.5 text-xs shadow-xs">
           <h2 class="text-sm font-bold text-[#2B0942] flex items-center gap-2">
             <PhMapPin :size="18" weight="duotone" class="text-[#911CCB]" />
-            Lokasi &amp; Fasilitas ({{ eventStore.info.venue_name }})
+            Lokasi ({{ eventStore.info.venue_name }})
           </h2>
           <div class="space-y-1.5 text-[#2B0942]">
             <div><strong>Ruang Meeting:</strong> {{ eventStore.info.default_hall_name }} ({{ eventStore.info.default_hall_floor }})</div>
-            <div><strong>Area Makan / Buffet:</strong> {{ eventStore.info.dining_location }}</div>
-            <div><strong>Lokasi Salat:</strong> {{ eventStore.info.prayer_location }}</div>
+            <div><strong>Makan:</strong> {{ eventStore.info.dining_location }}</div>
+            <div><strong>Salat:</strong> {{ eventStore.info.prayer_location }}</div>
             <div><strong>Penitipan Barang:</strong> {{ eventStore.info.luggage_location }}</div>
-            <div><strong>Check-Out Minggu:</strong> {{ eventStore.info.checkout_info }}</div>
+            <div><strong>Check-Out:</strong> {{ eventStore.info.checkout_info }}</div>
           </div>
         </div>
 
-        <div class="p-4 sm:p-5 rounded-2xl bg-white border border-[#DCDFF2] space-y-2 text-xs shadow-xs">
+        <div class="elok-hover-lift p-4 sm:p-5 rounded-2xl bg-white border border-[#DCDFF2] space-y-2 text-xs shadow-xs">
           <h2 class="text-sm font-bold text-[#2B0942] flex items-center gap-2">
             <PhTShirt :size="18" weight="duotone" class="text-[#911CCB]" />
-            Panduan Dress Code
+            Dress Code
           </h2>
-          <div><strong>Sabtu Pagi–Sore:</strong> {{ eventStore.info.dresscode_day }}</div>
-          <div><strong>Sabtu Malam:</strong> {{ eventStore.info.dresscode_night }}</div>
+          <div><strong>Pagi–Sore:</strong> {{ eventStore.info.dresscode_day }}</div>
+          <div><strong>Malam:</strong> {{ eventStore.info.dresscode_night }}</div>
         </div>
         </div>
 
-        <div class="p-4 sm:p-5 rounded-2xl bg-white border border-[#DCDFF2] space-y-2.5 text-xs shadow-xs">
+        <div class="elok-hover-lift p-4 sm:p-5 rounded-2xl bg-white border border-[#DCDFF2] space-y-2.5 text-xs shadow-xs">
           <h2 class="text-sm font-bold text-[#2B0942] flex items-center gap-2">
             <PhPhoneCall :size="18" weight="duotone" class="text-[#911CCB]" />
-            Kontak Cepat Panitia &amp; LO
+            Kontak LO
           </h2>
           <div class="space-y-2">
             <a
@@ -181,14 +181,15 @@ onMounted(async () => {
 
       <!-- TAB 3: GUDANG MATERI & BAHAN -->
       <div v-else-if="activeTab === 'materials'" key="rd-mat" class="space-y-3">
-        <div v-if="eventStore.materials.length === 0" class="p-6 rounded-2xl bg-white border border-[#DCDFF2] text-center text-xs text-[#6B5B7B]">
-          Belum ada materi atau bahan yang dibagikan oleh panitia.
+        <div v-if="eventStore.materials.length === 0" class="elok-card-in p-6 rounded-2xl bg-white border border-[#DCDFF2] text-center text-xs text-[#6B5B7B]">
+          Belum ada materi.
         </div>
         <div v-else class="grid grid-cols-1 md:grid-cols-2 gap-3">
           <div
-            v-for="m in eventStore.materials"
+            v-for="(m, idx) in eventStore.materials"
             :key="m.id"
-            class="p-3.5 rounded-2xl bg-white border border-[#DCDFF2] flex items-center justify-between gap-3 shadow-xs"
+            :style="{ '--d': `${Math.min(idx * 45, 360)}ms` }"
+            class="elok-card-in elok-hover-lift p-3.5 rounded-2xl bg-white border border-[#DCDFF2] flex items-center justify-between gap-3 shadow-xs"
           >
             <div class="min-w-0">
               <span class="text-[10px] font-bold uppercase text-[#911CCB]">{{ m.category }}</span>

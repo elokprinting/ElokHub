@@ -5,6 +5,7 @@ const router = createRouter({
   history: createWebHistory(),
   routes: [
     { path: '/', component: () => import('../views/participant/PassView.vue') },
+    { path: '/ruang-3d', component: () => import('../views/participant/PassView.vue') },
     { path: '/p/:qr_token', component: () => import('../views/participant/PassView.vue') },
     { path: '/checkin', component: () => import('../views/participant/CheckInView.vue') },
     { path: '/rundown', component: () => import('../views/participant/RundownView.vue') },

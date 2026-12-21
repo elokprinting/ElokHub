@@ -129,14 +129,11 @@ onUnmounted(() => {
         <span class="px-3 py-1 rounded-full bg-[#090D30]/85 border border-[#F5CB5C]/55 text-[#FDE68A] font-bold">
           {{
             config?.source_mode === 'FEATURED'
-              ? 'Kurasi Sorotan Panitia'
+              ? 'Sorotan'
               : config?.source_mode === 'OFFICIAL_FG'
-              ? 'Dokumentasi Resmi FG Andra'
-              : 'Semua Momen Resmi & Instan'
+              ? 'Foto Resmi'
+              : 'Semua Foto'
           }}
-        </span>
-        <span class="hidden sm:inline-block px-2.5 py-1 rounded-full bg-white/10 border border-white/15 text-[#E8EEFF] font-semibold">
-          Animasi: {{ animStyle.replace('_', ' ') }}
         </span>
       </div>
       <div class="px-3 py-1 rounded-full bg-[#090D30]/85 border border-[#F5CB5C]/45 text-[#FDE68A] font-bold tabular-nums">
@@ -203,11 +200,11 @@ onUnmounted(() => {
             <PhAperture weight="duotone" class="lux-zoom relative w-14 h-14 text-[#F5CB5C]" style="--d: 320ms" />
           </div>
           <h2 class="lux-rise gold-metallic-shimmer text-2xl md:text-3xl font-extrabold" style="--d: 520ms">
-            Belum Ada Foto di Photo Wall
+            Belum Ada Foto
           </h2>
           <div class="lux-line h-0.5 w-48 mx-auto bg-gradient-to-r from-transparent via-[#F5CB5C] to-transparent" style="--d: 720ms"></div>
           <p class="lux-rise text-sm md:text-base text-[#E8EEFF]" style="--d: 880ms">
-            Ambil momen lewat tab <strong>Instan</strong> atau kirim foto dari <strong>Feed IG</strong> peserta, maupun unggah lewat <strong>Dokumentasi Studio</strong>.
+            Ambil momen lewat menu <strong>Instan</strong>.
           </p>
         </div>
 

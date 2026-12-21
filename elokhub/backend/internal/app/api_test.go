@@ -1057,3 +1057,185 @@ func TestFunctionalFixesAndEdgeCases(t *testing.T) {
 		t.Errorf("expected 404 deleting non-existent note, got %d", code)
 	}
 }
+
+func uploadMultipartTestFile(t *testing.T, fiberApp *fiber.App, url, bearer, kind, filename string, data []byte) (int, map[string]interface{}) {
+	t.Helper()
+	var buf bytes.Buffer
+	mw := multipart.NewWriter(&buf)
+	if kind != "" {
+		_ = mw.WriteField("kind", kind)
+	}
+	fw, err := mw.CreateFormFile("file", filename)
+	if err != nil {
+		t.Fatalf("create form file: %v", err)
+	}
+	_, _ = fw.Write(data)
+	_ = mw.Close()
+
+	req := httptest.NewRequest("POST", url, &buf)
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	if bearer != "" {
+		req.Header.Set("Authorization", "Bearer "+bearer)
+	}
+	resp, err := fiberApp.Test(req, -1)
+	if err != nil {
+		t.Fatalf("upload %s failed: %v", url, err)
+	}
+	defer resp.Body.Close()
+	raw, _ := io.ReadAll(resp.Body)
+	var out map[string]interface{}
+	_ = json.Unmarshal(raw, &out)
+	return resp.StatusCode, out
+}
+
+func TestVenue3DCRUDAndPrivacyLock(t *testing.T) {
+	fiberApp, cleanup := setupTestApp(t)
+	defer cleanup()
+
+	// Check-in a participant to get their qr_token
+	code, lookup := doJSONReq(t, fiberApp, "GET", "/api/public/participants/lookup?q=Yusuf", "", nil)
+	if code != http.StatusOK {
+		t.Fatalf("lookup failed: %d", code)
+	}
+	yusufID := int64(lookup["data"].([]interface{})[0].(map[string]interface{})["id"].(float64))
+	code, checkin := doJSONReq(t, fiberApp, "POST", "/api/public/checkin/self", "", map[string]interface{}{
+		"participant_id": yusufID,
+		"session_code":   "MORNING",
+	})
+	if code != http.StatusOK {
+		t.Fatalf("checkin failed: %d", code)
+	}
+	yusufToken := checkin["data"].(map[string]interface{})["qr_token"].(string)
+
+	// 1. Public venue-3d BEFORE room_reveal_enabled must hide room assignments & occupants
+	code, pubBefore := doJSONReq(t, fiberApp, "GET", "/api/public/venue-3d?qr_token="+yusufToken, "", nil)
+	if code != http.StatusOK {
+		t.Fatalf("public venue-3d failed: %d", code)
+	}
+	dBefore := pubBefore["data"].(map[string]interface{})
+	if dBefore["room_revealed"] != false {
+		t.Fatalf("expected room_revealed=false initially")
+	}
+	myProf := dBefore["my_profile"].(map[string]interface{})
+	if myProf["room_number"] != nil {
+		t.Fatalf("my_profile.room_number leaked before room reveal: %v", myProf["room_number"])
+	}
+	hRooms := dBefore["hotel_rooms"].([]interface{})
+	if len(hRooms) == 0 {
+		t.Fatalf("expected hotel_rooms shells")
+	}
+	firstRoom := hRooms[0].(map[string]interface{})
+	if _, hasOcc := firstRoom["occupants"]; hasOcc {
+		t.Fatalf("occupants leaked in public venue-3d before room reveal!")
+	}
+	activeSpace := dBefore["active_space"].(map[string]interface{})
+	defaultID := int64(activeSpace["id"].(float64))
+	if activeSpace["name"] != "Ballroom ASTON" {
+		t.Errorf("expected seeded space Ballroom ASTON, got %v", activeSpace["name"])
+	}
+
+	// 2. Unauthenticated admin access rejected
+	code, _ = doJSONReq(t, fiberApp, "POST", "/api/admin/venue-3d", "", map[string]interface{}{"name": "Hack"})
+	if code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 for unauth venue-3d create, got %d", code)
+	}
+
+	// Login as Admin/Operator
+	code, loginRes := doJSONReq(t, fiberApp, "POST", "/api/admin/login", "", map[string]interface{}{"passcode": "ELOK2027"})
+	if code != http.StatusOK {
+		t.Fatalf("admin login failed: %d", code)
+	}
+	adminJWT := loginRes["data"].(map[string]interface{})["token"].(string)
+
+	// 3. Reject fake .glb (HTML payload disguised as .glb)
+	code, _ = uploadMultipartTestFile(t, fiberApp, "/api/admin/venue-3d/upload", adminJWT, "model", "evil.glb", []byte("<script>alert(1)</script>"))
+	if code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for fake glb upload, got %d", code)
+	}
+
+	// 4. Accept valid minimal glTF 2.0 binary header (.glb) & valid PNG photo
+	validGLB := []byte{'g', 'l', 'T', 'F', 2, 0, 0, 0, 12, 0, 0, 0}
+	code, glbUp := uploadMultipartTestFile(t, fiberApp, "/api/admin/venue-3d/upload", adminJWT, "model", "hall.glb", validGLB)
+	if code != http.StatusOK {
+		t.Fatalf("valid glb upload failed: %d %v", code, glbUp)
+	}
+	glbURL := glbUp["data"].(map[string]interface{})["url"].(string)
+
+	var pngBuf bytes.Buffer
+	img := image.NewRGBA(image.Rect(0, 0, 4, 4))
+	_ = png.Encode(&pngBuf, img)
+	code, photoUp := uploadMultipartTestFile(t, fiberApp, "/api/admin/venue-3d/upload", adminJWT, "photo", "room.png", pngBuf.Bytes())
+	if code != http.StatusOK {
+		t.Fatalf("valid photo upload failed: %d %v", code, photoUp)
+	}
+	photoURL := photoUp["data"].(map[string]interface{})["url"].(string)
+
+	// 5. Create new imported 3D space, edit it, activate it, and delete default space
+	code, createRes := doJSONReq(t, fiberApp, "POST", "/api/admin/venue-3d", adminJWT, map[string]interface{}{
+		"name":          "Grand Ballroom Custom",
+		"source_type":   "GLB",
+		"layout_type":   "round",
+		"seat_capacity": 42,
+		"floor_label":   "Lantai 3",
+		"model_url":     glbURL,
+		"photo_url":     photoURL,
+		"is_active":     true,
+		"pins": []map[string]interface{}{
+			{"id": "P1", "code": "M1", "title": "Meja Utama", "table_label": "Meja Direksi - 01", "x": 1.5, "y": 1.9, "z": -2.0},
+		},
+	})
+	if code != http.StatusOK {
+		t.Fatalf("create venue space failed: %d %v", code, createRes)
+	}
+	newSpaceID := int64(createRes["data"].(map[string]interface{})["id"].(float64))
+
+	code, updRes := doJSONReq(t, fiberApp, "PUT", fmt.Sprintf("/api/admin/venue-3d/%d", newSpaceID), adminJWT, map[string]interface{}{
+		"name":          "Grand Ballroom Final",
+		"source_type":   "GLB",
+		"layout_type":   "class",
+		"seat_capacity": 45,
+		"floor_label":   "Lantai 3",
+		"model_url":     glbURL,
+		"photo_url":     photoURL,
+		"pins": []map[string]interface{}{
+			{"id": "P1", "code": "M1", "title": "Meja Direksi", "table_label": "Meja Direksi - 01", "x": 0, "y": 1.9, "z": -3.0},
+		},
+		"kit_items": []map[string]interface{}{
+			{"id": "shirt", "label": "Kemeja & Jersey 2027", "part": "shirt"},
+		},
+	})
+	if code != http.StatusOK || updRes["data"].(map[string]interface{})["name"] != "Grand Ballroom Final" {
+		t.Fatalf("update venue space failed: %d %v", code, updRes)
+	}
+
+	// Delete the seeded default space — confirming nothing is hardcoded!
+	code, _ = doJSONReq(t, fiberApp, "DELETE", fmt.Sprintf("/api/admin/venue-3d/%d", defaultID), adminJWT, nil)
+	if code != http.StatusOK {
+		t.Fatalf("delete seeded space failed: %d", code)
+	}
+
+	// Enable room reveal and verify public venue-3d reflects both the new active space and unlocked room occupants
+	code, _ = doJSONReq(t, fiberApp, "PUT", "/api/admin/settings", adminJWT, map[string]string{
+		"room_reveal_enabled": "true",
+	})
+	if code != http.StatusOK {
+		t.Fatalf("enable room reveal failed: %d", code)
+	}
+
+	code, pubAfter := doJSONReq(t, fiberApp, "GET", "/api/public/venue-3d?qr_token="+yusufToken, "", nil)
+	if code != http.StatusOK {
+		t.Fatalf("public venue-3d after reveal failed: %d", code)
+	}
+	dAfter := pubAfter["data"].(map[string]interface{})
+	if dAfter["room_revealed"] != true {
+		t.Fatalf("expected room_revealed=true after unlock")
+	}
+	actAfter := dAfter["active_space"].(map[string]interface{})
+	if actAfter["name"] != "Grand Ballroom Final" {
+		t.Fatalf("expected active space 'Grand Ballroom Final', got %v", actAfter["name"])
+	}
+	profAfter := dAfter["my_profile"].(map[string]interface{})
+	if profAfter["room_number"] != "01" {
+		t.Errorf("expected Yusuf room_number='01' after unlock, got %v", profAfter["room_number"])
+	}
+}

@@ -50,7 +50,7 @@ onUnmounted(() => {
           class="h-8 md:h-9 w-auto object-contain shrink-0"
         />
         <span class="hidden sm:inline pl-3 border-l border-[#F5CB5C]/45 text-xs font-bold tracking-[0.2em] uppercase text-[#F6D268]">
-          LIVE QUIZ RECALL · ANNUAL MEETING 2027
+          LIVE QUIZ · ELOK 2027
         </span>
       </div>
 
