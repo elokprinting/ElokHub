@@ -1239,3 +1239,121 @@ func TestVenue3DCRUDAndPrivacyLock(t *testing.T) {
 		t.Errorf("expected Yusuf room_number='01' after unlock, got %v", profAfter["room_number"])
 	}
 }
+
+func TestAudioTracksCRUDUploadValidationAndCue(t *testing.T) {
+	fiberApp, cleanup := setupTestApp(t)
+	defer cleanup()
+
+	code, loginResp := doJSONReq(t, fiberApp, "POST", "/api/admin/login", "", map[string]string{
+		"passcode": "ELOK2027",
+	})
+	if code != http.StatusOK {
+		t.Fatalf("admin login failed: %d", code)
+	}
+	adminJWT := loginResp["data"].(map[string]interface{})["token"].(string)
+
+	// 1. Spoofed non-audio file (.mp3 extension with HTML content) must be rejected (400)
+	{
+		var buf bytes.Buffer
+		mw := multipart.NewWriter(&buf)
+		fw, _ := mw.CreateFormFile("file", "fake.mp3")
+		_, _ = fw.Write([]byte("<html><script>alert(1)</script></html>"))
+		_ = mw.Close()
+		req := httptest.NewRequest("POST", "/api/admin/audio/upload", &buf)
+		req.Header.Set("Content-Type", mw.FormDataContentType())
+		req.Header.Set("Authorization", "Bearer "+adminJWT)
+		resp, err := fiberApp.Test(req, -1)
+		if err != nil {
+			t.Fatalf("spoofed audio upload err: %v", err)
+		}
+		_ = resp.Body.Close()
+		if resp.StatusCode != http.StatusBadRequest {
+			t.Fatalf("expected 400 for spoofed audio upload, got %d", resp.StatusCode)
+		}
+	}
+
+	// 2. Valid WAV file header upload succeeds
+	var trackID int64
+	{
+		// Minimal valid RIFF/WAVE header (44 bytes)
+		wavBytes := make([]byte, 44)
+		copy(wavBytes[0:4], "RIFF")
+		copy(wavBytes[8:12], "WAVE")
+		copy(wavBytes[12:16], "fmt ")
+		copy(wavBytes[36:40], "data")
+
+		var buf bytes.Buffer
+		mw := multipart.NewWriter(&buf)
+		_ = mw.WriteField("title", "Awarding Walk-In")
+		_ = mw.WriteField("channel", "BGM")
+		_ = mw.WriteField("category", "Awarding")
+		_ = mw.WriteField("duration_sec", "95.5")
+		fw, _ := mw.CreateFormFile("file", "awarding.wav")
+		_, _ = fw.Write(wavBytes)
+		_ = mw.Close()
+
+		req := httptest.NewRequest("POST", "/api/admin/audio/upload", &buf)
+		req.Header.Set("Content-Type", mw.FormDataContentType())
+		req.Header.Set("Authorization", "Bearer "+adminJWT)
+		resp, err := fiberApp.Test(req, -1)
+		if err != nil || resp.StatusCode != http.StatusOK {
+			t.Fatalf("valid wav upload failed: err=%v status=%d", err, resp.StatusCode)
+		}
+		var out map[string]interface{}
+		_ = json.NewDecoder(resp.Body).Decode(&out)
+		_ = resp.Body.Close()
+		data := out["data"].(map[string]interface{})
+		trackID = int64(data["id"].(float64))
+		if data["title"] != "Awarding Walk-In" || data["channel"] != "BGM" {
+			t.Fatalf("unexpected uploaded audio metadata: %v", data)
+		}
+	}
+
+	// 3. Update trim, volume, fade, loop, speed, hotkey
+	code, _ = doJSONReq(t, fiberApp, "PUT", fmt.Sprintf("/api/admin/audio/tracks/%d", trackID), adminJWT, map[string]interface{}{
+		"title":         "Awarding Reff Cut",
+		"channel":       "BGM",
+		"category":      "Awarding",
+		"duration_sec":  95.5,
+		"trim_start_sec": 30.0,
+		"trim_end_sec":  75.0,
+		"default_vol":   1.1,
+		"fade_in_sec":   2.5,
+		"fade_out_sec":  3.0,
+		"loop_enabled":  true,
+		"playback_rate": 1.05,
+		"hotkey":        "1",
+	})
+	if code != http.StatusOK {
+		t.Fatalf("update audio track failed: %d", code)
+	}
+
+	// 4. List verifies persisted updates
+	code, listRes := doJSONReq(t, fiberApp, "GET", "/api/admin/audio/tracks", adminJWT, nil)
+	if code != http.StatusOK {
+		t.Fatalf("list audio tracks failed: %d", code)
+	}
+	tracks := listRes["data"].([]interface{})
+	if len(tracks) != 1 {
+		t.Fatalf("expected 1 audio track, got %d", len(tracks))
+	}
+	tr := tracks[0].(map[string]interface{})
+	if tr["title"] != "Awarding Reff Cut" || tr["trim_start_sec"].(float64) != 30.0 || tr["trim_end_sec"].(float64) != 75.0 {
+		t.Fatalf("updated track mismatch: %v", tr)
+	}
+
+	// 5. Dispatch live audio cue via SSE
+	code, _ = doJSONReq(t, fiberApp, "POST", "/api/admin/audio/cue", adminJWT, map[string]interface{}{
+		"action": "play_synth",
+		"synth":  "fanfare",
+	})
+	if code != http.StatusOK {
+		t.Fatalf("dispatch audio cue failed: %d", code)
+	}
+
+	// 6. Delete track cleans up DB row
+	code, _ = doJSONReq(t, fiberApp, "DELETE", fmt.Sprintf("/api/admin/audio/tracks/%d", trackID), adminJWT, nil)
+	if code != http.StatusOK {
+		t.Fatalf("delete audio track failed: %d", code)
+	}
+}

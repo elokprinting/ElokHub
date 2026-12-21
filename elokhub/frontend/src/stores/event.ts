@@ -39,6 +39,8 @@ export const useEventStore = defineStore('event', () => {
     onPPTUpdated?: () => void
     onAcaraChecklistUpdated?: () => void
     onVenueUpdated?: () => void
+    onAudioUpdated?: () => void
+    onAudioCue?: (payload: any) => void
     onWallSpotlight?: (payload: any) => void
   }
   let activeCallbacks: SSECallbacks = {}
@@ -199,6 +201,21 @@ export const useEventStore = defineStore('event', () => {
 
     eventSource.addEventListener('venue_updated', () => {
       activeCallbacks.onVenueUpdated?.()
+    })
+
+    eventSource.addEventListener('audio_updated', () => {
+      activeCallbacks.onAudioUpdated?.()
+    })
+
+    eventSource.addEventListener('audio_cue', (e: MessageEvent) => {
+      try {
+        const parsed = JSON.parse(e.data)
+        if (parsed.payload) {
+          activeCallbacks.onAudioCue?.(parsed.payload)
+        }
+      } catch {
+        // ignore parse error
+      }
     })
 
     eventSource.onerror = () => {

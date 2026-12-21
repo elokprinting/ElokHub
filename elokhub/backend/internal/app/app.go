@@ -74,6 +74,15 @@ func NewFiberApp(db *sql.DB, cfg *config.Config, hub *realtime.Hub) *fiber.App {
 	})
 	app.Static("/uploads/venue3d", venue3DDir)
 
+	audioDir := handlers.ResolveAudioDir(cfg)
+	app.Use("/uploads/audio", func(c *fiber.Ctx) error {
+		c.Set("Access-Control-Allow-Origin", "*")
+		c.Set("X-Content-Type-Options", "nosniff")
+		c.Set("Cache-Control", "public, max-age=86400")
+		return c.Next()
+	})
+	app.Static("/uploads/audio", audioDir)
+
 	h := handlers.New(db, cfg, hub)
 
 	// Access-controlled materials download (enforces is_public or Admin JWT)
@@ -201,6 +210,11 @@ func NewFiberApp(db *sql.DB, cfg *config.Config, hub *realtime.Hub) *fiber.App {
 	adm.Post("/venue-3d/:id/activate", h.AdminActivateVenueSpace)
 	adm.Delete("/venue-3d/:id", h.AdminDeleteVenueSpace)
 	adm.Post("/venue-3d/upload", h.AdminUploadVenue3DAsset)
+	adm.Get("/audio/tracks", h.AdminListAudioTracks)
+	adm.Post("/audio/upload", h.AdminUploadAudioTrack)
+	adm.Put("/audio/tracks/:id", h.AdminUpdateAudioTrack)
+	adm.Delete("/audio/tracks/:id", h.AdminDeleteAudioTrack)
+	adm.Post("/audio/cue", h.AdminDispatchAudioCue)
 
 	// Serve built Vue 3 SPA when dist directory exists (Single-Server Mode)
 	if cfg.FrontendDistDir != "" {

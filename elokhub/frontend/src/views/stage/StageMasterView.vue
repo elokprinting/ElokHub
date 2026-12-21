@@ -1,21 +1,25 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useEventStore } from '../../stores/event'
+import { useSoundEngine } from '../../composables/useSoundEngine'
 import { apiRequest } from '../../api/client'
 import StageBackdrop from '../../components/StageBackdrop.vue'
 import StageQuizBoard from '../../components/StageQuizBoard.vue'
 import StageWallBoard from '../../components/StageWallBoard.vue'
 import elokOfficialLogo from '../../assets/brand/elok_official_logo.png'
 import xpansionHeroImg from '../../assets/brand/xpansion_hero.png'
-import type { PPTDeck, PPTSlide, QuizPayload, WallConfig, WallSpotlightPayload } from '../../types/elok'
+import type { AudioCuePayload, PPTDeck, PPTSlide, QuizPayload, WallConfig, WallSpotlightPayload } from '../../types/elok'
 import {
   PhClockCountdown,
+  PhSpeakerHigh,
   PhTimer,
   PhUsers,
   PhWarning,
 } from '@phosphor-icons/vue'
 
 const eventStore = useEventStore()
+const sound = useSoundEngine()
+const receivedRemoteAudioCue = ref(false)
 const nowMs = ref(Date.now())
 const stageStats = ref({ total_pax: 36, tim_elok_count: 28, morning_count: 0, night_count: 0 })
 const wallData = ref<{ photos: any[]; resolutions: any[]; config?: WallConfig }>({ photos: [], resolutions: [] })
@@ -144,6 +148,10 @@ onMounted(async () => {
     onQuizUpdated: () => refreshStageExtra(),
     onTimerUpdated: () => refreshStageExtra(true),
     onPPTUpdated: () => refreshStageExtra(),
+    onAudioCue: (payload: AudioCuePayload) => {
+      receivedRemoteAudioCue.value = true
+      sound.applyRemoteCue(payload).catch(() => {})
+    },
   })
   tickTimer = window.setInterval(() => {
     if (timer.value.status === 'RUNNING') {
@@ -733,5 +741,16 @@ onUnmounted(() => {
     <footer v-if="!isFullBleedSlide" class="relative z-10 text-center text-xs tracking-widest uppercase text-[#FFF1B8]/80 pb-1">
       www.elokprinting.com · @elokprinting · 0811 744 4342
     </footer>
+
+    <!-- Subtle 1-Click Audio Unlock Pill on /stage ONLY when Operator sends remote audio cue and browser blocked autoplay -->
+    <button
+      v-if="receivedRemoteAudioCue && !sound.audioUnlocked.value"
+      type="button"
+      class="fixed bottom-4 left-4 z-40 px-3.5 py-2 rounded-full bg-[#090D30]/90 border border-[#F5CB5C]/70 text-[#FDE68A] text-xs font-extrabold flex items-center gap-1.5 shadow-xl hover:bg-[#661190] transition-colors"
+      @click="sound.unlockAudio()"
+    >
+      <PhSpeakerHigh :size="15" weight="duotone" />
+      Aktifkan Audio Panggung
+    </button>
   </StageBackdrop>
 </template>

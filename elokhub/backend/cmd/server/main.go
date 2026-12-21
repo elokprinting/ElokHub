@@ -27,6 +27,11 @@ func main() {
 			log.Fatalf("failed to create venue3d directory: %v", err)
 		}
 	}
+	if cfg.AudioDir != "" {
+		if err := os.MkdirAll(cfg.AudioDir, 0755); err != nil {
+			log.Fatalf("failed to create audio directory: %v", err)
+		}
+	}
 
 	db, err := database.ConnectAndMigrate(cfg.DBPath)
 	if err != nil {

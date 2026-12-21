@@ -252,3 +252,25 @@ type VenueSpace struct {
 	CreatedAt    string         `json:"created_at,omitempty"`
 	UpdatedAt    string         `json:"updated_at,omitempty"`
 }
+
+type AudioTrack struct {
+	ID           int64   `json:"id"`
+	Title        string  `json:"title"`
+	Channel      string  `json:"channel"` // "BGM" | "SFX"
+	Category     string  `json:"category"`
+	FileURL      string  `json:"file_url"`
+	OriginalName string  `json:"original_name"`
+	MimeType     string  `json:"mime_type"`
+	FileSize     int64   `json:"file_size"`
+	DurationSec  float64 `json:"duration_sec"`
+	TrimStartSec float64 `json:"trim_start_sec"`
+	TrimEndSec   float64 `json:"trim_end_sec"`
+	DefaultVol   float64 `json:"default_vol"`
+	FadeInSec    float64 `json:"fade_in_sec"`
+	FadeOutSec   float64 `json:"fade_out_sec"`
+	LoopEnabled  bool    `json:"loop_enabled"`
+	PlaybackRate float64 `json:"playback_rate"`
+	Hotkey       string  `json:"hotkey"`
+	CreatedAt    string  `json:"created_at,omitempty"`
+	UpdatedAt    string  `json:"updated_at,omitempty"`
+}

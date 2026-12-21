@@ -378,3 +378,53 @@ export interface PublicVenue3DPayload {
     room_number: string | null
   } | null
 }
+
+export type SynthSfxKey = 'countdown' | 'launching' | 'fanfare' | 'drumroll' | 'bell' | 'chime'
+
+export interface AudioTrack {
+  id: number
+  title: string
+  channel: 'BGM' | 'SFX'
+  category: string
+  file_url: string
+  original_name: string
+  mime_type: string
+  file_size: number
+  duration_sec: number
+  trim_start_sec: number
+  trim_end_sec: number
+  default_vol: number
+  fade_in_sec: number
+  fade_out_sec: number
+  loop_enabled: boolean
+  playback_rate: number
+  hotkey: string
+  created_at?: string
+  updated_at?: string
+}
+
+export interface AudioCuePayload {
+  action:
+    | 'play_bgm'
+    | 'pause_bgm'
+    | 'stop_bgm'
+    | 'fade_all'
+    | 'play_sfx'
+    | 'play_synth'
+    | 'duck'
+    | 'master'
+    | 'eq'
+    | 'seek_bgm'
+  track?: AudioTrack
+  synth?: SynthSfxKey
+  crossfade_sec?: number
+  fade_sec?: number
+  ducking?: boolean
+  duck_level?: number
+  master_vol?: number
+  muted?: boolean
+  bass?: number
+  mid?: number
+  treble?: number
+  seek_sec?: number
+}

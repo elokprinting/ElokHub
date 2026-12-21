@@ -245,6 +245,28 @@ func runMigrations(db *sql.DB) error {
 		created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
 		updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
 	);
+
+	CREATE TABLE IF NOT EXISTS audio_tracks (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		title TEXT NOT NULL,
+		channel TEXT NOT NULL DEFAULT 'BGM',
+		category TEXT NOT NULL DEFAULT 'Umum',
+		file_url TEXT NOT NULL,
+		original_name TEXT NOT NULL DEFAULT '',
+		mime_type TEXT NOT NULL DEFAULT '',
+		file_size INTEGER NOT NULL DEFAULT 0,
+		duration_sec REAL NOT NULL DEFAULT 0,
+		trim_start_sec REAL NOT NULL DEFAULT 0,
+		trim_end_sec REAL NOT NULL DEFAULT 0,
+		default_vol REAL NOT NULL DEFAULT 0.85,
+		fade_in_sec REAL NOT NULL DEFAULT 1.5,
+		fade_out_sec REAL NOT NULL DEFAULT 2.0,
+		loop_enabled INTEGER NOT NULL DEFAULT 1,
+		playback_rate REAL NOT NULL DEFAULT 1.0,
+		hotkey TEXT NOT NULL DEFAULT '',
+		created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+		updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+	);
 	`
 
 	if _, err := db.Exec(schema); err != nil {

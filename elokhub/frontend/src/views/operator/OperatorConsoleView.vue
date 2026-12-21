@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAdminStore } from '../../stores/admin'
 import { useEventStore } from '../../stores/event'
 import { useTheme } from '../../composables/useTheme'
+import { useSoundEngine } from '../../composables/useSoundEngine'
 import { apiRequest } from '../../api/client'
 import type { QuizPayload } from '../../types/elok'
 import {
@@ -16,6 +17,7 @@ import stageBgPpt from '../../assets/brand/stage_bg_ppt.png'
 import elokOfficialLogo from '../../assets/brand/elok_official_logo.png'
 import xpansionHeroImg from '../../assets/brand/xpansion_hero.png'
 import Venue3DOperatorTab from '../../components/Venue3DOperatorTab.vue'
+import SoundDeskOperatorTab from '../../components/SoundDeskOperatorTab.vue'
 import {
   PhAperture,
   PhArrowCounterClockwise,
@@ -54,14 +56,18 @@ import {
   PhX,
   PhSun,
   PhMoon,
+  PhSpeakerHigh,
+  PhMicrophoneStage,
+  PhStop,
 } from '@phosphor-icons/vue'
 
 const router = useRouter()
 const adminStore = useAdminStore()
 const eventStore = useEventStore()
 const { isDark, toggleTheme } = useTheme()
+const sound = useSoundEngine()
 
-type StudioTab = 'slides' | 'theme' | 'rundown' | 'quiz' | 'venue3d'
+type StudioTab = 'slides' | 'theme' | 'rundown' | 'quiz' | 'venue3d' | 'audio'
 const studioTab = ref<StudioTab>('slides')
 
 const stageMode = ref('PPT_SLIDE')
@@ -909,6 +915,7 @@ onMounted(async () => {
       onTimerUpdated: () => adminStore.fetchRundown(),
       onSettingsUpdated: () => adminStore.fetchRundown(),
       onVenueUpdated: () => adminStore.fetchVenueSpaces(),
+      onAudioUpdated: () => adminStore.fetchAudioTracks(),
       onPPTUpdated: async () => {
         await adminStore.fetchPPTDecks()
         const validDeck =
@@ -970,6 +977,32 @@ const quizStatusLabel = computed(() => {
   }
   return map[s] || s
 })
+
+// Optional Auto-Cue Audio Hooks (Bell on Timer 00:00 & Launching Stinger)
+watch(
+  () => remSec.value,
+  (next, prev) => {
+    if (sound.autoCueTimerBell.value && prev > 0 && next === 0 && eventStore.timer.status === 'RUNNING') {
+      if (sound.outputTarget.value !== 'stage') sound.playSynthSfx('bell')
+      if (sound.outputTarget.value !== 'operator') {
+        adminStore.sendAudioCue({ action: 'play_synth', synth: 'bell' }).catch(() => {})
+      }
+    }
+  }
+)
+
+watch(
+  () => `${eventStore.stage?.mode || ''}:${eventStore.stage?.launch_step ?? ''}`,
+  (next, prev) => {
+    if (!sound.autoCueLaunching.value || !next.startsWith('LAUNCHING:') || next === prev) return
+    const step = Number(eventStore.stage?.launch_step ?? 0)
+    const synthKey = step === 0 ? 'launching' : 'countdown'
+    if (sound.outputTarget.value !== 'stage') sound.playSynthSfx(synthKey)
+    if (sound.outputTarget.value !== 'operator') {
+      adminStore.sendAudioCue({ action: 'play_synth', synth: synthKey }).catch(() => {})
+    }
+  }
+)
 
 onUnmounted(() => {
   window.removeEventListener('elokhub:unauthorized', handleUnauthorized)
@@ -1584,10 +1617,10 @@ onUnmounted(() => {
         <!-- RIGHT 7 COLS: Clean 4-Tab Studio Workspace (Zero Overflow, Spacious Cards) -->
         <div class="lg:col-span-7 space-y-4">
           <!-- Studio Navigation Tabs -->
-          <div style="--d: 100ms" class="elok-card-in bg-white rounded-2xl border border-[#DCDFF2] p-1.5 grid grid-cols-2 sm:grid-cols-5 gap-1.5 shadow-xs">
+          <div style="--d: 100ms" class="elok-card-in bg-white rounded-2xl border border-[#DCDFF2] p-1.5 grid grid-cols-3 sm:grid-cols-6 gap-1.5 shadow-xs">
             <button
               @click="studioTab = 'slides'"
-              class="py-2.5 px-2.5 rounded-xl font-extrabold flex items-center justify-center gap-1.5 transition-all"
+              class="py-2.5 px-2 rounded-xl font-extrabold flex items-center justify-center gap-1.5 transition-all"
               :class="studioTab === 'slides' ? 'elok-purple-grad text-white shadow-xs' : 'text-[#6B5B7B] hover:bg-[#F4F2FA]'"
             >
               <PhPresentation weight="duotone" class="w-4 h-4 shrink-0" />
@@ -1595,7 +1628,7 @@ onUnmounted(() => {
             </button>
             <button
               @click="studioTab = 'theme'"
-              class="py-2.5 px-2.5 rounded-xl font-extrabold flex items-center justify-center gap-1.5 transition-all"
+              class="py-2.5 px-2 rounded-xl font-extrabold flex items-center justify-center gap-1.5 transition-all"
               :class="studioTab === 'theme' ? 'elok-purple-grad text-white shadow-xs' : 'text-[#6B5B7B] hover:bg-[#F4F2FA]'"
             >
               <PhPalette weight="duotone" class="w-4 h-4 shrink-0" />
@@ -1603,7 +1636,7 @@ onUnmounted(() => {
             </button>
             <button
               @click="studioTab = 'rundown'"
-              class="py-2.5 px-2.5 rounded-xl font-extrabold flex items-center justify-center gap-1.5 transition-all"
+              class="py-2.5 px-2 rounded-xl font-extrabold flex items-center justify-center gap-1.5 transition-all"
               :class="studioTab === 'rundown' ? 'elok-purple-grad text-white shadow-xs' : 'text-[#6B5B7B] hover:bg-[#F4F2FA]'"
             >
               <PhFileXls weight="duotone" class="w-4 h-4 shrink-0" />
@@ -1611,7 +1644,7 @@ onUnmounted(() => {
             </button>
             <button
               @click="studioTab = 'quiz'"
-              class="py-2.5 px-2.5 rounded-xl font-extrabold flex items-center justify-center gap-1.5 transition-all"
+              class="py-2.5 px-2 rounded-xl font-extrabold flex items-center justify-center gap-1.5 transition-all"
               :class="studioTab === 'quiz' ? 'elok-purple-grad text-white shadow-xs' : 'text-[#6B5B7B] hover:bg-[#F4F2FA]'"
             >
               <PhTrophy weight="duotone" class="w-4 h-4 shrink-0" />
@@ -1619,12 +1652,62 @@ onUnmounted(() => {
             </button>
             <button
               @click="studioTab = 'venue3d'"
-              class="col-span-2 sm:col-span-1 py-2.5 px-2.5 rounded-xl font-extrabold flex items-center justify-center gap-1.5 transition-all"
+              class="py-2.5 px-2 rounded-xl font-extrabold flex items-center justify-center gap-1.5 transition-all"
               :class="studioTab === 'venue3d' ? 'elok-purple-grad text-white shadow-xs' : 'text-[#6B5B7B] hover:bg-[#F4F2FA]'"
             >
               <PhCube weight="duotone" class="w-4 h-4 shrink-0" />
               <span>Ruang 3D</span>
             </button>
+            <button
+              @click="studioTab = 'audio'"
+              class="py-2.5 px-2 rounded-xl font-extrabold flex items-center justify-center gap-1.5 transition-all relative"
+              :class="studioTab === 'audio' ? 'elok-purple-grad text-white shadow-xs' : 'text-[#6B5B7B] hover:bg-[#F4F2FA]'"
+            >
+              <PhSpeakerHigh weight="duotone" class="w-4 h-4 shrink-0" />
+              <span>Audio</span>
+              <span
+                v-if="sound.bgmPlaying.value"
+                class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0"
+              ></span>
+            </button>
+          </div>
+
+          <!-- Persistent Audio Mini-Bar when BGM active on another Studio Tab -->
+          <div
+            v-if="studioTab !== 'audio' && (sound.bgmPlaying.value || sound.isDucking.value)"
+            class="bg-white rounded-2xl border border-[#DCDFF2] px-3.5 py-2 shadow-xs flex flex-wrap items-center justify-between gap-2 text-xs"
+          >
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0"></span>
+              <span class="font-extrabold text-[#2B0942] truncate">
+                {{ sound.activeBgmTrack.value?.title || 'Audio Aktif' }}
+              </span>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                class="px-2.5 py-1 rounded-lg font-extrabold flex items-center gap-1 transition-colors"
+                :class="sound.isDucking.value ? 'bg-amber-500 text-[#0A0D14]' : 'bg-[#F4F2FA] text-[#661190]'"
+                @click="sound.setDucking(!sound.isDucking.value)"
+              >
+                <PhMicrophoneStage :size="13" weight="fill" />
+                {{ sound.isDucking.value ? 'MC Aktif' : 'MC Bicara' }}
+              </button>
+              <button
+                type="button"
+                class="px-2.5 py-1 rounded-lg bg-rose-600 text-white font-extrabold flex items-center gap-1"
+                @click="sound.fadeOutAll(2.0)"
+              >
+                <PhStop :size="12" weight="fill" /> Fade
+              </button>
+              <button
+                type="button"
+                class="px-2.5 py-1 rounded-lg border border-[#DCDFF2] font-bold text-[#661190]"
+                @click="studioTab = 'audio'"
+              >
+                Buka
+              </button>
+            </div>
           </div>
 
           <!-- TAB 1: SLIDE & MATERI (Auto Full-HD PPTX Render + Exported PNG/JPG + Theme Extractor) -->
@@ -2278,6 +2361,11 @@ onUnmounted(() => {
             <Venue3DOperatorTab @notify="notify" />
           </div>
           </Transition>
+
+          <!-- TAB 6: AUDIO SOUND DESK (Always mounted via v-show so BGM keeps playing across tab switches!) -->
+          <div v-show="studioTab === 'audio'">
+            <SoundDeskOperatorTab :is-active-tab="studioTab === 'audio'" @notify="notify" />
+          </div>
         </div>
       </div>
     </div>

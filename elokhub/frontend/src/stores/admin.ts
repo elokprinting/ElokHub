@@ -2,7 +2,7 @@ import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import { apiRequest } from '../api/client'
 import { useEventStore } from './event'
-import type { VenueSpace } from '../types/elok'
+import type { AudioCuePayload, AudioTrack, VenueSpace } from '../types/elok'
 
 const ADMIN_TOKEN_KEY = 'elokhub_admin_token'
 
@@ -21,6 +21,7 @@ export const useAdminStore = defineStore('admin', () => {
   const adminPhotos = ref<any[]>([])
   const resolutions = ref<any[]>([])
   const venueSpaces = ref<VenueSpace[]>([])
+  const audioTracks = ref<AudioTrack[]>([])
 
   const isAuthenticated = computed(() => Boolean(token.value))
 
@@ -550,6 +551,52 @@ export const useAdminStore = defineStore('admin', () => {
     eventStore.broadcastLocalSync('venue_updated', { deleted_id: id })
   }
 
+  async function fetchAudioTracks() {
+    const res = await apiRequest<AudioTrack[]>('/api/admin/audio/tracks', {}, token.value)
+    audioTracks.value = res.data || []
+    return audioTracks.value
+  }
+
+  async function uploadAudioTrack(
+    file: File,
+    meta: { title?: string; channel: 'BGM' | 'SFX'; category?: string; duration_sec?: number; hotkey?: string }
+  ) {
+    const fd = new FormData()
+    fd.append('file', file)
+    if (meta.title) fd.append('title', meta.title)
+    fd.append('channel', meta.channel)
+    if (meta.category) fd.append('category', meta.category)
+    if (meta.duration_sec && meta.duration_sec > 0) fd.append('duration_sec', String(meta.duration_sec))
+    if (meta.hotkey) fd.append('hotkey', meta.hotkey)
+    const res = await apiRequest<AudioTrack>(
+      '/api/admin/audio/upload',
+      { method: 'POST', body: fd },
+      token.value
+    )
+    await fetchAudioTracks()
+    return res.data
+  }
+
+  async function updateAudioTrack(id: number, payload: Partial<AudioTrack>) {
+    await apiRequest(`/api/admin/audio/tracks/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }, token.value)
+    await fetchAudioTracks()
+  }
+
+  async function deleteAudioTrack(id: number) {
+    await apiRequest(`/api/admin/audio/tracks/${id}`, { method: 'DELETE' }, token.value)
+    await fetchAudioTracks()
+  }
+
+  async function sendAudioCue(payload: AudioCuePayload) {
+    await apiRequest('/api/admin/audio/cue', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }, token.value)
+  }
+
   return {
     token,
     dashboard,
@@ -565,6 +612,7 @@ export const useAdminStore = defineStore('admin', () => {
     adminPhotos,
     resolutions,
     venueSpaces,
+    audioTracks,
     isAuthenticated,
     login,
     logout,
@@ -608,6 +656,11 @@ export const useAdminStore = defineStore('admin', () => {
     saveVenueSpace,
     activateVenueSpace,
     deleteVenueSpace,
+    fetchAudioTracks,
+    uploadAudioTrack,
+    updateAudioTrack,
+    deleteAudioTrack,
+    sendAudioCue,
     toggleAttendance,
     updateSettings,
     updateRoomHandover,
