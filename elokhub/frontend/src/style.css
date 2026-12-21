@@ -632,41 +632,60 @@ textarea:focus {
 .elok-studio-dark .bg-white,
 .elok-studio-dark .bg-white\/95,
 .elok-studio-dark .bg-white\/90,
-.elok-studio-dark .bg-white\/80 {
+.elok-studio-dark .bg-white\/80,
+.elok-studio-dark .bg-white\/70 {
   background-color: #111625 !important;
 }
 
 .elok-studio-dark .bg-\[\#F4F2FA\],
+.elok-studio-dark .bg-\[\#F4F2FA\]\/40,
+.elok-studio-dark .bg-\[\#F4F2FA\]\/50,
+.elok-studio-dark .bg-\[\#F4F2FA\]\/60,
+.elok-studio-dark .bg-\[\#F4F2FA\]\/70,
 .elok-studio-dark .bg-\[\#FAF9FD\],
 .elok-studio-dark .bg-\[\#F8F6FC\],
 .elok-studio-dark .bg-\[\#FAF8FE\],
 .elok-studio-dark .bg-\[\#EDEAF5\],
+.elok-studio-dark .bg-\[\#EAE6F7\],
 .elok-studio-dark .bg-slate-50,
-.elok-studio-dark .bg-gray-50 {
+.elok-studio-dark .bg-slate-100,
+.elok-studio-dark .bg-gray-50,
+.elok-studio-dark .bg-gray-100 {
   background-color: #192034 !important;
 }
 
 .elok-studio-dark .bg-\[\#F3E8FF\],
+.elok-studio-dark .bg-\[\#F3E8FF\]\/45,
+.elok-studio-dark .bg-\[\#F3E8FF\]\/60,
+.elok-studio-dark .bg-\[\#F3E8FF\]\/70,
 .elok-studio-dark .bg-\[\#E9D5FF\],
-.elok-studio-dark .bg-\[\#F3E8FF\]\/60 {
+.elok-studio-dark .bg-\[\#E9D5FF\]\/60 {
   background-color: rgba(145, 28, 203, 0.24) !important;
 }
 
 .elok-studio-dark .bg-emerald-50,
-.elok-studio-dark .bg-emerald-50\/70 {
-  background-color: rgba(16, 185, 129, 0.15) !important;
+.elok-studio-dark .bg-emerald-50\/30,
+.elok-studio-dark .bg-emerald-50\/60,
+.elok-studio-dark .bg-emerald-50\/70,
+.elok-studio-dark .bg-emerald-100 {
+  background-color: rgba(16, 185, 129, 0.18) !important;
 }
 .elok-studio-dark .bg-amber-50,
-.elok-studio-dark .bg-amber-50\/70 {
-  background-color: rgba(245, 158, 11, 0.16) !important;
+.elok-studio-dark .bg-amber-50\/70,
+.elok-studio-dark .bg-amber-100 {
+  background-color: rgba(245, 158, 11, 0.20) !important;
 }
 .elok-studio-dark .bg-rose-50,
-.elok-studio-dark .bg-rose-50\/70 {
-  background-color: rgba(244, 63, 94, 0.16) !important;
+.elok-studio-dark .bg-rose-50\/40,
+.elok-studio-dark .bg-rose-50\/70,
+.elok-studio-dark .bg-rose-100 {
+  background-color: rgba(244, 63, 94, 0.20) !important;
 }
 .elok-studio-dark .bg-sky-50,
-.elok-studio-dark .bg-indigo-50 {
-  background-color: rgba(56, 189, 248, 0.15) !important;
+.elok-studio-dark .bg-sky-100,
+.elok-studio-dark .bg-indigo-50,
+.elok-studio-dark .bg-indigo-100 {
+  background-color: rgba(56, 189, 248, 0.18) !important;
 }
 
 .elok-studio-dark .border-\[\#DCDFF2\],
@@ -677,10 +696,14 @@ textarea:focus {
 .elok-studio-dark .border-gray-200 {
   border-color: rgba(255, 255, 255, 0.12) !important;
 }
-.elok-studio-dark .border-emerald-200 { border-color: rgba(16, 185, 129, 0.35) !important; }
-.elok-studio-dark .border-amber-200 { border-color: rgba(245, 158, 11, 0.35) !important; }
-.elok-studio-dark .border-rose-200 { border-color: rgba(244, 63, 94, 0.35) !important; }
-.elok-studio-dark .border-sky-200 { border-color: rgba(56, 189, 248, 0.35) !important; }
+.elok-studio-dark .border-emerald-200,
+.elok-studio-dark .border-emerald-300 { border-color: rgba(16, 185, 129, 0.42) !important; }
+.elok-studio-dark .border-amber-200,
+.elok-studio-dark .border-amber-300 { border-color: rgba(251, 191, 36, 0.42) !important; }
+.elok-studio-dark .border-rose-200,
+.elok-studio-dark .border-rose-300 { border-color: rgba(244, 63, 94, 0.42) !important; }
+.elok-studio-dark .border-sky-200,
+.elok-studio-dark .border-sky-300 { border-color: rgba(56, 189, 248, 0.42) !important; }
 
 .elok-studio-dark .divide-\[\#DCDFF2\] > :not(:last-child),
 .elok-studio-dark .divide-\[\#DCDFF2\]\/60 > :not(:last-child) {
@@ -696,7 +719,7 @@ textarea:focus {
 .elok-studio-dark .text-\[\#6B5B7B\],
 .elok-studio-dark .text-slate-500,
 .elok-studio-dark .text-slate-600 {
-  color: #94A3B8 !important;
+  color: #A5B4C8 !important;
 }
 
 .elok-studio-dark .text-\[\#661190\],
@@ -704,14 +727,34 @@ textarea:focus {
   color: #E2C6FF !important;
 }
 
+.elok-studio-dark .text-emerald-600,
 .elok-studio-dark .text-emerald-700,
-.elok-studio-dark .text-emerald-800 { color: #6EE7B7 !important; }
+.elok-studio-dark .text-emerald-800,
+.elok-studio-dark .text-emerald-900\/70 { color: #6EE7B7 !important; }
+
+.elok-studio-dark .text-amber-500,
+.elok-studio-dark .text-amber-600,
 .elok-studio-dark .text-amber-700,
 .elok-studio-dark .text-amber-800,
-.elok-studio-dark .text-amber-900 { color: #FDE68A !important; }
+.elok-studio-dark .text-amber-900,
+.elok-studio-dark .text-amber-950 { color: #FDE68A !important; }
+
+.elok-studio-dark .text-rose-500,
+.elok-studio-dark .text-rose-600,
 .elok-studio-dark .text-rose-700,
-.elok-studio-dark .text-rose-600 { color: #FDA4AF !important; }
-.elok-studio-dark .text-sky-700 { color: #7DD3FC !important; }
+.elok-studio-dark .text-rose-800,
+.elok-studio-dark .text-rose-900 { color: #FDA4AF !important; }
+
+.elok-studio-dark .text-sky-700,
+.elok-studio-dark .text-sky-800 { color: #7DD3FC !important; }
+
+/* Preserve crisp dark text on bright gold/amber solid buttons & pills */
+.elok-studio-dark .bg-\[\#F5CB5C\],
+.elok-studio-dark .bg-amber-300,
+.elok-studio-dark .bg-amber-400,
+.elok-studio-dark .bg-amber-500 {
+  color: #0A0D14 !important;
+}
 
 .elok-studio-dark input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
 .elok-studio-dark select,
