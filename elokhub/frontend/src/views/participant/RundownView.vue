@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted } from 'vue'
 import { useEventStore } from '../../stores/event'
+import { useTheme } from '../../composables/useTheme'
 import {
   PhCalendarStar,
   PhMapPin,
@@ -10,9 +11,12 @@ import {
   PhDownloadSimple,
   PhArrowSquareOut,
   PhClock,
+  PhSun,
+  PhMoon,
 } from '@phosphor-icons/vue'
 
 const eventStore = useEventStore()
+const { isDark, toggleTheme } = useTheme()
 const activeTab = ref<'rundown' | 'info' | 'materials'>('rundown')
 const defaultDays = ['Sabtu, 2 Januari 2027', 'Minggu, 3 Januari 2027']
 const selectedDay = ref(defaultDays[0])
@@ -48,12 +52,25 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="min-h-[100dvh] elok-grid-bg text-[#2B0942] px-4 sm:px-6 lg:px-8 pt-4 sm:pt-7 pb-safe-dock">
+  <div
+    class="min-h-[100dvh] px-4 sm:px-6 lg:px-8 pt-4 sm:pt-7 pb-safe-dock transition-colors duration-300"
+    :class="isDark ? 'elok-studio-dark' : 'elok-grid-bg text-[#2B0942]'"
+  >
     <div class="max-w-5xl mx-auto space-y-4">
       <!-- Header & Sub Tabs aligned cleanly on wide screens -->
       <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
-        <div style="--d: 0ms" class="elok-card-in">
+        <div style="--d: 0ms" class="elok-card-in flex items-center justify-between gap-2">
           <h1 class="text-lg sm:text-xl font-extrabold text-[#2B0942]">Jadwal &amp; Info</h1>
+          <button
+            type="button"
+            :title="isDark ? 'Tema Terang' : 'Tema Gelap'"
+            class="px-2.5 py-1.5 rounded-xl bg-white border border-[#DCDFF2] text-xs font-bold text-[#661190] flex items-center gap-1 shadow-xs"
+            @click="toggleTheme"
+          >
+            <PhSun v-if="isDark" :size="15" weight="duotone" class="text-[#FFCB80]" />
+            <PhMoon v-else :size="15" weight="duotone" />
+            <span>{{ isDark ? 'Terang' : 'Gelap' }}</span>
+          </button>
         </div>
 
         <!-- Sub Tabs -->

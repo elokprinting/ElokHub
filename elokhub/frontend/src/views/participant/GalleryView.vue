@@ -3,6 +3,7 @@ import { ref, computed, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useEventStore } from '../../stores/event'
 import { useParticipantStore } from '../../stores/participant'
+import { useTheme } from '../../composables/useTheme'
 import { apiRequest } from '../../api/client'
 import {
   renderPhotoboothCanvas,
@@ -32,12 +33,15 @@ import {
   PhThumbsUp,
   PhUser,
   PhX,
+  PhSun,
+  PhMoon,
 } from '@phosphor-icons/vue'
 
 const route = useRoute()
 const router = useRouter()
 const eventStore = useEventStore()
 const participantStore = useParticipantStore()
+const { isDark, toggleTheme } = useTheme()
 
 type ViewTab = 'feed' | 'bank' | 'photobooth'
 const initialTab = route.query.tab === 'bank' ? 'bank' : route.query.tab === 'photobooth' ? 'photobooth' : 'feed'
@@ -324,7 +328,10 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="min-h-[100dvh] elok-grid-bg text-[#2B0942] px-3.5 sm:px-6 lg:px-8 pt-4 sm:pt-7 pb-safe-dock">
+  <div
+    class="min-h-[100dvh] px-3.5 sm:px-6 lg:px-8 pt-4 sm:pt-7 pb-safe-dock transition-colors duration-300"
+    :class="isDark ? 'elok-studio-dark' : 'elok-grid-bg text-[#2B0942]'"
+  >
     <div class="max-w-6xl mx-auto space-y-4">
       <!-- Responsive Header + 3 Mode Tabs -->
       <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
@@ -334,6 +341,15 @@ onMounted(async () => {
             <h1 class="text-xl sm:text-2xl font-black tracking-tight text-[#2B0942] truncate">Galeri</h1>
           </div>
           <div class="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              :title="isDark ? 'Tema Terang' : 'Tema Gelap'"
+              class="p-2 rounded-xl bg-white border border-[#DCDFF2] text-[#661190] flex items-center justify-center shadow-xs"
+              @click="toggleTheme"
+            >
+              <PhSun v-if="isDark" :size="16" weight="duotone" class="text-[#FFCB80]" />
+              <PhMoon v-else :size="16" weight="duotone" />
+            </button>
             <button
               @click="router.push('/instan')"
               class="px-3 py-2 rounded-xl elok-purple-grad text-white text-xs font-bold flex items-center gap-1.5 shadow-xs"

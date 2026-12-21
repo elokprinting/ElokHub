@@ -17,7 +17,7 @@ const is3DHome = computed(
   () => route.path === '/' || route.path === '/ruang-3d' || route.path.startsWith('/p/')
 )
 
-const useDarkDock = computed(() => is3DHome.value && isDark.value)
+const useDarkDock = computed(() => isDark.value)
 
 const isActive = (path: string) => {
   if (path === '/') return is3DHome.value
