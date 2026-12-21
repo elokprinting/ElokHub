@@ -338,6 +338,7 @@ func (h *Handler) AdminSendPush(c *fiber.Ctx) error {
 		"sent_by":                sentBy,
 		"sent_at_ms":             alertID,
 	}
+	h.setLatestPushAlert(ssePayload)
 	h.Hub.Broadcast("push_alert", ssePayload)
 
 	// 2. Query matching Web Push subscriptions

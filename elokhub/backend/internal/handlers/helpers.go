@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"strings"
+	"sync"
 	"time"
 
 	"elokhub/backend/internal/config"
@@ -17,10 +18,30 @@ type Handler struct {
 	DB  *sql.DB
 	Cfg *config.Config
 	Hub *realtime.Hub
+
+	syncMu          sync.RWMutex
+	latestPushAlert fiber.Map
+	latestPushAt    time.Time
 }
 
 func New(db *sql.DB, cfg *config.Config, hub *realtime.Hub) *Handler {
 	return &Handler{DB: db, Cfg: cfg, Hub: hub}
+}
+
+func (h *Handler) setLatestPushAlert(alert fiber.Map) {
+	h.syncMu.Lock()
+	h.latestPushAlert = alert
+	h.latestPushAt = time.Now()
+	h.syncMu.Unlock()
+}
+
+func (h *Handler) getRecentPushAlert() fiber.Map {
+	h.syncMu.RLock()
+	defer h.syncMu.RUnlock()
+	if h.latestPushAlert == nil || time.Since(h.latestPushAt) > 3*time.Minute {
+		return nil
+	}
+	return h.latestPushAlert
 }
 
 func nowWIB() time.Time {

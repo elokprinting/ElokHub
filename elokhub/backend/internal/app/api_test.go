@@ -1453,3 +1453,69 @@ func TestWebPushVAPIDSubscribeAndDispatch(t *testing.T) {
 		t.Fatalf("expected 1 push log recorded, got %d", len(logs))
 	}
 }
+
+func TestSharedHostingModeSyncAndStreamShortCircuit(t *testing.T) {
+	tmpDir := t.TempDir()
+	cfg := &config.Config{
+		Port:              "0",
+		FrontendOrigin:    "https://erp.elokprinting.com",
+		CommitteePasscode: "ELOK2027",
+		JWTSecret:         "shared-hosting-test-secret-32-bytes",
+		DBPath:            filepath.Join(tmpDir, "shared.db"),
+		UploadDir:         filepath.Join(tmpDir, "photos"),
+		MaterialsDir:      filepath.Join(tmpDir, "materials"),
+		SharedHostingMode: true,
+	}
+	db, err := database.ConnectAndMigrate(cfg.DBPath)
+	if err != nil {
+		t.Fatalf("db init: %v", err)
+	}
+	defer func() { _ = db.Close() }()
+	if err := database.SeedInitialData(db); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+	hub := realtime.NewHub()
+	fiberApp := NewFiberApp(db, cfg, hub)
+
+	// 1. /api/public/event-info advertises realtime_mode=polling
+	code, infoResp := doJSONReq(t, fiberApp, "GET", "/api/public/event-info", "", nil)
+	if code != http.StatusOK {
+		t.Fatalf("event-info failed: %d", code)
+	}
+	if infoResp["data"].(map[string]interface{})["realtime_mode"] != "polling" {
+		t.Fatalf("expected realtime_mode=polling, got %v", infoResp["data"])
+	}
+
+	// 2. /api/public/stream returns immediately in SharedHostingMode without holding an Entry Process
+	code, streamResp := doJSONReq(t, fiberApp, "GET", "/api/public/stream", "", nil)
+	if code != http.StatusOK || streamResp["data"].(map[string]interface{})["realtime_mode"] != "polling" {
+		t.Fatalf("expected /stream short-circuit JSON in shared hosting mode, got code=%d resp=%v", code, streamResp)
+	}
+
+	// 3. /api/public/sync returns lightweight snapshot + latest push alert
+	code, loginResp := doJSONReq(t, fiberApp, "POST", "/api/admin/login", "", map[string]string{"passcode": "ELOK2027"})
+	if code != http.StatusOK {
+		t.Fatalf("login failed: %d", code)
+	}
+	adminJWT := loginResp["data"].(map[string]interface{})["token"].(string)
+
+	code, _ = doJSONReq(t, fiberApp, "POST", "/api/admin/push/send", adminJWT, map[string]interface{}{
+		"title":       "Waktunya Makan",
+		"body":        "Silakan menuju Ruang Makan Lantai 1",
+		"target_type": "ALL",
+		"urgent":      true,
+	})
+	if code != http.StatusOK {
+		t.Fatalf("push send failed: %d", code)
+	}
+
+	code, syncResp := doJSONReq(t, fiberApp, "GET", "/api/public/sync", "", nil)
+	if code != http.StatusOK {
+		t.Fatalf("sync failed: %d", code)
+	}
+	syncData := syncResp["data"].(map[string]interface{})
+	alert, ok := syncData["latest_push_alert"].(map[string]interface{})
+	if !ok || alert["title"] != "Waktunya Makan" {
+		t.Fatalf("expected latest_push_alert in /api/public/sync, got %v", syncData["latest_push_alert"])
+	}
+}

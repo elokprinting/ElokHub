@@ -27,8 +27,19 @@ export const useEventStore = defineStore('event', () => {
     updated_at_ms: 0,
   })
   const sseConnected = ref(false)
+  const realtimeMode = ref<'sse' | 'polling'>('sse')
   const latestPushAlert = ref<any>(null)
   let eventSource: EventSource | null = null
+  let pollTimer: number | null = null
+  let sseErrorCount = 0
+  let pollInFlight = false
+  let lastStageUpdatedMs = 0
+  let lastTimerUpdatedMs = 0
+  let lastPhotoCount = -1
+  let lastAttendanceCount = -1
+  let lastSettingsSig = ''
+  let lastPushAlertId = 0
+  let visibilityBound = false
   let syncChannel: BroadcastChannel | null = null
   interface SSECallbacks {
     onQuizUpdated?: () => void
@@ -98,11 +109,21 @@ export const useEventStore = defineStore('event', () => {
   async function fetchEventInfo() {
     const res = await apiRequest<EventInfo>('/api/public/event-info')
     info.value = res.data
+    if (res.data.realtime_mode === 'polling') {
+      realtimeMode.value = 'polling'
+      if (eventSource) {
+        eventSource.close()
+        eventSource = null
+      }
+      startSmartPolling()
+    }
     if (res.data.timer) {
       timer.value = res.data.timer
+      lastTimerUpdatedMs = res.data.timer.updated_at_ms || 0
     }
     if (res.data.stage) {
       stage.value = res.data.stage
+      lastStageUpdatedMs = res.data.stage.updated_at_ms || 0
     }
   }
 
@@ -119,16 +140,114 @@ export const useEventStore = defineStore('event', () => {
     photos.value = res.data
   }
 
+  function getSmartPollIntervalMs(): number {
+    if (typeof window === 'undefined') return 6000
+    const p = window.location.pathname
+    if (p.startsWith('/stage') || p.startsWith('/wall')) return 2500
+    if (p.startsWith('/operator') || p.startsWith('/acara') || p.startsWith('/dokumentasi') || p.startsWith('/admin')) {
+      return 4500
+    }
+    return 6500
+  }
+
+  async function runSmartPollOnce() {
+    if (pollInFlight) return
+    if (typeof document !== 'undefined' && document.hidden) return
+    pollInFlight = true
+    try {
+      const res = await apiRequest<{
+        realtime_mode: 'sse' | 'polling'
+        stage: StageState
+        timer: TimerState
+        photo_count: number
+        attendance_count: number
+        live_announcement: string
+        checkin_enabled: boolean
+        active_checkin_session: string
+        room_reveal_enabled: boolean
+        latest_push_alert: any
+      }>('/api/public/sync')
+      const d = res.data
+      sseConnected.value = true
+
+      if (d.timer && d.timer.updated_at_ms !== lastTimerUpdatedMs) {
+        lastTimerUpdatedMs = d.timer.updated_at_ms
+        timer.value = d.timer
+        activeCallbacks.onTimerUpdated?.()
+      }
+
+      if (d.stage && d.stage.updated_at_ms !== lastStageUpdatedMs) {
+        lastStageUpdatedMs = d.stage.updated_at_ms
+        stage.value = d.stage
+        activeCallbacks.onStageUpdated?.()
+      }
+
+      const settingsSig = `${d.checkin_enabled}|${d.active_checkin_session}|${d.room_reveal_enabled}|${d.live_announcement}`
+      if (lastSettingsSig && settingsSig !== lastSettingsSig) {
+        await fetchEventInfo().catch(() => {})
+        activeCallbacks.onSettingsUpdated?.()
+      }
+      lastSettingsSig = settingsSig
+
+      if (lastPhotoCount >= 0 && d.photo_count !== lastPhotoCount) {
+        await fetchPhotos('Semua', useParticipantStore().token).catch(() => {})
+        activeCallbacks.onWallUpdated?.()
+      }
+      lastPhotoCount = d.photo_count
+
+      if (lastAttendanceCount >= 0 && d.attendance_count !== lastAttendanceCount) {
+        activeCallbacks.onAttendanceUpdated?.()
+      }
+      lastAttendanceCount = d.attendance_count
+
+      if (d.latest_push_alert) {
+        const aid = Number(d.latest_push_alert.id || d.latest_push_alert.sent_at_ms || 0)
+        if (aid > 0 && aid !== lastPushAlertId) {
+          lastPushAlertId = aid
+          latestPushAlert.value = d.latest_push_alert
+        }
+      }
+    } catch {
+      sseConnected.value = false
+    } finally {
+      pollInFlight = false
+    }
+  }
+
+  function handleVisibilityChange() {
+    if (typeof document !== 'undefined' && !document.hidden && realtimeMode.value === 'polling') {
+      runSmartPollOnce()
+    }
+  }
+
+  function startSmartPolling() {
+    if (pollTimer !== null || typeof window === 'undefined') return
+    realtimeMode.value = 'polling'
+    if (!visibilityBound && typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', handleVisibilityChange)
+      visibilityBound = true
+    }
+    runSmartPollOnce()
+    pollTimer = window.setInterval(() => {
+      runSmartPollOnce()
+    }, getSmartPollIntervalMs())
+  }
+
   function connectSSE(callbacks?: SSECallbacks) {
     if (callbacks) {
       activeCallbacks = callbacks
     }
     ensureSyncChannel()
+    if (realtimeMode.value === 'polling' || info.value?.realtime_mode === 'polling') {
+      startSmartPolling()
+      return
+    }
     if (eventSource) return
     eventSource = new EventSource('/api/public/stream')
 
     eventSource.addEventListener('connected', () => {
       sseConnected.value = true
+      sseErrorCount = 0
     })
 
     eventSource.addEventListener('settings_updated', async () => {
@@ -234,6 +353,13 @@ export const useEventStore = defineStore('event', () => {
 
     eventSource.onerror = () => {
       sseConnected.value = false
+      sseErrorCount++
+      // Graceful fallback to Smart Polling on shared hosting / proxy timeouts
+      if (sseErrorCount >= 2 && eventSource) {
+        eventSource.close()
+        eventSource = null
+        startSmartPolling()
+      }
     }
   }
 
@@ -242,6 +368,14 @@ export const useEventStore = defineStore('event', () => {
       eventSource.close()
       eventSource = null
       sseConnected.value = false
+    }
+    if (pollTimer !== null) {
+      clearInterval(pollTimer)
+      pollTimer = null
+    }
+    if (visibilityBound && typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', handleVisibilityChange)
+      visibilityBound = false
     }
     if (syncChannel) {
       syncChannel.close()
@@ -256,6 +390,7 @@ export const useEventStore = defineStore('event', () => {
     timer,
     stage,
     sseConnected,
+    realtimeMode,
     latestPushAlert,
     activeRundownItem,
     fetchEventInfo,

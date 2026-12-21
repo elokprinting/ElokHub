@@ -3,6 +3,8 @@ package main
 import (
 	"log"
 	"os"
+	"runtime"
+	"runtime/debug"
 
 	"elokhub/backend/internal/app"
 	"elokhub/backend/internal/config"
@@ -12,6 +14,12 @@ import (
 
 func main() {
 	cfg := config.Load()
+
+	if cfg.SharedHostingMode {
+		runtime.GOMAXPROCS(1)
+		debug.SetMemoryLimit(256 << 20) // 256 MiB soft memory cap for shared cPanel hosting
+		log.Printf("Shared Hosting Mode aktif: GOMAXPROCS=1, MemLimit=256MiB, Realtime=SmartPolling")
+	}
 
 	if err := os.MkdirAll(cfg.UploadDir, 0755); err != nil {
 		log.Fatalf("failed to create upload directory: %v", err)

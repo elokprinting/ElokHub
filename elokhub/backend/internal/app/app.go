@@ -112,7 +112,15 @@ func NewFiberApp(db *sql.DB, cfg *config.Config, hub *realtime.Hub) *fiber.App {
 
 	// Public & Participant Routes
 	pub := app.Group("/api/public")
+	pub.Get("/sync", h.GetSyncSnapshot)
 	pub.Get("/stream", func(c *fiber.Ctx) error {
+		if cfg.SharedHostingMode {
+			return c.JSON(models.APIResponse{
+				Success: true,
+				Message: "Shared hosting smart polling mode active",
+				Data:    fiber.Map{"realtime_mode": "polling"},
+			})
+		}
 		c.Set("Content-Type", "text/event-stream")
 		c.Set("Cache-Control", "no-cache")
 		c.Set("Connection", "keep-alive")

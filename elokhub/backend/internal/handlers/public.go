@@ -59,7 +59,13 @@ func (h *Handler) GetEventInfo(c *fiber.Ctx) error {
 	var contacts []models.LOContact
 	_ = json.Unmarshal([]byte(settings["contacts_json"]), &contacts)
 
+	realtimeMode := "sse"
+	if h.Cfg != nil && h.Cfg.SharedHostingMode {
+		realtimeMode = "polling"
+	}
+
 	return okJSON(c, "OK", fiber.Map{
+		"realtime_mode":                  realtimeMode,
 		"event_title":                    settings["event_title"],
 		"venue_name":                     displayVenue,
 		"reveal_venue_name":              settings["reveal_venue_name"] == "true",
@@ -110,6 +116,38 @@ func (h *Handler) GetStageState(c *fiber.Ctx) error {
 		"night_count":      nightP,
 		"active_ppt_deck":  pptDeck,
 		"active_ppt_slide": pptSlide,
+	})
+}
+
+// GetSyncSnapshot provides an ultra-lightweight (~400B, <2ms) polling payload
+// for Shared Hosting Mode so 40+ clients never exhaust cPanel Entry Processes.
+func (h *Handler) GetSyncSnapshot(c *fiber.Ctx) error {
+	realtimeMode := "sse"
+	if h.Cfg != nil && h.Cfg.SharedHostingMode {
+		realtimeMode = "polling"
+	}
+
+	var photoCount, attendanceCount int
+	_ = h.DB.QueryRow(`SELECT COUNT(*) FROM photos WHERE is_approved = 1`).Scan(&photoCount)
+	_ = h.DB.QueryRow(`SELECT COUNT(*) FROM attendances`).Scan(&attendanceCount)
+
+	var announcement, checkinEnabled, activeSess, roomReveal string
+	_ = h.DB.QueryRow(`SELECT value FROM event_settings WHERE key = 'live_announcement'`).Scan(&announcement)
+	_ = h.DB.QueryRow(`SELECT value FROM event_settings WHERE key = 'checkin_enabled'`).Scan(&checkinEnabled)
+	_ = h.DB.QueryRow(`SELECT value FROM event_settings WHERE key = 'active_checkin_session'`).Scan(&activeSess)
+	_ = h.DB.QueryRow(`SELECT value FROM event_settings WHERE key = 'room_reveal_enabled'`).Scan(&roomReveal)
+
+	return okJSON(c, "OK", fiber.Map{
+		"realtime_mode":          realtimeMode,
+		"stage":                  h.getStageState(),
+		"timer":                  h.getTimerState(),
+		"photo_count":            photoCount,
+		"attendance_count":       attendanceCount,
+		"live_announcement":      announcement,
+		"checkin_enabled":        checkinEnabled != "false",
+		"active_checkin_session": activeSess,
+		"room_reveal_enabled":    roomReveal == "true",
+		"latest_push_alert":      h.getRecentPushAlert(),
 	})
 }
 

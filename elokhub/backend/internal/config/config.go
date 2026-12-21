@@ -20,6 +20,7 @@ type Config struct {
 	PPTDir            string
 	Venue3DDir        string
 	AudioDir          string
+	SharedHostingMode bool
 	// TrustedProxies lists reverse-proxy IPs/CIDRs whose X-Forwarded-For header
 	// may be believed. Empty means the server is reached directly and the
 	// client IP is the TCP remote address.
@@ -51,8 +52,14 @@ func Load() *Config {
 		PPTDir:            getEnv("PPT_DIR", "./storage/uploads/ppt"),
 		Venue3DDir:        getEnv("VENUE3D_DIR", "./storage/uploads/venue3d"),
 		AudioDir:          getEnv("AUDIO_DIR", "./storage/uploads/audio"),
+		SharedHostingMode: parseBoolEnv("SHARED_HOSTING_MODE"),
 		TrustedProxies:    splitList(getEnv("TRUSTED_PROXIES", "")),
 	}
+}
+
+func parseBoolEnv(key string) bool {
+	v := strings.ToLower(strings.TrimSpace(os.Getenv(key)))
+	return v == "true" || v == "1" || v == "yes" || v == "on"
 }
 
 func getEnv(key, fallback string) string {

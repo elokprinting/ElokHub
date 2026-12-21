@@ -109,6 +109,7 @@ export interface PPTSlide {
 }
 
 export interface EventInfo {
+  realtime_mode?: 'sse' | 'polling'
   event_title: string
   venue_name: string
   reveal_venue_name: boolean
