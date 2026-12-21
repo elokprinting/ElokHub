@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { useRoute, RouterView } from 'vue-router'
 import { useParticipantStore } from './stores/participant'
 import MobileBottomDock from './components/MobileBottomDock.vue'
+import PushAlertOverlay from './components/PushAlertOverlay.vue'
 
 const route = useRoute()
 const participantStore = useParticipantStore()
@@ -55,4 +56,6 @@ const showParticipantDock = computed(() => {
   <Transition name="elok-dock">
     <MobileBottomDock v-if="showParticipantDock" />
   </Transition>
+
+  <PushAlertOverlay />
 </template>

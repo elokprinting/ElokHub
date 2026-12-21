@@ -116,6 +116,7 @@ func (h *Handler) GetAdminDashboard(c *fiber.Ctx) error {
 
 	settings, _ := h.getSettingsMap()
 	delete(settings, "system_jwt_secret")
+	delete(settings, "vapid_private_key")
 	delete(settings, "timer_state_json")
 	delete(settings, "quiz_state_json")
 	delete(settings, "stage_state_json")

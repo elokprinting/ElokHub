@@ -27,6 +27,7 @@ export const useEventStore = defineStore('event', () => {
     updated_at_ms: 0,
   })
   const sseConnected = ref(false)
+  const latestPushAlert = ref<any>(null)
   let eventSource: EventSource | null = null
   let syncChannel: BroadcastChannel | null = null
   interface SSECallbacks {
@@ -77,6 +78,8 @@ export const useEventStore = defineStore('event', () => {
         activeCallbacks.onPPTUpdated?.()
       } else if (type === 'venue_updated') {
         activeCallbacks.onVenueUpdated?.()
+      } else if (type === 'push_alert' && payload) {
+        latestPushAlert.value = payload
       }
     }
   }
@@ -218,6 +221,17 @@ export const useEventStore = defineStore('event', () => {
       }
     })
 
+    eventSource.addEventListener('push_alert', (e: MessageEvent) => {
+      try {
+        const parsed = JSON.parse(e.data)
+        if (parsed.payload) {
+          latestPushAlert.value = parsed.payload
+        }
+      } catch {
+        // ignore parse error
+      }
+    })
+
     eventSource.onerror = () => {
       sseConnected.value = false
     }
@@ -242,6 +256,7 @@ export const useEventStore = defineStore('event', () => {
     timer,
     stage,
     sseConnected,
+    latestPushAlert,
     activeRundownItem,
     fetchEventInfo,
     fetchMaterials,

@@ -1357,3 +1357,99 @@ func TestAudioTracksCRUDUploadValidationAndCue(t *testing.T) {
 		t.Fatalf("delete audio track failed: %d", code)
 	}
 }
+
+func TestWebPushVAPIDSubscribeAndDispatch(t *testing.T) {
+	fiberApp, cleanup := setupTestApp(t)
+	defer cleanup()
+
+	// 1. Public VAPID key is auto-generated and stable
+	code, keyResp1 := doJSONReq(t, fiberApp, "GET", "/api/public/push/vapid-key", "", nil)
+	if code != http.StatusOK {
+		t.Fatalf("get vapid key failed: %d", code)
+	}
+	pub1 := keyResp1["data"].(map[string]interface{})["public_key"].(string)
+	if len(pub1) < 20 {
+		t.Fatalf("expected valid vapid public key, got %q", pub1)
+	}
+	code, keyResp2 := doJSONReq(t, fiberApp, "GET", "/api/public/push/vapid-key", "", nil)
+	if code != http.StatusOK || keyResp2["data"].(map[string]interface{})["public_key"].(string) != pub1 {
+		t.Fatalf("expected persisted stable vapid public key")
+	}
+
+	// 2. Admin login + ensure vapid_private_key never leaks in dashboard
+	code, loginResp := doJSONReq(t, fiberApp, "POST", "/api/admin/login", "", map[string]string{"passcode": "ELOK2027"})
+	if code != http.StatusOK {
+		t.Fatalf("admin login failed: %d", code)
+	}
+	adminJWT := loginResp["data"].(map[string]interface{})["token"].(string)
+
+	code, dashResp := doJSONReq(t, fiberApp, "GET", "/api/admin/dashboard", adminJWT, nil)
+	if code != http.StatusOK {
+		t.Fatalf("dashboard failed: %d", code)
+	}
+	dashSettings := dashResp["data"].(map[string]interface{})["settings"].(map[string]interface{})
+	if _, leaked := dashSettings["vapid_private_key"]; leaked {
+		t.Fatalf("vapid_private_key leaked in dashboard settings!")
+	}
+
+	// 3. Subscribe a test device linked to a seeded participant
+	code, pList := doJSONReq(t, fiberApp, "GET", "/api/admin/participants", adminJWT, nil)
+	if code != http.StatusOK {
+		t.Fatalf("list participants failed: %d", code)
+	}
+	firstP := pList["data"].([]interface{})[0].(map[string]interface{})
+	firstID := int64(firstP["id"].(float64))
+	firstToken := firstP["qr_token"].(string)
+
+	code, _ = doJSONReq(t, fiberApp, "POST", "/api/public/push/subscribe", "", map[string]interface{}{
+		"endpoint": "https://push.example.invalid/sub/test-device-1",
+		"keys": map[string]string{
+			"p256dh": "BTestPublicKeyPlaceholder1234567890",
+			"auth":   "TestAuthSecret123",
+		},
+		"qr_token": firstToken,
+	})
+	if code != http.StatusOK {
+		t.Fatalf("subscribe push failed: %d", code)
+	}
+
+	// 4. Admin status sees 1 subscription linked to firstID
+	code, stResp := doJSONReq(t, fiberApp, "GET", "/api/admin/push/status", adminJWT, nil)
+	if code != http.StatusOK {
+		t.Fatalf("admin push status failed: %d", code)
+	}
+	stData := stResp["data"].(map[string]interface{})
+	if int(stData["total_subscriptions"].(float64)) != 1 || int(stData["unique_participants"].(float64)) != 1 {
+		t.Fatalf("unexpected push status counts: %v", stData)
+	}
+
+	// 5. Unsubscribe removes the endpoint cleanly (before dispatch so test makes zero outbound network calls)
+	code, _ = doJSONReq(t, fiberApp, "POST", "/api/public/push/unsubscribe", "", map[string]string{
+		"endpoint": "https://push.example.invalid/sub/test-device-1",
+	})
+	if code != http.StatusOK {
+		t.Fatalf("unsubscribe failed: %d", code)
+	}
+
+	// 6. Dispatch Colek notification to specific participant and verify push_logs recorded
+	code, sendResp := doJSONReq(t, fiberApp, "POST", "/api/admin/push/send", adminJWT, map[string]interface{}{
+		"title":           "Panggilan Ballroom",
+		"body":            "Sesi segera dimulai 5 menit lagi!",
+		"target_type":     "PARTICIPANT",
+		"participant_ids": []int64{firstID},
+		"urgent":          true,
+		"sent_by":         "Acara",
+	})
+	if code != http.StatusOK {
+		t.Fatalf("admin send push failed: %d resp=%v", code, sendResp)
+	}
+
+	code, stAfter := doJSONReq(t, fiberApp, "GET", "/api/admin/push/status", adminJWT, nil)
+	if code != http.StatusOK {
+		t.Fatalf("admin push status after send failed: %d", code)
+	}
+	logs := stAfter["data"].(map[string]interface{})["recent_logs"].([]interface{})
+	if len(logs) != 1 {
+		t.Fatalf("expected 1 push log recorded, got %d", len(logs))
+	}
+}

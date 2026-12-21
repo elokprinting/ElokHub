@@ -6,8 +6,10 @@ import { useAdminStore } from '../../stores/admin'
 import { useEventStore } from '../../stores/event'
 import { useTheme } from '../../composables/useTheme'
 import { apiRequest } from '../../api/client'
+import PushNotifyModal from '../../components/PushNotifyModal.vue'
 import {
   PhArrowsClockwise,
+  PhBellRinging,
   PhBuildings,
   PhCalendarCheck,
   PhCamera,
@@ -46,6 +48,18 @@ type AcaraTab = 'attendance' | 'rundown' | 'seating' | 'rooms' | 'checklist'
 const activeTab = ref<AcaraTab>('attendance')
 const showVenueInfoModal = ref(false)
 const activeImportModal = ref<'none' | 'participants' | 'rundown' | 'checklist'>('none')
+const showPushModal = ref(false)
+const pushPresetParticipant = ref<{ id: number; full_name: string; division?: string } | null>(null)
+
+function openBroadcastPush() {
+  pushPresetParticipant.value = null
+  showPushModal.value = true
+}
+
+function openColekParticipant(p: any) {
+  pushPresetParticipant.value = { id: p.id, full_name: p.full_name, division: p.division }
+  showPushModal.value = true
+}
 
 const ACARA_TAB_TITLE: Record<AcaraTab, string> = {
   attendance: 'Presensi',
@@ -833,6 +847,13 @@ onUnmounted(() => {
         </span>
         <button
           type="button"
+          class="px-2.5 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 text-[#0A0D14] font-extrabold flex items-center gap-1"
+          @click="openBroadcastPush"
+        >
+          <PhBellRinging weight="fill" class="w-3.5 h-3.5" /> Notif
+        </button>
+        <button
+          type="button"
           class="px-2.5 py-1 rounded-lg border border-[#DCDFF2] bg-white hover:bg-[#F4F2FA] text-[#661190] font-bold flex items-center gap-1"
           @click="refreshAllAcara()"
         >
@@ -1228,6 +1249,9 @@ onUnmounted(() => {
                     </button>
                   </td>
                   <td class="py-1.5 pl-1 text-right whitespace-nowrap">
+                    <button type="button" class="p-1 rounded text-amber-600 hover:bg-amber-50" title="Colek / Panggil Notif" @click="openColekParticipant(p)">
+                      <PhBellRinging weight="duotone" class="w-3.5 h-3.5" />
+                    </button>
                     <button type="button" class="p-1 rounded text-[#661190] hover:bg-[#F3E8FF]" title="QR" @click="openParticipantQR(p)">
                       <PhQrCode weight="duotone" class="w-3.5 h-3.5" />
                     </button>
@@ -1799,6 +1823,15 @@ onUnmounted(() => {
         </div>
       </div>
     </div>
+
+    <!-- Push Notification Modal -->
+    <PushNotifyModal
+      :open="showPushModal"
+      sent-by="Acara"
+      :preset-participant="pushPresetParticipant"
+      @close="showPushModal = false"
+      @notify="notify"
+    />
 
     <!-- Floating Status Toast -->
     <Transition name="toast-slide">

@@ -597,6 +597,49 @@ export const useAdminStore = defineStore('admin', () => {
     }, token.value)
   }
 
+  async function fetchPushStatus() {
+    const res = await apiRequest<{
+      total_subscriptions: number
+      unique_participants: number
+      subscribed_participant_ids: number[]
+      sse_clients: number
+      recent_logs: any[]
+    }>('/api/admin/push/status', {}, token.value)
+    return res.data
+  }
+
+  async function sendPushNotification(payload: {
+    title: string
+    body: string
+    target_type: 'ALL' | 'UNCHECKED' | 'DIVISION' | 'PARTICIPANT'
+    target_value?: string
+    participant_ids?: number[]
+    url?: string
+    urgent?: boolean
+    sent_by?: string
+  }) {
+    const res = await apiRequest<{
+      log_id: number
+      target_label: string
+      push_total: number
+      delivered: number
+      failed: number
+      sse_broadcast: boolean
+    }>('/api/admin/push/send', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }, token.value)
+    const eventStore = useEventStore()
+    eventStore.broadcastLocalSync('push_alert', {
+      id: Date.now(),
+      ...payload,
+      target_label: res.data.target_label,
+      target_participant_ids: payload.participant_ids || [],
+      sent_at_ms: Date.now(),
+    })
+    return res
+  }
+
   return {
     token,
     dashboard,
@@ -661,6 +704,8 @@ export const useAdminStore = defineStore('admin', () => {
     updateAudioTrack,
     deleteAudioTrack,
     sendAudioCue,
+    fetchPushStatus,
+    sendPushNotification,
     toggleAttendance,
     updateSettings,
     updateRoomHandover,

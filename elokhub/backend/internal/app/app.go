@@ -141,6 +141,9 @@ func NewFiberApp(db *sql.DB, cfg *config.Config, hub *realtime.Hub) *fiber.App {
 	pub.Get("/notes/:qr_token", h.GetParticipantNotes)
 	pub.Post("/notes/:qr_token", h.SaveParticipantNote)
 	pub.Delete("/notes/:qr_token/:id", h.DeleteParticipantNote)
+	pub.Get("/push/vapid-key", h.GetVAPIDPublicKey)
+	pub.Post("/push/subscribe", h.SubscribePush)
+	pub.Post("/push/unsubscribe", h.UnsubscribePush)
 
 	// Admin Auth (Rate-Limited)
 	loginLimiter := middleware.NewRateLimiter(5, 1*time.Minute, "Terlalu banyak percobaan kode panitia. Coba lagi dalam 1 menit.")
@@ -215,6 +218,8 @@ func NewFiberApp(db *sql.DB, cfg *config.Config, hub *realtime.Hub) *fiber.App {
 	adm.Put("/audio/tracks/:id", h.AdminUpdateAudioTrack)
 	adm.Delete("/audio/tracks/:id", h.AdminDeleteAudioTrack)
 	adm.Post("/audio/cue", h.AdminDispatchAudioCue)
+	adm.Get("/push/status", h.AdminGetPushStatus)
+	adm.Post("/push/send", h.AdminSendPush)
 
 	// Serve built Vue 3 SPA when dist directory exists (Single-Server Mode)
 	if cfg.FrontendDistDir != "" {

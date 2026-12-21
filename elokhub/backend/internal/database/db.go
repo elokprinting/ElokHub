@@ -267,6 +267,32 @@ func runMigrations(db *sql.DB) error {
 		created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
 		updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
 	);
+
+	CREATE TABLE IF NOT EXISTS push_subscriptions (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		endpoint TEXT NOT NULL UNIQUE,
+		p256dh TEXT NOT NULL,
+		auth TEXT NOT NULL,
+		participant_id INTEGER NOT NULL DEFAULT 0,
+		qr_token TEXT NOT NULL DEFAULT '',
+		user_agent TEXT NOT NULL DEFAULT '',
+		created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+		updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+	);
+
+	CREATE TABLE IF NOT EXISTS push_logs (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		title TEXT NOT NULL,
+		body TEXT NOT NULL,
+		target_type TEXT NOT NULL DEFAULT 'ALL',
+		target_value TEXT NOT NULL DEFAULT '',
+		target_label TEXT NOT NULL DEFAULT '',
+		sent_by TEXT NOT NULL DEFAULT 'Panitia',
+		push_total INTEGER NOT NULL DEFAULT 0,
+		push_delivered INTEGER NOT NULL DEFAULT 0,
+		push_failed INTEGER NOT NULL DEFAULT 0,
+		created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+	);
 	`
 
 	if _, err := db.Exec(schema); err != nil {

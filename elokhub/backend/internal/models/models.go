@@ -274,3 +274,17 @@ type AudioTrack struct {
 	CreatedAt    string  `json:"created_at,omitempty"`
 	UpdatedAt    string  `json:"updated_at,omitempty"`
 }
+
+type PushLog struct {
+	ID            int64  `json:"id"`
+	Title         string `json:"title"`
+	Body          string `json:"body"`
+	TargetType    string `json:"target_type"`
+	TargetValue   string `json:"target_value"`
+	TargetLabel   string `json:"target_label"`
+	SentBy        string `json:"sent_by"`
+	PushTotal     int    `json:"push_total"`
+	PushDelivered int    `json:"push_delivered"`
+	PushFailed    int    `json:"push_failed"`
+	CreatedAt     string `json:"created_at"`
+}

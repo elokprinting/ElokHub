@@ -19,10 +19,12 @@ import xpansionHeroImg from '../../assets/brand/xpansion_hero.png'
 import Venue3DOperatorTab from '../../components/Venue3DOperatorTab.vue'
 import SoundDeskOperatorTab from '../../components/SoundDeskOperatorTab.vue'
 import StageMonitorPreview from '../../components/StageMonitorPreview.vue'
+import PushNotifyModal from '../../components/PushNotifyModal.vue'
 import {
   PhAperture,
   PhArrowCounterClockwise,
   PhArrowsClockwise,
+  PhBellRinging,
   PhBroadcast,
   PhCalendarCheck,
   PhCamera,
@@ -88,6 +90,7 @@ const previewMode = ref('PPT_SLIDE')
 const previewSlideNum = ref(1)
 const previewLaunchStep = ref(3)
 const directLiveMode = ref(false)
+const showPushModal = ref(false)
 const activeModal = ref<
   'none' | 'import_slide' | 'manage_rundown' | 'manage_quiz' | 'bg' | 'venue3d' | 'audio' | 'timer_setup' | 'notes'
 >('none')
@@ -1158,6 +1161,13 @@ onUnmounted(() => {
       </div>
 
       <div class="flex flex-wrap items-center gap-1.5">
+        <button
+          type="button"
+          class="px-2.5 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 text-[#0A0D14] font-extrabold flex items-center gap-1"
+          @click="showPushModal = true"
+        >
+          <PhBellRinging weight="fill" class="w-3.5 h-3.5" /> Notif
+        </button>
         <RouterLink to="/stage" target="_blank" class="px-2.5 py-1 rounded-lg elok-purple-grad text-white font-extrabold flex items-center gap-1">
           <PhMonitorPlay weight="duotone" class="w-3.5 h-3.5" /> Proyektor
         </RouterLink>
@@ -2080,6 +2090,14 @@ onUnmounted(() => {
         </button>
       </div>
     </div>
+
+    <!-- Push Notification Modal -->
+    <PushNotifyModal
+      :open="showPushModal"
+      sent-by="Operator"
+      @close="showPushModal = false"
+      @notify="notify"
+    />
 
     <!-- Floating Status Toast -->
     <Transition name="toast-slide">

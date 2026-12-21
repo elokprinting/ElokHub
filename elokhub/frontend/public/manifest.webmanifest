@@ -1,0 +1,23 @@
+{
+  "name": "ElokHub — Annual Meeting Elok 2027",
+  "short_name": "ElokHub",
+  "description": "Aplikasi Pendamping Annual Meeting Elok 2027 Xpansion",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0A0D14",
+  "theme_color": "#661190",
+  "icons": [
+    {
+      "src": "/favicon.png",
+      "sizes": "64x64",
+      "type": "image/png"
+    },
+    {
+      "src": "/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
