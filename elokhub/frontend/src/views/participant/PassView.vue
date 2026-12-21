@@ -376,7 +376,7 @@ onMounted(async () => {
 <template>
   <div
     class="relative min-h-[100dvh] w-full overflow-hidden transition-colors duration-300"
-    :class="isDark ? 'text-slate-100 kestrel-sky-bg' : 'text-slate-100 kestrel-sky-light'"
+    :class="isDark ? 'text-slate-100 kestrel-sky-bg' : 'text-[#2B0942] kestrel-sky-light'"
   >
     <!-- FULL-SCREEN KESTREL WHARF 3D WORLD -->
     <KestrelWorld3D
@@ -399,10 +399,10 @@ onMounted(async () => {
       @compass-yaw="(y) => (compassYaw = y)"
     />
 
-    <!-- TOP KESTREL WHARF HUD BAR -->
-    <header class="fixed top-0 inset-x-0 z-30 p-3 sm:p-4 flex items-start justify-between gap-2 pointer-events-none">
-      <!-- Top-Left: Brand + Rotating 3D Compass -->
-      <div class="flex flex-col items-start gap-2 pointer-events-auto">
+    <!-- TOP KESTREL WHARF HUD BAR (Zero-overlap 2-row on mobile, 1-row on desktop!) -->
+    <header class="fixed top-0 inset-x-0 z-30 px-3 pt-2.5 sm:p-4 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 pointer-events-none">
+      <!-- Top-Left: Brand + Inline Compass -->
+      <div class="flex items-center gap-2 pointer-events-auto order-1">
         <button
           type="button"
           class="text-left group"
@@ -415,7 +415,7 @@ onMounted(async () => {
             ELOK
           </div>
           <div
-            class="text-[11px] font-semibold tracking-[0.22em] leading-tight"
+            class="text-[10px] font-semibold tracking-[0.22em] leading-tight"
             :class="isDark ? 'text-zinc-400' : 'text-[#6B5B7B]'"
           >
             2027
@@ -424,7 +424,7 @@ onMounted(async () => {
         <button
           type="button"
           title="Reset arah kamera ke depan"
-          class="w-8 h-8 rounded-full flex items-center justify-center transition-colors"
+          class="w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center transition-colors"
           :class="
             isDark
               ? 'kestrel-glass-soft hover:border-white/35'
@@ -433,7 +433,7 @@ onMounted(async () => {
           @click="worldRef?.resetCameraToFront()"
         >
           <svg
-            class="w-4 h-4 transition-transform duration-75"
+            class="w-3.5 h-3.5 sm:w-4 sm:h-4 transition-transform duration-75"
             :style="{ transform: `rotate(${-compassDeg}deg)` }"
             viewBox="0 0 24 24"
             fill="none"
@@ -447,16 +447,16 @@ onMounted(async () => {
         </button>
       </div>
 
-      <!-- Top-Center: Segmented Pill Navigation -->
+      <!-- Segmented Pill Navigation (Full-width clean row 2 on mobile, centered row 1 on desktop!) -->
       <nav
-        class="pointer-events-auto rounded-full p-1 flex items-center gap-0.5 sm:gap-1 shadow-2xl max-w-[60vw] sm:max-w-[66vw] overflow-x-auto no-scrollbar"
+        class="pointer-events-auto order-3 sm:order-2 w-full sm:w-auto rounded-full p-1 flex items-center justify-between sm:justify-center gap-0.5 sm:gap-1 shadow-xl overflow-x-auto no-scrollbar"
         :class="isDark ? 'kestrel-glass' : 'kestrel-glass-light'"
       >
         <button
           v-for="tab in MODE_TABS"
           :key="tab.key"
           type="button"
-          class="px-3 sm:px-4 py-1.5 rounded-full text-[11px] font-extrabold tracking-[0.1em] uppercase whitespace-nowrap transition-all"
+          class="flex-1 sm:flex-none px-2.5 sm:px-3.5 py-1.5 rounded-full text-[10px] sm:text-[11px] font-extrabold tracking-[0.06em] uppercase whitespace-nowrap transition-all text-center"
           :class="
             mode === tab.key
               ? isDark
@@ -473,7 +473,7 @@ onMounted(async () => {
       </nav>
 
       <!-- Top-Right: Theme Toggle, Switch Participant & Committee Login -->
-      <div class="flex items-center gap-1.5 pointer-events-auto">
+      <div class="flex items-center gap-1.5 pointer-events-auto order-2 sm:order-3">
         <button
           type="button"
           :title="isDark ? 'Tema Terang' : 'Tema Gelap'"
@@ -517,25 +517,36 @@ onMounted(async () => {
       </div>
     </header>
 
-    <!-- LIVE ANNOUNCEMENT PILL (Collapsible so 3D canvas stays unobstructed) -->
+    <!-- LIVE ANNOUNCEMENT PILL (Positioned cleanly below mobile 2-row header!) -->
     <Transition name="elok-reveal">
       <div
         v-if="pass && eventStore.info?.live_announcement && !hideAnnouncement"
-        class="fixed top-14 sm:top-16 left-1/2 -translate-x-1/2 z-25 w-[calc(100vw-24px)] max-w-md kestrel-glass rounded-2xl px-3 py-2 flex items-start gap-2.5 shadow-2xl"
+        class="fixed top-[88px] sm:top-16 left-1/2 -translate-x-1/2 z-25 w-[calc(100vw-24px)] max-w-md rounded-2xl px-3 py-2 flex items-start gap-2.5 shadow-2xl"
+        :class="isDark ? 'kestrel-glass text-white' : 'kestrel-glass-light text-[#2B0942]'"
       >
-        <div class="w-7 h-7 rounded-xl bg-[#911CCB]/30 text-[#FFCB80] flex items-center justify-center shrink-0 mt-0.5">
+        <div
+          class="w-7 h-7 rounded-xl flex items-center justify-center shrink-0 mt-0.5"
+          :class="isDark ? 'bg-[#911CCB]/30 text-[#FFCB80]' : 'bg-[#F3E8FF] text-[#661190]'"
+        >
           <PhMegaphone :size="15" weight="duotone" />
         </div>
         <div class="min-w-0 flex-1 text-[11px] leading-snug">
-          <div v-if="activeRundown" class="font-bold text-[#FFCB80] flex items-center gap-1 truncate">
+          <div
+            v-if="activeRundown"
+            class="font-bold flex items-center gap-1 truncate"
+            :class="isDark ? 'text-[#FFCB80]' : 'text-[#661190]'"
+          >
             <PhClock :size="12" weight="duotone" />
             <span>{{ activeRundown.start_time }} · {{ activeRundown.public_title || activeRundown.title }}</span>
           </div>
-          <p class="text-zinc-200 line-clamp-2 mt-0.5">{{ eventStore.info.live_announcement }}</p>
+          <p class="line-clamp-2 mt-0.5" :class="isDark ? 'text-zinc-200' : 'text-[#2B0942]'">
+            {{ eventStore.info.live_announcement }}
+          </p>
         </div>
         <button
           type="button"
-          class="p-1 rounded-full text-zinc-400 hover:text-white shrink-0"
+          class="p-1 rounded-full shrink-0"
+          :class="isDark ? 'text-zinc-400 hover:text-white' : 'text-[#6B5B7B] hover:text-[#2B0942]'"
           @click="hideAnnouncement = true"
         >
           <PhX :size="13" weight="bold" />
@@ -543,11 +554,14 @@ onMounted(async () => {
       </div>
     </Transition>
 
-    <!-- RIGHT-EDGE VERTICAL FLOOR SWITCHER (L12, Putri, Putra, L2 Ballroom, L1 Makan, B1 Parkir) -->
+    <!-- RIGHT-EDGE VERTICAL FLOOR SWITCHER (Auto-hides on mobile when detail drawer is open!) -->
     <aside
       v-if="pass && mode !== 'kit'"
-      class="fixed right-3 sm:right-4 top-1/2 -translate-y-1/2 z-20 rounded-2xl p-1 flex flex-col gap-1 shadow-2xl"
-      :class="isDark ? 'kestrel-glass' : 'kestrel-glass-light'"
+      class="fixed right-2.5 sm:right-4 top-[46%] sm:top-1/2 -translate-y-1/2 z-20 rounded-2xl p-1 flex-col gap-1 shadow-2xl"
+      :class="[
+        drawerOpen ? 'hidden md:flex' : 'flex',
+        isDark ? 'kestrel-glass' : 'kestrel-glass-light',
+      ]"
     >
       <button
         v-for="fb in PASS_FLOOR_BUTTONS"

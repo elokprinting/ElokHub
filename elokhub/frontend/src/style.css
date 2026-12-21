@@ -606,6 +606,54 @@ textarea:focus {
   border: 1px solid rgba(43, 9, 66, 0.10);
 }
 
+/* Auto-adapt Kestrel 3D floating cards when Light Mode (.kestrel-sky-light) is active */
+.kestrel-sky-light .kestrel-glass {
+  background: rgba(255, 255, 255, 0.88);
+  border-color: rgba(102, 17, 144, 0.14);
+  color: #2B0942;
+}
+.kestrel-sky-light .kestrel-glass-soft {
+  background: rgba(244, 242, 250, 0.88);
+  border-color: rgba(102, 17, 144, 0.14);
+  color: #2B0942;
+}
+.kestrel-sky-light .kestrel-glass .text-white:not(.bg-\[\#661190\]):not(.elok-purple-grad):not(.bg-pink-500):not(.bg-sky-500):not(.bg-black\/65) {
+  color: #2B0942;
+}
+.kestrel-sky-light .kestrel-glass .text-zinc-100,
+.kestrel-sky-light .kestrel-glass .text-zinc-200,
+.kestrel-sky-light .kestrel-glass .text-zinc-300 {
+  color: #3F2954;
+}
+.kestrel-sky-light .kestrel-glass .text-zinc-400,
+.kestrel-sky-light .kestrel-glass .text-zinc-500 {
+  color: #6B5B7B;
+}
+.kestrel-sky-light .kestrel-glass .text-\[\#FFCB80\] {
+  color: #661190;
+}
+.kestrel-sky-light .kestrel-glass .bg-\[\#661190\] .text-\[\#FFCB80\],
+.kestrel-sky-light .kestrel-glass .bg-\[\#661190\].text-\[\#FFCB80\],
+.kestrel-sky-light .kestrel-glass .bg-black\/70.text-\[\#FFCB80\] {
+  color: #FFCB80;
+}
+.kestrel-sky-light .kestrel-glass .bg-white\/5,
+.kestrel-sky-light .kestrel-glass .bg-white\/6,
+.kestrel-sky-light .kestrel-glass .bg-white\/8,
+.kestrel-sky-light .kestrel-glass .bg-white\/10 {
+  background-color: rgba(102, 17, 144, 0.06);
+}
+.kestrel-sky-light .kestrel-glass .border-white\/8,
+.kestrel-sky-light .kestrel-glass .border-white\/10,
+.kestrel-sky-light .kestrel-glass .border-white\/12,
+.kestrel-sky-light .kestrel-glass .border-white\/15 {
+  border-color: rgba(102, 17, 144, 0.14);
+}
+.kestrel-sky-light .kestrel-glass .bg-white.text-\[\#0A0D14\] {
+  background: linear-gradient(135deg, #661190 0%, #911CCB 100%);
+  color: #FFFFFF;
+}
+
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }

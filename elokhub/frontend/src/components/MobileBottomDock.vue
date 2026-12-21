@@ -28,7 +28,7 @@ const isActive = (path: string) => {
 <template>
   <div class="fixed bottom-dock-safe inset-x-0 z-40 px-2.5 sm:px-6 flex justify-center pointer-events-none">
     <nav
-      class="pointer-events-auto w-full max-w-md sm:max-w-lg md:max-w-xl rounded-full px-3 sm:px-5 py-1.5 flex items-center justify-around transition-colors duration-300"
+      class="pointer-events-auto w-full max-w-md sm:max-w-lg md:max-w-xl rounded-full px-2 sm:px-4 py-1.5 grid grid-cols-5 items-center transition-colors duration-300"
       :class="
         useDarkDock
           ? 'kestrel-glass shadow-[0_14px_36px_rgba(0,0,0,0.55)]'
@@ -37,7 +37,7 @@ const isActive = (path: string) => {
     >
       <RouterLink
         to="/"
-        class="flex flex-col items-center gap-0.5 px-2.5 py-1 rounded-2xl transition-all duration-300 min-w-[54px]"
+        class="flex flex-col items-center gap-0.5 py-1 rounded-2xl transition-all duration-300"
         :class="
           isActive('/')
             ? useDarkDock
@@ -49,7 +49,7 @@ const isActive = (path: string) => {
         "
       >
         <div
-          class="w-8 h-7 rounded-xl flex items-center justify-center transition-all duration-300"
+          class="w-8 h-6 sm:h-7 rounded-xl flex items-center justify-center transition-all duration-300"
           :class="
             isActive('/')
               ? useDarkDock
@@ -58,80 +58,108 @@ const isActive = (path: string) => {
               : ''
           "
         >
-          <PhCube :size="20" :weight="isActive('/') ? 'fill' : 'duotone'" />
+          <PhCube :size="19" :weight="isActive('/') ? 'fill' : 'duotone'" />
         </div>
-        <span class="text-[11px] leading-none">Ruang 3D</span>
+        <span class="text-[10px] sm:text-[11px] leading-none">Denah</span>
       </RouterLink>
 
       <RouterLink
         to="/rundown"
-        class="flex flex-col items-center gap-0.5 px-2.5 py-1 rounded-2xl transition-all duration-300 min-w-[54px]"
+        class="flex flex-col items-center gap-0.5 py-1 rounded-2xl transition-all duration-300"
         :class="
           isActive('/rundown')
-            ? 'text-[#661190] font-extrabold scale-105'
+            ? useDarkDock
+              ? 'text-[#FFCB80] font-extrabold scale-105'
+              : 'text-[#661190] font-extrabold scale-105'
             : useDarkDock
               ? 'text-zinc-400 hover:text-white'
               : 'text-[#6B5B7B]'
         "
       >
         <div
-          class="w-8 h-7 rounded-xl flex items-center justify-center transition-all duration-300"
-          :class="isActive('/rundown') ? 'bg-[#F3E8FF] text-[#661190]' : ''"
+          class="w-8 h-6 sm:h-7 rounded-xl flex items-center justify-center transition-all duration-300"
+          :class="
+            isActive('/rundown')
+              ? useDarkDock
+                ? 'bg-white/14 text-[#FFCB80]'
+                : 'bg-[#F3E8FF] text-[#661190]'
+              : ''
+          "
         >
-          <PhCalendarStar :size="20" :weight="isActive('/rundown') ? 'fill' : 'duotone'" />
+          <PhCalendarStar :size="19" :weight="isActive('/rundown') ? 'fill' : 'duotone'" />
         </div>
-        <span class="text-[11px] leading-none">Rundown</span>
+        <span class="text-[10px] sm:text-[11px] leading-none">Rundown</span>
       </RouterLink>
 
-      <div class="relative -mt-4">
-        <span aria-hidden="true" class="elok-halo absolute -inset-1 rounded-full elok-purple-grad blur-md"></span>
-        <RouterLink
-          to="/instan"
-          class="relative px-4 py-2.5 rounded-full elok-purple-grad text-white shadow-[0_10px_24px_rgba(145,28,203,0.42)] active:scale-95 transition-all duration-300 flex items-center gap-1.5"
-        >
-          <PhAperture :size="20" weight="duotone" class="elok-float" />
-          <span class="text-xs font-extrabold tracking-wide">Instan</span>
-        </RouterLink>
+      <div class="flex justify-center">
+        <div class="relative -mt-3 sm:-mt-4">
+          <span aria-hidden="true" class="elok-halo absolute -inset-1 rounded-full elok-purple-grad blur-md"></span>
+          <RouterLink
+            to="/instan"
+            title="Kamera Instan"
+            aria-label="Kamera Instan"
+            class="relative w-11 h-11 sm:w-auto sm:h-auto sm:px-4 sm:py-2.5 rounded-full elok-purple-grad text-white shadow-[0_10px_24px_rgba(145,28,203,0.42)] active:scale-95 transition-all duration-300 flex items-center justify-center gap-1.5"
+          >
+            <PhAperture :size="21" weight="duotone" class="elok-float" />
+            <span class="hidden sm:inline text-xs font-extrabold tracking-wide">Instan</span>
+          </RouterLink>
+        </div>
       </div>
 
       <RouterLink
         to="/galeri"
-        class="flex flex-col items-center gap-0.5 px-2.5 py-1 rounded-2xl transition-all duration-300 min-w-[54px]"
+        class="flex flex-col items-center gap-0.5 py-1 rounded-2xl transition-all duration-300"
         :class="
           isActive('/galeri')
-            ? 'text-[#661190] font-extrabold scale-105'
+            ? useDarkDock
+              ? 'text-[#FFCB80] font-extrabold scale-105'
+              : 'text-[#661190] font-extrabold scale-105'
             : useDarkDock
               ? 'text-zinc-400 hover:text-white'
               : 'text-[#6B5B7B]'
         "
       >
         <div
-          class="w-8 h-7 rounded-xl flex items-center justify-center transition-all duration-300"
-          :class="isActive('/galeri') ? 'bg-[#F3E8FF] text-[#661190]' : ''"
+          class="w-8 h-6 sm:h-7 rounded-xl flex items-center justify-center transition-all duration-300"
+          :class="
+            isActive('/galeri')
+              ? useDarkDock
+                ? 'bg-white/14 text-[#FFCB80]'
+                : 'bg-[#F3E8FF] text-[#661190]'
+              : ''
+          "
         >
-          <PhImages :size="20" :weight="isActive('/galeri') ? 'fill' : 'duotone'" />
+          <PhImages :size="19" :weight="isActive('/galeri') ? 'fill' : 'duotone'" />
         </div>
-        <span class="text-[11px] leading-none">Galeri</span>
+        <span class="text-[10px] sm:text-[11px] leading-none">Galeri</span>
       </RouterLink>
 
       <RouterLink
         to="/quiz"
-        class="flex flex-col items-center gap-0.5 px-2.5 py-1 rounded-2xl transition-all duration-300 min-w-[54px]"
+        class="flex flex-col items-center gap-0.5 py-1 rounded-2xl transition-all duration-300"
         :class="
           isActive('/quiz')
-            ? 'text-[#661190] font-extrabold scale-105'
+            ? useDarkDock
+              ? 'text-[#FFCB80] font-extrabold scale-105'
+              : 'text-[#661190] font-extrabold scale-105'
             : useDarkDock
               ? 'text-zinc-400 hover:text-white'
               : 'text-[#6B5B7B]'
         "
       >
         <div
-          class="w-8 h-7 rounded-xl flex items-center justify-center transition-all duration-300"
-          :class="isActive('/quiz') ? 'bg-[#F3E8FF] text-[#661190]' : ''"
+          class="w-8 h-6 sm:h-7 rounded-xl flex items-center justify-center transition-all duration-300"
+          :class="
+            isActive('/quiz')
+              ? useDarkDock
+                ? 'bg-white/14 text-[#FFCB80]'
+                : 'bg-[#F3E8FF] text-[#661190]'
+              : ''
+          "
         >
-          <PhTrophy :size="20" :weight="isActive('/quiz') ? 'fill' : 'duotone'" />
+          <PhTrophy :size="19" :weight="isActive('/quiz') ? 'fill' : 'duotone'" />
         </div>
-        <span class="text-[11px] leading-none">Quiz</span>
+        <span class="text-[10px] sm:text-[11px] leading-none">Quiz</span>
       </RouterLink>
     </nav>
   </div>
