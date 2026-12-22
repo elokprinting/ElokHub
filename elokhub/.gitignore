@@ -15,6 +15,8 @@ backend/storage/uploads/photos/*
 # Build Artifacts & Dependencies
 backend/*.exe
 backend/tmp/
+dist-rumahweb/
+elokhub-rumahweb-deploy.zip
 frontend/node_modules/
 frontend/dist/
 .DS_Store
