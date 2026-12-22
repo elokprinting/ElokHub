@@ -270,6 +270,42 @@ let purpleRimLight: THREE.PointLight | null = null
 let starsPoints: THREE.Points | null = null
 let rafId = 0
 let lastFrameMs = 0
+
+// Rendering budget: device pixel ratio capped at 1.5 and ~2.6 MP total, then scaled down
+// further on devices that cannot hold the frame rate.
+const MAX_PIXEL_RATIO = 1.5
+const MAX_CANVAS_PIXELS = 2_600_000
+let qualityScale = 1
+let perfWindow = { frames: 0, slow: 0 }
+let shadowFrame = 0
+
+function targetPixelRatio(w: number, h: number): number {
+  const dpr = Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO)
+  const byPixels = Math.sqrt(MAX_CANVAS_PIXELS / Math.max(1, w * h))
+  return Math.max(0.6, Math.min(dpr, byPixels) * qualityScale)
+}
+
+function applyRenderSize() {
+  if (!containerRef.value || !renderer) return
+  const w = containerRef.value.clientWidth || window.innerWidth
+  const h = containerRef.value.clientHeight || window.innerHeight
+  renderer.setPixelRatio(targetPixelRatio(w, h))
+  renderer.setSize(w, h, false)
+}
+
+// Every ~2 s: drop resolution if most frames were slow, restore it when there is headroom.
+function adaptQuality(dt: number) {
+  if (sceneTx || worldIntroElapsed >= 0) return
+  perfWindow.frames++
+  if (dt > 1 / 40) perfWindow.slow++
+  if (perfWindow.frames < 120) return
+  const slowShare = perfWindow.slow / perfWindow.frames
+  const prev = qualityScale
+  if (slowShare > 0.5) qualityScale = Math.max(0.55, qualityScale - 0.15)
+  else if (slowShare < 0.05) qualityScale = Math.min(1, qualityScale + 0.1)
+  perfWindow = { frames: 0, slow: 0 }
+  if (qualityScale !== prev) applyRenderSize()
+}
 let clockStart = performance.now()
 let waveUntilMs = 0
 let glbLoadToken = 0
@@ -859,7 +895,8 @@ function createTreeCluster(x: number, z: number, scale = 1): THREE.Group {
 }
 
 // =============================================================================
-// LIVING CITY AROUND THE HOTEL: lit window grids, rooftops, shophouses, signs
+// LIVING CITY AROUND THE HOTEL: lit window grids, rooftops, shophouses, signs.
+// Built from merged geometry (one draw call per material) so it stays cheap.
 // =============================================================================
 // Where the logged-in participant's avatar stands: just outside the canopy, facing the street.
 const AVATAR_LOBBY = { x: 0, y: 0.13, z: 10.45 }
@@ -900,6 +937,7 @@ const CITY_SPECS: CitySpec[] = [
 ]
 
 const RUKO_COLORS = [0xf2c18d, 0x9fd4c7, 0xe8a5a0, 0xc7b8ea, 0xf4dd8f, 0xa9c9ee]
+const RUKO_ACCENTS = ['#b91c1c', '#0f766e', '#1d4ed8', '#a16207', '#7e22ce', '#be123c']
 
 // Window lights that switch on and off at random, like people moving between rooms.
 let cityFlicker: { mesh: THREE.InstancedMesh; lit: boolean[]; nextAt: number } | null = null
@@ -917,7 +955,7 @@ function seededRandom(seed: number): () => number {
   }
 }
 
-// One window tile = 4 columns x 4 floors; the texture repeats across each facade.
+// One window tile = 4 columns x 4 floors; UVs repeat it across each facade.
 function createCityWindowTexture(style: CityStyle, seed: number): THREE.CanvasTexture {
   const isDay = isLightMode.value
   const rand = seededRandom(seed)
@@ -952,14 +990,12 @@ function createCityWindowTexture(style: CityStyle, seed: number): THREE.CanvasTe
         }
         ctx.fillRect(wx, wy, ww, wh)
         if (style !== 'office') {
-          // Balcony ledge under apartment windows.
           ctx.fillStyle = isDay ? '#a8a092' : '#2a2638'
           ctx.fillRect(x + 8, y + cell - 10, cell - 16, 5)
         }
       }
     }
     if (style === 'office') {
-      // Vertical fins give office towers a crisp curtain-wall rhythm.
       ctx.fillStyle = isDay ? '#6b7f96' : '#0b1120'
       for (let col = 0; col <= 4; col++) ctx.fillRect(col * cell - 3, 0, 6, 256)
     }
@@ -971,123 +1007,169 @@ function createCityWindowTexture(style: CityStyle, seed: number): THREE.CanvasTe
   return tex
 }
 
-function createShopfrontTexture(sign: string, accent: string): THREE.CanvasTexture {
+// All six shopfronts in one atlas texture (one row each), so they share a material.
+function createShopfrontAtlas(signs: string[]): THREE.CanvasTexture {
   const isDay = isLightMode.value
+  const rowH = 192
   const c = document.createElement('canvas')
   c.width = 512
-  c.height = 192
+  c.height = rowH * signs.length
   const ctx = c.getContext('2d')
   if (ctx) {
-    ctx.fillStyle = isDay ? '#f1ece2' : '#18141f'
-    ctx.fillRect(0, 0, 512, 192)
-    // Sign board
-    ctx.fillStyle = accent
-    ctx.fillRect(16, 10, 480, 54)
-    ctx.fillStyle = '#ffffff'
-    ctx.font = '900 38px Inter, system-ui, sans-serif'
-    ctx.textAlign = 'center'
-    ctx.textBaseline = 'middle'
-    ctx.fillText(sign, 256, 38, 460)
-    // Lit shop glass with shelves and a couple of silhouettes
-    const g = ctx.createLinearGradient(0, 74, 0, 192)
-    g.addColorStop(0, isDay ? '#cfe6f5' : '#ffe2a8')
-    g.addColorStop(1, isDay ? '#8fb3cc' : '#d98b3a')
-    ctx.fillStyle = g
-    ctx.fillRect(24, 78, 464, 110)
-    ctx.fillStyle = isDay ? 'rgba(30,41,59,0.35)' : 'rgba(60,30,10,0.45)'
-    for (let i = 0; i < 3; i++) ctx.fillRect(40, 96 + i * 28, 200, 6)
-    ctx.fillStyle = isDay ? 'rgba(30,41,59,0.55)' : 'rgba(40,20,10,0.7)'
-    for (const px of [300, 372]) {
-      ctx.beginPath()
-      ctx.arc(px, 128, 12, 0, Math.PI * 2)
-      ctx.fill()
-      ctx.fillRect(px - 13, 140, 26, 48)
-    }
-    ctx.fillStyle = isDay ? '#64748b' : '#0d0b12'
-    for (const mx of [24, 256, 484]) ctx.fillRect(mx - 2, 78, 4, 110)
+    signs.forEach((sign, i) => {
+      const y0 = i * rowH
+      const accent = RUKO_ACCENTS[i % RUKO_ACCENTS.length]
+      ctx.fillStyle = isDay ? '#f1ece2' : '#18141f'
+      ctx.fillRect(0, y0, 512, rowH)
+      ctx.fillStyle = accent
+      ctx.fillRect(16, y0 + 10, 480, 54)
+      ctx.fillStyle = '#ffffff'
+      ctx.font = '900 38px Inter, system-ui, sans-serif'
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'middle'
+      ctx.fillText(sign, 256, y0 + 38, 460)
+      const g = ctx.createLinearGradient(0, y0 + 74, 0, y0 + rowH)
+      g.addColorStop(0, isDay ? '#cfe6f5' : '#ffe2a8')
+      g.addColorStop(1, isDay ? '#8fb3cc' : '#d98b3a')
+      ctx.fillStyle = g
+      ctx.fillRect(24, y0 + 78, 464, 110)
+      ctx.fillStyle = isDay ? 'rgba(30,41,59,0.35)' : 'rgba(60,30,10,0.45)'
+      for (let k = 0; k < 3; k++) ctx.fillRect(40, y0 + 96 + k * 28, 200, 6)
+      ctx.fillStyle = isDay ? 'rgba(30,41,59,0.55)' : 'rgba(40,20,10,0.7)'
+      for (const px of [300, 372]) {
+        ctx.beginPath()
+        ctx.arc(px, y0 + 128, 12, 0, Math.PI * 2)
+        ctx.fill()
+        ctx.fillRect(px - 13, y0 + 140, 26, 48)
+      }
+      ctx.fillStyle = isDay ? '#64748b' : '#0d0b12'
+      for (const mx of [24, 256, 484]) ctx.fillRect(mx - 2, y0 + 78, 4, 110)
+    })
   }
   const tex = new THREE.CanvasTexture(c)
   tex.colorSpace = THREE.SRGBColorSpace
   return tex
 }
 
-function buildCityBuilding(group: THREE.Group, spec: CitySpec, index: number, flickerSlots: THREE.Matrix4[]) {
-  const isDay = isLightMode.value
-  const rand = seededRandom(index * 977 + 13)
-  const { x, z, w, h, d, style, facing } = spec
-  const baseTex = style === 'ruko' ? null : createCityWindowTexture(style, index * 31 + 7)
-  const floorH = style === 'office' ? 0.85 : 1.0
-  const colW = style === 'office' ? 0.95 : 1.2
-
-  const facadeMat = (span: number) => {
-    const tex = (baseTex as THREE.CanvasTexture).clone()
-    tex.needsUpdate = true
-    tex.repeat.set(Math.max(1, span / (4 * colW)), Math.max(1, h / (4 * floorH)))
-    return new THREE.MeshStandardMaterial({
-      map: tex,
-      emissive: 0xffffff,
-      emissiveMap: isDay ? null : tex,
-      emissiveIntensity: isDay ? 0 : 0.6,
-      roughness: style === 'office' ? 0.35 : 0.75,
-      metalness: style === 'office' ? 0.15 : 0,
-    })
-  }
-  const roofMat = new THREE.MeshStandardMaterial({ color: isDay ? 0x94a3b8 : 0x1a2132, roughness: 0.85 })
-
-  if (style === 'ruko') {
-    // Two-storey shophouse: coloured facade, lit shop at street level, awning.
-    const wallMat = new THREE.MeshStandardMaterial({
-      color: RUKO_COLORS[index % RUKO_COLORS.length],
-      roughness: 0.8,
-      emissive: isDay ? 0x000000 : RUKO_COLORS[index % RUKO_COLORS.length],
-      emissiveIntensity: isDay ? 0 : 0.06,
-    })
-    const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), [wallMat, wallMat, roofMat, roofMat, wallMat, wallMat])
-    body.position.set(x, h / 2, z)
-    body.castShadow = true
-    body.receiveShadow = true
-    group.add(body)
-
-    const accent = ['#b91c1c', '#0f766e', '#1d4ed8', '#a16207', '#7e22ce', '#be123c'][index % 6]
-    const front = z + facing * (d / 2 + 0.02)
-    const shop = new THREE.Mesh(
-      new THREE.PlaneGeometry(w - 0.4, 1.9),
-      new THREE.MeshBasicMaterial({ map: createShopfrontTexture(spec.sign || 'TOKO', accent), toneMapped: false })
-    )
-    shop.position.set(x, 1.05, front)
-    shop.rotation.y = facing === 1 ? 0 : Math.PI
-    group.add(shop)
-
-    const awning = new THREE.Mesh(
-      new THREE.BoxGeometry(w - 0.2, 0.08, 0.9),
-      new THREE.MeshStandardMaterial({ color: new THREE.Color(accent), roughness: 0.6 })
-    )
-    awning.position.set(x, 2.05, z + facing * (d / 2 + 0.45))
-    awning.rotation.x = facing * 0.18
-    group.add(awning)
-
-    // Upper-floor windows
-    const upperMat = new THREE.MeshBasicMaterial({ color: isDay ? 0x93c5fd : rand() < 0.65 ? 0xffd38a : 0x1b2540 })
-    for (const wx of [-w / 4, w / 4]) {
-      const win = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.7), upperMat)
-      win.position.set(x + wx, h - 0.75, front + facing * 0.01)
-      win.rotation.y = shop.rotation.y
-      group.add(win)
+// BoxGeometry faces are ordered +X, -X, +Y, -Y, +Z, -Z with 4 vertices each.
+function facadeBoxGeometry(spec: CitySpec, wallUV: [number, number]): THREE.BufferGeometry {
+  const floorH = spec.style === 'office' ? 0.85 : 1.0
+  const colW = spec.style === 'office' ? 0.95 : 1.2
+  const geo = new THREE.BoxGeometry(spec.w, spec.h, spec.d)
+  const uv = geo.getAttribute('uv') as THREE.BufferAttribute
+  const repY = Math.max(1, spec.h / (4 * floorH))
+  for (let face = 0; face < 6; face++) {
+    const span = face < 2 ? spec.d : spec.w
+    for (let k = 0; k < 4; k++) {
+      const i = face * 4 + k
+      if (face === 2 || face === 3) {
+        // Roof and underside sample a single wall-coloured texel.
+        uv.setXY(i, wallUV[0], wallUV[1])
+      } else {
+        uv.setXY(i, uv.getX(i) * Math.max(1, span / (4 * colW)), uv.getY(i) * repY)
+      }
     }
-    return
+  }
+  geo.translate(spec.x, spec.h / 2, spec.z)
+  return geo
+}
+
+function colorize(geo: THREE.BufferGeometry, hex: number): THREE.BufferGeometry {
+  const c = new THREE.Color(hex)
+  const count = geo.getAttribute('position').count
+  const arr = new Float32Array(count * 3)
+  for (let i = 0; i < count; i++) {
+    arr[i * 3] = c.r
+    arr[i * 3 + 1] = c.g
+    arr[i * 3 + 2] = c.b
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(arr, 3))
+  return geo
+}
+
+function addMerged(group: THREE.Group, geos: THREE.BufferGeometry[], mat: THREE.Material): THREE.Mesh | null {
+  if (geos.length === 0) {
+    mat.dispose()
+    return null
+  }
+  const merged = mergeGeometries(geos)
+  geos.forEach((g) => g.dispose())
+  const mesh = new THREE.Mesh(merged, mat)
+  mesh.receiveShadow = true
+  group.add(mesh)
+  return mesh
+}
+
+function buildLivingCity(group: THREE.Group) {
+  cityBlinkMats = []
+  cityNeonMats = []
+  cityFlicker = null
+  const isDay = isLightMode.value
+  const rand = seededRandom(2027)
+  const towers = CITY_SPECS.filter((s) => s.style !== 'ruko')
+  const rukos = CITY_SPECS.filter((s) => s.style === 'ruko')
+
+  // Facades: one textured mesh per style.
+  for (const style of ['office', 'apartment'] as const) {
+    const specs = towers.filter((s) => s.style === style)
+    const tex = createCityWindowTexture(style, style === 'office' ? 7 : 38)
+    const wallUV: [number, number] = style === 'office' ? [0.004, 0.5] : [0.02, 0.98]
+    addMerged(
+      group,
+      specs.map((s) => facadeBoxGeometry(s, wallUV)),
+      new THREE.MeshStandardMaterial({
+        map: tex,
+        emissive: 0xffffff,
+        emissiveMap: isDay ? null : tex,
+        emissiveIntensity: isDay ? 0 : 0.6,
+        roughness: style === 'office' ? 0.35 : 0.75,
+        metalness: style === 'office' ? 0.15 : 0,
+      })
+    )
   }
 
-  const sideMat = facadeMat(d)
-  const frontMat = facadeMat(w)
-  const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), [sideMat, sideMat, roofMat, roofMat, frontMat, frontMat])
-  body.position.set(x, h / 2, z)
-  body.castShadow = true
-  body.receiveShadow = true
-  group.add(body)
-
-  // Lobby band at street level
-  const lobby = new THREE.Mesh(
-    new THREE.BoxGeometry(w + 0.06, 0.9, d + 0.06),
+  // Street-level lobby bands, roof parapets, AC units, water tanks, masts.
+  const lobbies: THREE.BufferGeometry[] = []
+  const parapets: THREE.BufferGeometry[] = []
+  const acs: THREE.BufferGeometry[] = []
+  const tanks: THREE.BufferGeometry[] = []
+  const beacons: THREE.BufferGeometry[] = []
+  const flickerSlots: THREE.Matrix4[] = []
+  for (const s of towers) {
+    lobbies.push(new THREE.BoxGeometry(s.w + 0.06, 0.9, s.d + 0.06).translate(s.x, 0.45, s.z))
+    parapets.push(new THREE.BoxGeometry(s.w + 0.2, 0.22, s.d + 0.2).translate(s.x, s.h + 0.11, s.z))
+    const acCount = 1 + Math.floor(rand() * 3)
+    for (let i = 0; i < acCount; i++) {
+      acs.push(
+        new THREE.BoxGeometry(0.9, 0.5, 0.7).translate(
+          s.x + (rand() - 0.5) * (s.w - 1.6),
+          s.h + 0.25,
+          s.z + (rand() - 0.5) * (s.d - 1.6)
+        )
+      )
+    }
+    if (s.style === 'apartment' || rand() < 0.5) {
+      tanks.push(new THREE.CylinderGeometry(0.42, 0.42, 0.9, 12).translate(s.x - s.w / 2 + 1.0, s.h + 0.62, s.z - s.d / 2 + 1.0))
+    }
+    if (s.h > 7) {
+      parapets.push(new THREE.CylinderGeometry(0.04, 0.06, 2.2, 6).translate(s.x + s.w / 2 - 1.0, s.h + 1.1, s.z))
+      beacons.push(new THREE.SphereGeometry(0.1, 8, 6).translate(s.x + s.w / 2 - 1.0, s.h + 2.25, s.z))
+    }
+    if (!isDay) {
+      const floorH = s.style === 'office' ? 0.85 : 1.0
+      const colW = s.style === 'office' ? 0.95 : 1.2
+      const floors = Math.floor((s.h - 1.2) / floorH)
+      const cols = Math.floor(s.w / colW)
+      for (let i = 0; i < 4; i++) {
+        const fx = s.x - s.w / 2 + colW * (Math.floor(rand() * cols) + 0.5)
+        const fy = 1.2 + floorH * (Math.floor(rand() * floors) + 0.5)
+        flickerSlots.push(new THREE.Matrix4().makeTranslation(fx, fy, s.z + s.d / 2 + 0.03))
+      }
+    }
+  }
+  addMerged(
+    group,
+    lobbies,
     new THREE.MeshStandardMaterial({
       color: isDay ? 0x475569 : 0x2a1f12,
       emissive: isDay ? 0x000000 : 0xffcb80,
@@ -1095,43 +1177,16 @@ function buildCityBuilding(group: THREE.Group, spec: CitySpec, index: number, fl
       roughness: 0.4,
     })
   )
-  lobby.position.set(x, 0.45, z)
-  group.add(lobby)
-
-  // Roof parapet + rooftop clutter (AC units, water tank, antenna with aviation light)
   const parapetMat = new THREE.MeshStandardMaterial({ color: isDay ? 0x64748b : 0x0c111d, roughness: 0.7 })
-  const parapet = new THREE.Mesh(new THREE.BoxGeometry(w + 0.2, 0.22, d + 0.2), parapetMat)
-  parapet.position.set(x, h + 0.11, z)
-  group.add(parapet)
+  addMerged(group, parapets, parapetMat)
+  addMerged(group, acs, new THREE.MeshStandardMaterial({ color: isDay ? 0xe2e8f0 : 0x3a4357, roughness: 0.6 }))
+  addMerged(group, tanks, new THREE.MeshStandardMaterial({ color: isDay ? 0x60a5fa : 0x2b3a55, roughness: 0.5 }))
+  const beaconMat = new THREE.MeshBasicMaterial({ color: 0xff3b3b })
+  if (addMerged(group, beacons, beaconMat)) cityBlinkMats.push(beaconMat)
 
-  const acMat = new THREE.MeshStandardMaterial({ color: isDay ? 0xe2e8f0 : 0x3a4357, roughness: 0.6 })
-  const acCount = 1 + Math.floor(rand() * 3)
-  for (let i = 0; i < acCount; i++) {
-    const ac = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.5, 0.7), acMat)
-    ac.position.set(x + (rand() - 0.5) * (w - 1.6), h + 0.25, z + (rand() - 0.5) * (d - 1.6))
-    group.add(ac)
-  }
-  if (style === 'apartment' || rand() < 0.5) {
-    const tank = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.42, 0.42, 0.9, 14),
-      new THREE.MeshStandardMaterial({ color: isDay ? 0x60a5fa : 0x2b3a55, roughness: 0.5 })
-    )
-    tank.position.set(x - w / 2 + 1.0, h + 0.62, z - d / 2 + 1.0)
-    group.add(tank)
-  }
-  if (h > 7) {
-    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.06, 2.2, 6), parapetMat)
-    mast.position.set(x + w / 2 - 1.0, h + 1.1, z)
-    group.add(mast)
-    const beaconMat = new THREE.MeshBasicMaterial({ color: 0xff3b3b })
-    cityBlinkMats.push(beaconMat)
-    const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 8), beaconMat)
-    beacon.position.set(x + w / 2 - 1.0, h + 2.25, z)
-    group.add(beacon)
-  }
-
-  // Event billboard on top of one tower
-  if (spec.billboard) {
+  // Event billboard on the tower that asks for it.
+  const bb = towers.find((s) => s.billboard)
+  if (bb) {
     const board = new THREE.Mesh(
       new THREE.PlaneGeometry(5.2, 1.3),
       new THREE.MeshBasicMaterial({
@@ -1139,48 +1194,70 @@ function buildCityBuilding(group: THREE.Group, spec: CitySpec, index: number, fl
         toneMapped: false,
       })
     )
-    board.position.set(x, h + 1.25, z + d / 2 - 0.6)
+    board.position.set(bb.x, bb.h + 1.25, bb.z + bb.d / 2 - 0.6)
     group.add(board)
     const neonMat = new THREE.MeshBasicMaterial({ color: 0xc026d3 })
-    cityNeonMats.push(neonMat)
-    const frame = new THREE.Mesh(new THREE.BoxGeometry(5.4, 0.08, 0.06), neonMat)
-    frame.position.set(x, h + 1.95, z + d / 2 - 0.6)
-    group.add(frame)
-    const frame2 = frame.clone()
-    frame2.position.y = h + 0.55
-    group.add(frame2)
-    for (const lx of [-1.8, 1.8]) {
-      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.7, 0.1), parapetMat)
-      leg.position.set(x + lx, h + 0.35, z + d / 2 - 0.65)
-      group.add(leg)
-    }
+    const neonGeos = [bb.h + 1.95, bb.h + 0.55].map((y) =>
+      new THREE.BoxGeometry(5.4, 0.08, 0.06).translate(bb.x, y, bb.z + bb.d / 2 - 0.6)
+    )
+    if (addMerged(group, neonGeos, neonMat)) cityNeonMats.push(neonMat)
+    addMerged(
+      group,
+      [-1.8, 1.8].map((lx) => new THREE.BoxGeometry(0.1, 0.7, 0.1).translate(bb.x + lx, bb.h + 0.35, bb.z + bb.d / 2 - 0.65)),
+      parapetMat.clone()
+    )
   }
 
-  // Slots for flickering window lights on the street-facing facade.
-  if (!isDay) {
-    const faceZ = z + facing * (d / 2 + 0.03)
-    const floors = Math.floor((h - 1.2) / floorH)
-    const cols = Math.floor(w / colW)
-    const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), facing === 1 ? 0 : Math.PI)
-    for (let i = 0; i < 4; i++) {
-      const fx = x - w / 2 + colW * (Math.floor(rand() * cols) + 0.5)
-      const fy = 1.2 + floorH * (Math.floor(rand() * floors) + 0.5)
-      flickerSlots.push(new THREE.Matrix4().compose(new THREE.Vector3(fx, fy, faceZ), q, new THREE.Vector3(1, 1, 1)))
-    }
-  }
-}
+  // Shophouses: walls and awnings use vertex colours, shopfronts share one atlas.
+  const rukoRoofMat = isDay ? 0x94a3b8 : 0x1a2132
+  const rukoBodies: THREE.BufferGeometry[] = []
+  const awnings: THREE.BufferGeometry[] = []
+  const shops: THREE.BufferGeometry[] = []
+  const uppers: THREE.BufferGeometry[] = []
+  rukos.forEach((s, i) => {
+    rukoBodies.push(colorize(new THREE.BoxGeometry(s.w, s.h, s.d).translate(s.x, s.h / 2, s.z), RUKO_COLORS[i % RUKO_COLORS.length]))
+    rukoBodies.push(colorize(new THREE.BoxGeometry(s.w + 0.1, 0.12, s.d + 0.1).translate(s.x, s.h + 0.06, s.z), rukoRoofMat))
+    const front = s.z + s.facing * (s.d / 2 + 0.02)
+    const turn = s.facing === 1 ? 0 : Math.PI
 
-function buildLivingCity(group: THREE.Group) {
-  cityBlinkMats = []
-  cityNeonMats = []
-  cityFlicker = null
-  const flickerSlots: THREE.Matrix4[] = []
-  CITY_SPECS.forEach((spec, i) => buildCityBuilding(group, spec, i, flickerSlots))
+    const shop = new THREE.PlaneGeometry(s.w - 0.4, 1.9)
+    const uv = shop.getAttribute('uv') as THREE.BufferAttribute
+    const n = rukos.length
+    for (let k = 0; k < uv.count; k++) uv.setY(k, (n - 1 - i + uv.getY(k)) / n)
+    shops.push(shop.rotateY(turn).translate(s.x, 1.05, front))
+
+    const awning = new THREE.BoxGeometry(s.w - 0.2, 0.08, 0.9)
+      .rotateX(s.facing * 0.18)
+      .translate(s.x, 2.05, s.z + s.facing * (s.d / 2 + 0.45))
+    awnings.push(colorize(awning, new THREE.Color(RUKO_ACCENTS[i % RUKO_ACCENTS.length]).getHex()))
+
+    const lit = isDay ? 0x93c5fd : rand() < 0.65 ? 0xffd38a : 0x1b2540
+    for (const wx of [-s.w / 4, s.w / 4]) {
+      uppers.push(colorize(new THREE.PlaneGeometry(1.4, 0.7).rotateY(turn).translate(s.x + wx, s.h - 0.75, front + s.facing * 0.01), lit))
+    }
+  })
+  addMerged(
+    group,
+    rukoBodies,
+    new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      roughness: 0.8,
+      emissive: isDay ? 0x000000 : 0x2a2030,
+      emissiveIntensity: isDay ? 0 : 0.4,
+    })
+  )
+  addMerged(group, awnings, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }))
+  addMerged(
+    group,
+    shops,
+    new THREE.MeshBasicMaterial({ map: createShopfrontAtlas(rukos.map((s) => s.sign || 'TOKO')), toneMapped: false })
+  )
+  addMerged(group, uppers, new THREE.MeshBasicMaterial({ vertexColors: true }))
 
   // Sidewalk in front of the shophouses
   const sidewalk = new THREE.Mesh(
     new THREE.BoxGeometry(52, 0.1, 2.2),
-    new THREE.MeshStandardMaterial({ color: isLightMode.value ? 0xcbd5e1 : 0x1a2132, roughness: 0.85 })
+    new THREE.MeshStandardMaterial({ color: isDay ? 0xcbd5e1 : 0x1a2132, roughness: 0.85 })
   )
   sidewalk.position.set(0, 0.05, 18.2)
   sidewalk.receiveShadow = true
@@ -1193,12 +1270,12 @@ function buildLivingCity(group: THREE.Group) {
       flickerSlots.length
     )
     const lit: boolean[] = []
-    const rand = seededRandom(4242)
+    const fr = seededRandom(4242)
     flickerSlots.forEach((m, i) => {
       mesh.setMatrixAt(i, m)
-      const on = rand() < 0.5
+      const on = fr() < 0.5
       lit.push(on)
-      mesh.setColorAt(i, new THREE.Color(on ? 0xffd38a : 0x1b2540))
+      mesh.setColorAt(i, on ? FLICKER_WARM : FLICKER_DARK)
     })
     mesh.instanceMatrix.needsUpdate = true
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
@@ -1720,10 +1797,12 @@ function buildGedungScene(group: THREE.Group) {
 
   // Animated Streetcars along Jalan Sultan Agung
   car1Group = buildCarMesh(0x1e293b, 0x334155, true)
+  car1Group.traverse((o) => (o.castShadow = false))
   car1Group.position.set(-10, 0.05, 13.3)
   group.add(car1Group)
 
   car2Group = buildCarMesh(0x0f172a, 0x1e293b, false)
+  car2Group.traverse((o) => (o.castShadow = false))
   car2Group.position.set(11, 0.05, 15.8)
   group.add(car2Group)
 
@@ -2618,7 +2697,6 @@ function createBallroomCarpetTexture(): THREE.CanvasTexture {
   }
   const tex = new THREE.CanvasTexture(c)
   tex.colorSpace = THREE.SRGBColorSpace
-  tex.anisotropy = Math.min(8, renderer?.capabilities.getMaxAnisotropy() ?? 1)
   return tex
 }
 
@@ -3725,7 +3803,9 @@ function rebuildActiveScene() {
   cityBlinkMats = []
   cityNeonMats = []
   hoveredPin.value = null
+  lastPinKey = ''
   builtMode = props.mode
+  if (renderer) renderer.shadowMap.needsUpdate = true
 
   if (worldRoot) {
     scene.remove(worldRoot)
@@ -3865,16 +3945,25 @@ function handleResize() {
   const h = containerRef.value.clientHeight || window.innerHeight
   camera.aspect = w / h
   camera.updateProjectionMatrix()
-  renderer.setSize(w, h, false)
+  applyRenderSize()
 }
+
+let lastEmittedYaw = Number.NaN
+let lastPinKey = ''
 
 function updateProjectedPins() {
   if (!camera || !containerRef.value || props.hidePins || activeAnchors.length === 0) {
     if (projectedPins.value.length > 0) projectedPins.value = []
+    lastPinKey = ''
     return
   }
   const w = containerRef.value.clientWidth || window.innerWidth
   const h = containerRef.value.clientHeight || window.innerHeight
+  // Skip re-projecting (and re-rendering the pin layer) while the camera is still.
+  const e = camera.matrixWorld.elements
+  const key = `${w}x${h}:${activeAnchors.length}:${activeAnchors[0]?.id}:${e[12].toFixed(3)},${e[13].toFixed(3)},${e[14].toFixed(3)},${e[8].toFixed(4)},${e[9].toFixed(4)},${e[10].toFixed(4)}`
+  if (key === lastPinKey) return
+  lastPinKey = key
   const v = new THREE.Vector3()
 
   projectedPins.value = activeAnchors.map((a) => {
@@ -3944,9 +4033,12 @@ function onPinHover(pin: ProjectedPin | null, ev?: MouseEvent) {
 type SceneTxKind = 'dive' | 'fade'
 
 let builtMode: KestrelMode | null = null
-// Elapsed times accumulate capped frame deltas, so a slow frame (shader compile on swap) never skips the animation.
-let sceneTx: { kind: SceneTxKind; phase: 'out' | 'in'; elapsed: number; outMs: number } | null = null
+// Elapsed times follow real time, except the frame right after a scene swap (shader compile)
+// is not counted, so that hitch never eats the fade-in.
+let sceneTx: { kind: SceneTxKind; phase: 'out' | 'in'; elapsed: number; outMs: number; skipFrame?: boolean } | null =
+  null
 let worldIntroElapsed = -1
+let worldIntroSkipFrame = false
 const pinsShown = ref(true)
 
 const smoothstep = (a: number, b: number, x: number) => {
@@ -3954,18 +4046,16 @@ const smoothstep = (a: number, b: number, x: number) => {
   return p * p * (3 - 2 * p)
 }
 
-// Veil the canvas per frame (0 = clear, 1 = hidden): soft fade, slight blur and push-in.
+// Veil the canvas per frame (0 = clear, 1 = hidden): soft fade and push-in (compositor-only, no blur).
 function applyVeil(v: number) {
   const c = canvasRef.value
   if (!c) return
   if (v <= 0.001) {
     c.style.opacity = ''
-    c.style.filter = ''
     c.style.transform = ''
     return
   }
   c.style.opacity = (1 - v).toFixed(3)
-  c.style.filter = `blur(${(v * 6).toFixed(2)}px) saturate(${(1 + v * 0.25).toFixed(2)})`
   c.style.transform = `scale(${(1 + v * 0.035).toFixed(4)})`
 }
 
@@ -3999,7 +4089,7 @@ function startSceneTransition(kind: SceneTxKind, fromMode: KestrelMode | null) {
     kind: effectiveKind,
     phase: 'out',
     elapsed: 0,
-    outMs: effectiveKind === 'dive' ? 560 : 260,
+    outMs: effectiveKind === 'dive' ? 460 : 240,
   }
 
   if (effectiveKind !== 'dive') return
@@ -4034,8 +4124,10 @@ function applySceneSwap(kind: SceneTxKind | null) {
       camCur.yaw = camTarget.yaw - 0.6
     }
     worldIntroElapsed = 0
+    worldIntroSkipFrame = true
   } else if (kind === 'fade' && !prefersReducedMotion.value) {
     worldIntroElapsed = 0
+    worldIntroSkipFrame = true
   } else {
     Object.assign(camCur, camTarget)
     worldIntroElapsed = -1
@@ -4044,7 +4136,8 @@ function applySceneSwap(kind: SceneTxKind | null) {
 
 function stepSceneTransition(dtMs: number) {
   if (!sceneTx) return
-  sceneTx.elapsed += dtMs
+  if (sceneTx.skipFrame) sceneTx.skipFrame = false
+  else sceneTx.elapsed += Math.min(dtMs, 250)
   const elapsed = sceneTx.elapsed
   if (sceneTx.phase === 'out') {
     // Let the dive play first, then veil the canvas for the swap.
@@ -4053,11 +4146,11 @@ function stepSceneTransition(dtMs: number) {
     if (elapsed >= sceneTx.outMs) {
       applyVeil(1)
       applySceneSwap(sceneTx.kind)
-      sceneTx = { ...sceneTx, phase: 'in', elapsed: 0 }
+      sceneTx = { ...sceneTx, phase: 'in', elapsed: 0, skipFrame: true }
     }
   } else {
-    applyVeil(1 - smoothstep(0, 460, elapsed))
-    if (elapsed > 520) {
+    applyVeil(1 - smoothstep(0, 400, elapsed))
+    if (elapsed > 440) {
       applyVeil(0)
       sceneTx = null
       pinsShown.value = true
@@ -4074,7 +4167,8 @@ const easeOutBack = (p: number) => {
 // The new scene settles in: a gentle rise and scale with a little overshoot.
 function stepWorldIntro(dtMs: number) {
   if (!worldRoot || worldIntroElapsed < 0) return
-  worldIntroElapsed += dtMs
+  if (worldIntroSkipFrame) worldIntroSkipFrame = false
+  else worldIntroElapsed += Math.min(dtMs, 250)
   const p = Math.min(1, worldIntroElapsed / 800)
   worldRoot.scale.setScalar(0.92 + 0.08 * easeOutBack(p))
   worldRoot.position.y = -0.6 * (1 - easeOutCubic(p))
@@ -4090,11 +4184,13 @@ function animate(nowMs: number) {
   if (!renderer || !scene || !camera) return
 
   const t = (nowMs - clockStart) * 0.001
-  const dt = lastFrameMs ? Math.min(0.05, (nowMs - lastFrameMs) / 1000) : 1 / 60
+  const rawDtMs = lastFrameMs ? nowMs - lastFrameMs : 1000 / 60
+  const dt = Math.min(0.05, rawDtMs / 1000)
   lastFrameMs = nowMs
 
   const still = prefersReducedMotion.value
-  stepSceneTransition(dt * 1000)
+  stepSceneTransition(rawDtMs)
+  adaptQuality(rawDtMs / 1000)
 
   if (props.autoRotate && !still && !sceneTx && !isDragging && !hoveredPin.value && props.mode === 'gedung') {
     camTarget.yaw += 0.09 * dt
@@ -4121,9 +4217,12 @@ function animate(nowMs: number) {
 
   camera.position.set(ex, ey, ez)
   camera.lookAt(camCur.tx, camCur.ty, camCur.tz)
-  emit('compass-yaw', camCur.yaw)
+  if (Math.abs(camCur.yaw - lastEmittedYaw) > 0.003) {
+    lastEmittedYaw = camCur.yaw
+    emit('compass-yaw', camCur.yaw)
+  }
 
-  stepWorldIntro(dt * 1000)
+  stepWorldIntro(rawDtMs)
   if (!still && props.mode === 'gedung') animateLivingCity(t)
 
   // Streetcars motion along Jalan Sultan Agung
@@ -4180,6 +4279,9 @@ function animate(nowMs: number) {
     })
   }
 
+  // Shadows: refresh while a scene settles, otherwise a few times per second (avatars bob, arms wave).
+  shadowFrame++
+  if (worldIntroElapsed >= 0 || sceneTx || shadowFrame % 15 === 0) renderer.shadowMap.needsUpdate = true
   renderer.render(scene, camera)
   updateProjectedPins()
 }
@@ -4283,6 +4385,7 @@ function onVisibilityChange() {
     cancelAnimationFrame(rafId)
     rafId = 0
   } else if (!rafId && renderer) {
+    lastFrameMs = 0
     rafId = requestAnimationFrame(animate)
   }
 }
@@ -4296,8 +4399,9 @@ onMounted(() => {
       antialias: true,
       powerPreference: 'high-performance',
     })
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
     renderer.shadowMap.enabled = true
+    // The scene is mostly static: shadows are re-rendered on demand, not every frame.
+    renderer.shadowMap.autoUpdate = false
     renderer.shadowMap.type = THREE.PCFSoftShadowMap
     renderer.toneMapping = THREE.ACESFilmicToneMapping
     renderer.toneMappingExposure = 1.14
