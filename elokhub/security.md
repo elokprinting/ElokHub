@@ -25,16 +25,22 @@ Walaupun aplikasi ini ditujukan untuk acara internal perusahaan (~37 peserta & p
 
 ---
 
-## 3. Keamanan Presensi "1 QR untuk Semua" & Token Sesi Peserta
+## 3. Keamanan Presensi "QR Absen Dinamis", Kunci Nama & Token Sesi Peserta
 
-1. **Cryptographic Random `qr_token` (Token Sesi HP Peserta):**
-   - Begitu peserta memilih namanya dan mengonfirmasi hadir pada halaman QR Umum, server mengembalikan `qr_token` acak kriptografis (`crypto/rand`, 20 karakter URL-safe) yang disimpan di browser HP peserta untuk mengakses Kartu Akses, Kamera *Instan*, dan *Quiz* — **bukan** integer berurutan (`1, 2, 3`) di URL.
-2. **Pembatasan Data pada Endpoint Daftar Nama (`/api/public/participants/lookup`):**
-   - Endpoint pencarian nama peserta untuk halaman *Check-In* hanya mengembalikan `id`, `full_name`, `division`, dan status apakah sudah absen di sesi aktif.
-   - Endpoint lookup **dilarang keras** mengembalikan `qr_token`, `room_number`, pasangan kamar, atau catatan internal panitia.
-3. **Mitigasi Salah Klik Nama & Duplikasi Absen:**
-   - Menampilkan dialog konfirmasi eksplisit (*"Masuk & Absen sebagai [Nama]?"*) sebelum menyimpan sesi, dilengkapi tombol *"Bukan Saya / Ganti Peserta"* di perangkat peserta.
-   - Constraint database `UNIQUE(participant_id, session_code)` mencegah log ganda saat tombol tertekan dua kali, dan petugas LO memiliki kontrol penuh di `/admin/attendance` untuk membatalkan/mengoreksi status hadir dalam 1 klik.
+1. **QR Absen Dinamis (wajib scan di lokasi):**
+   - Panitia menampilkan QR di tablet/proyektor lewat halaman khusus panitia `/admin/qr-absen`. QR berisi `/checkin?k=<kode>`.
+   - Kode = HMAC-SHA256(`system_checkin_qr_secret`, nomor jendela waktu), dihitung ulang oleh server sehingga tidak ada kode yang disimpan. Kode berganti otomatis tiap `checkin_qr_rotate_minutes` (default **15 menit**, pilihan 10/15/20, batas 5–60).
+   - Kode yang baru kedaluwarsa masih diterima **2 menit** (masa tenggang) agar peserta yang scan tepat sebelum pergantian tetap bisa memilih nama.
+   - Tombol **Ganti QR Sekarang** mengganti secret sehingga semua kode lama (termasuk screenshot yang beredar di grup WA) langsung tidak berlaku.
+   - `POST /api/public/checkin/self` menolak (403) permintaan tanpa kode valid, baik absen pertama maupun absen sesi berikutnya. Secret QR tidak pernah dikirim ke browser (dikecualikan dari `getSettingsMap`).
+2. **Sesi ditentukan server:** sesi yang dicatat selalu `active_checkin_session` yang dipilih panitia. Nilai `session_code` dari browser diabaikan.
+3. **Kunci Nama ke Satu HP (`participants.device_bound_at`):**
+   - Begitu nama dipilih dari daftar (atau link pribadi `/p/<token>` dibuka), nama itu terkunci permanen. HP lain yang memilih nama yang sama ditolak (409), di sesi mana pun. `UPDATE ... WHERE device_bound_at = ''` membuat dua HP yang berebut satu nama tetap aman.
+   - HP yang sudah memegang token cukup scan QR lalu ketuk **Absen Sekarang** (check-in memakai `qr_token`).
+   - **Pindah Perangkat** (Admin → Presensi → ikon QR): server menerbitkan `qr_token` baru, HP lama langsung tidak berlaku, langganan push HP lama dihapus, dan LO menunjukkan QR pribadi baru ke peserta.
+4. **Cryptographic Random `qr_token`:** token sesi peserta adalah string acak kriptografis (`crypto/rand`, 20 karakter), bukan integer berurutan.
+5. **Pembatasan Data Endpoint Daftar Nama (`/api/public/participants/lookup`):** hanya mengembalikan `id`, `full_name`, `division`, status hadir, dan `device_bound`. Dilarang mengembalikan `qr_token`, `room_number`, pasangan kamar, atau catatan internal panitia.
+6. **Rate Limit:** check-in dibatasi 60 percobaan/menit per IP (longgar karena seluruh peserta di Wi-Fi hotel bisa berbagi satu IP publik). Constraint `UNIQUE(participant_id, session_code)` mencegah log ganda, dan LO tetap bisa mengoreksi kehadiran manual di `/admin`.
 
 ---
 
@@ -68,6 +74,7 @@ Walaupun aplikasi ini ditujukan untuk acara internal perusahaan (~37 peserta & p
 4. **Kontrol Unggah Kamera *Instan Baru* & Moderasi Layar Proyektor (`/wall`):**
    - Endpoint `POST /api/public/photos/instan` mewajibkan `qr_token` peserta yang valid (hanya peserta terdaftar yang dapat mengirim jepretan *Instan* ke feed acara), aktif bila `allow_participant_photo_upload == "true"`, dan dibatasi *Rate Limiter* (maks. 12 jepretan / 5 menit per peserta).
    - Teks *caption* foto & teks *Kartu Resolusi 2027* wajib dipangkas panjangnya (maks. 80 karakter untuk *caption*, maks. 240 karakter untuk resolusi) serta di-*escape* dari tag HTML untuk mencegah **XSS** pada layar proyektor `/wall`.
+   - **Hapus Foto oleh Peserta & Sampah:** peserta dapat menghapus foto Instan miliknya sendiri (`POST /api/public/photos/:id/trash`, server mencocokkan `qr_token` dengan pemilik foto). Foto yang dihapus peserta maupun panitia masuk **Sampah** (`photos.deleted_at`): hilang dari Galeri, `/wall`, reaksi, dan export, tetapi filenya tetap di server dan bisa **Dipulihkan**. Hapus permanen (file ikut terhapus) hanya oleh panitia dan hanya dari Sampah.
    - Sediakan sakelar moderasi (`is_approved`) & tombol **Hide Instant** 1-klik di panel Admin (yang langsung mengirim sinyal SSE `photo_moderated`) agar operator dapat menarik foto salah jepret dari layar proyektor dalam hitungan milidetik.
 5. **CORS Aman untuk HTML5 Canvas Photobooth:**
    - Route statis `/uploads/photos/*` menyertakan header CORS bersih khusus pembacaan `GET` aset gambar publik tanpa kredensial cookie agar `<canvas>` di Vue 3 dapat mengekspor PNG *Photobooth Strip* tanpa memicu *Cross-Origin Tainted Canvas Error*.

@@ -36,6 +36,9 @@ type ParticipantLookupItem struct {
 	RoleTitle        string `json:"role_title"`
 	MorningCheckedIn bool   `json:"morning_checked_in"`
 	NightCheckedIn   bool   `json:"night_checked_in"`
+	// DeviceBound: the name is already registered on a phone and cannot be
+	// claimed from the public list any more (LO can move it to a new device).
+	DeviceBound bool `json:"device_bound"`
 }
 
 type Attendance struct {
@@ -107,6 +110,8 @@ type Photo struct {
 	Reactions        map[string]int `json:"reactions,omitempty"`
 	MyReaction       string         `json:"my_reaction,omitempty"`
 	CreatedAt        string         `json:"created_at"`
+	DeletedAt        string         `json:"deleted_at,omitempty"`
+	DeletedBy        string         `json:"deleted_by,omitempty"`
 }
 
 type ParticipantNote struct {

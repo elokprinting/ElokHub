@@ -308,10 +308,10 @@ async function savePhotoEdit() {
 }
 
 async function removePhoto(ph: any) {
-  if (!confirm(`Hapus permanen foto oleh ${ph.uploader_name}?`)) return
+  if (!confirm(`Pindahkan foto oleh ${ph.uploader_name} ke Sampah?\n\nFoto bisa dipulihkan dari Admin → Dokumentasi → Sampah.`)) return
   try {
     await adminStore.deletePhotoAdmin(ph.id)
-    notify('Foto dihapus permanen')
+    notify('Foto dipindahkan ke Sampah')
   } catch (e: any) {
     notify(e.message || 'Gagal menghapus foto', true)
   }

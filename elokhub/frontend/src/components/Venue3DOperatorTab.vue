@@ -61,7 +61,7 @@ const form = ref<{
   name: '',
   source_type: 'TEMPLATE',
   layout_type: 'ushape',
-  seat_capacity: 37,
+  seat_capacity: 28,
   floor_label: 'Lantai 2',
   model_url: '',
   photo_url: '',
@@ -268,7 +268,7 @@ function openCreateForm() {
     name: '',
     source_type: 'TEMPLATE',
     layout_type: 'ushape',
-    seat_capacity: 37,
+    seat_capacity: 28,
     floor_label: 'Lantai 2',
     model_url: '',
     photo_url: '',
@@ -556,6 +556,7 @@ onMounted(async () => {
             max="500"
             class="w-full p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2] font-bold"
           />
+          <p class="mt-1 text-[10px] text-[#6B5B7B]">Denah 3D menggambar maks. 48 kursi (U-shape maks. 41).</p>
         </div>
       </div>
 

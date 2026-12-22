@@ -1,7 +1,14 @@
+<script lang="ts">
+/** Pin id of the participant's own avatar in Gedung mode; the parent opens Kit mode for it. */
+export const AVATAR_PIN_ID = 'BLD_ME'
+</script>
+
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { useTheme, type ElokTheme } from '../composables/useTheme'
 import type { PublicVenue3DPayload, VenueHotelRoom, VenueKitPart } from '../types/elok'
 import { PhLockKey, PhStar, PhCube } from '@phosphor-icons/vue'
@@ -42,6 +49,8 @@ const props = withDefaults(
     autoRotate?: boolean
     hidePins?: boolean
     theme?: ElokTheme
+    /** Logged-in participant's name; shows their personal avatar (Gedung entrance + Kit). */
+    avatarName?: string
   }>(),
   {
     floor: 2,
@@ -57,6 +66,7 @@ const props = withDefaults(
     autoRotate: false,
     hidePins: false,
     theme: undefined,
+    avatarName: '',
   }
 )
 
@@ -77,6 +87,31 @@ const hoverPos = ref({ x: 0, y: 0 })
 const glbLoading = ref(false)
 const webglUnsupported = ref(false)
 const hoverImgBroken = ref(false)
+const prefersReducedMotion = ref(false)
+
+const canvasLabel = computed(() => {
+  switch (props.mode) {
+    case 'gedung':
+      return 'Denah 3D gedung hotel: tower kamar, ballroom lantai 2, ruang makan lantai 1, dan parkir basement'
+    case 'ballroom': {
+      const space = props.venueData?.active_space
+      const seats = space?.source_type === 'GLB' && space.model_url ? null : resolveSeatCount()
+      return seats
+        ? `Denah 3D ballroom dengan ${seats} kursi peserta dan 2 layar proyektor`
+        : 'Denah 3D ballroom'
+    }
+    case 'makan':
+      return 'Denah 3D ruang makan dan buffet'
+    case 'parkir':
+      return 'Denah 3D parkir basement'
+    case 'kamar':
+      return 'Denah 3D lantai kamar hotel'
+    default:
+      return props.avatarName
+        ? `Avatar 3D ${props.avatarName} dengan Starting Kit`
+        : 'Avatar 3D dengan Starting Kit'
+  }
+})
 
 const OUTFIT_THEMES: Record<
   KitOutfitKey,
@@ -140,8 +175,8 @@ function getPitchBounds(m: KestrelMode): [number, number] {
 }
 
 function getDistBounds(m: KestrelMode): [number, number] {
-  if (m === 'kit') return [4.2, 10.5]
-  if (m === 'gedung') return [17.0, 56.0]
+  if (m === 'kit') return [4.2, 14.0]
+  if (m === 'gedung') return [17.0, 64.0]
   if (m === 'ballroom' || m === 'makan' || m === 'parkir') return [10.5, 34.0]
   return [9.5, 30.0]
 }
@@ -180,14 +215,14 @@ function resetCameraToFront() {
         tz: 3.2,
       })
     } else {
-      // Full 12-story Aston Jambi Tower + Basement cutaway framing
+      // Full tower framing, pulled back so the lobby entrance (and the participant's avatar) clears the bottom dock
       Object.assign(camTarget, {
         yaw: 0.38,
         pitch: 0.21,
-        dist: isPortrait ? 45.0 : 35.5,
+        dist: isPortrait ? 54.0 : 42.0,
         tx: 0,
-        ty: isPortrait ? 8.6 : 8.4,
-        tz: 0,
+        ty: isPortrait ? 7.2 : 7.6,
+        tz: 2.0,
       })
     }
   } else if (props.mode === 'ballroom' || props.mode === 'makan' || props.mode === 'parkir') {
@@ -212,9 +247,10 @@ function resetCameraToFront() {
     Object.assign(camTarget, {
       yaw: 0.0,
       pitch: 0.15,
-      dist: isPortrait ? 7.0 : 5.9,
+      // Portrait: pull back and aim low so avatar + starter pack sit above the kit panel.
+      dist: isPortrait ? 12.5 : 7.0,
       tx: 0,
-      ty: 1.48,
+      ty: isPortrait ? 1.05 : 1.62,
       tz: 0,
     })
   }
@@ -233,6 +269,43 @@ let warmFillLight: THREE.PointLight | null = null
 let purpleRimLight: THREE.PointLight | null = null
 let starsPoints: THREE.Points | null = null
 let rafId = 0
+let lastFrameMs = 0
+
+// Rendering budget: device pixel ratio capped at 1.5 and ~2.6 MP total, then scaled down
+// further on devices that cannot hold the frame rate.
+const MAX_PIXEL_RATIO = 1.5
+const MAX_CANVAS_PIXELS = 2_600_000
+let qualityScale = 1
+let perfWindow = { frames: 0, slow: 0 }
+let shadowFrame = 0
+
+function targetPixelRatio(w: number, h: number): number {
+  const dpr = Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO)
+  const byPixels = Math.sqrt(MAX_CANVAS_PIXELS / Math.max(1, w * h))
+  return Math.max(0.6, Math.min(dpr, byPixels) * qualityScale)
+}
+
+function applyRenderSize() {
+  if (!containerRef.value || !renderer) return
+  const w = containerRef.value.clientWidth || window.innerWidth
+  const h = containerRef.value.clientHeight || window.innerHeight
+  renderer.setPixelRatio(targetPixelRatio(w, h))
+  renderer.setSize(w, h, false)
+}
+
+// Every ~2 s: drop resolution if most frames were slow, restore it when there is headroom.
+function adaptQuality(dt: number) {
+  if (sceneTx || worldIntroElapsed >= 0) return
+  perfWindow.frames++
+  if (dt > 1 / 40) perfWindow.slow++
+  if (perfWindow.frames < 120) return
+  const slowShare = perfWindow.slow / perfWindow.frames
+  const prev = qualityScale
+  if (slowShare > 0.5) qualityScale = Math.max(0.55, qualityScale - 0.15)
+  else if (slowShare < 0.05) qualityScale = Math.min(1, qualityScale + 0.1)
+  perfWindow = { frames: 0, slow: 0 }
+  if (qualityScale !== prev) applyRenderSize()
+}
 let clockStart = performance.now()
 let waveUntilMs = 0
 let glbLoadToken = 0
@@ -461,6 +534,144 @@ interface RobloxBuildOpts {
   alwaysWave?: boolean
   registerHighlight?: boolean
   phase?: number
+  /** Participant name: printed on the ID card and shown as a floating name tag. */
+  name?: string
+  nameTag?: boolean
+}
+
+const HAIR_PALETTE = [0x261815, 0x3b2314, 0x111827, 0x5b3a29, 0x1f1b2e]
+
+function hashName(name: string): number {
+  let h = 0
+  for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) >>> 0
+  return h
+}
+
+function shortDisplayName(name: string, maxLen = 18): string {
+  const words = name.trim().split(/\s+/).filter(Boolean)
+  let out = ''
+  for (const w of words) {
+    const next = out ? `${out} ${w}` : w
+    if (next.length > maxLen) break
+    out = next
+  }
+  return out || name.trim().slice(0, maxLen)
+}
+
+function firstName(name: string): string {
+  const words = name
+    .trim()
+    .split(/\s+/)
+    .filter((w) => w.replace(/[^A-Za-z]/g, '').length > 2)
+  return (words[0] || name.trim().split(/\s+/)[0] || 'Saya').slice(0, 12)
+}
+
+function createAvatarFaceTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas')
+  c.width = 128
+  c.height = 128
+  const ctx = c.getContext('2d')
+  if (ctx) {
+    ctx.fillStyle = '#111827'
+    for (const ex of [40, 88]) {
+      ctx.beginPath()
+      ctx.ellipse(ex, 52, 9, 13, 0, 0, Math.PI * 2)
+      ctx.fill()
+    }
+    ctx.fillStyle = '#ffffff'
+    for (const ex of [43, 91]) {
+      ctx.beginPath()
+      ctx.arc(ex, 47, 3.4, 0, Math.PI * 2)
+      ctx.fill()
+    }
+    ctx.strokeStyle = '#111827'
+    ctx.lineWidth = 6
+    ctx.lineCap = 'round'
+    ctx.beginPath()
+    ctx.arc(64, 74, 22, 0.18 * Math.PI, 0.82 * Math.PI)
+    ctx.stroke()
+    ctx.fillStyle = 'rgba(244, 114, 182, 0.35)'
+    for (const cx of [24, 104]) {
+      ctx.beginPath()
+      ctx.ellipse(cx, 78, 10, 6, 0, 0, Math.PI * 2)
+      ctx.fill()
+    }
+  }
+  const tex = new THREE.CanvasTexture(c)
+  tex.colorSpace = THREE.SRGBColorSpace
+  return tex
+}
+
+function createIdCardTexture(name: string): THREE.CanvasTexture {
+  const c = document.createElement('canvas')
+  c.width = 256
+  c.height = 320
+  const ctx = c.getContext('2d')
+  if (ctx) {
+    ctx.fillStyle = '#ffffff'
+    ctx.fillRect(0, 0, c.width, c.height)
+    ctx.fillStyle = '#661190'
+    ctx.fillRect(0, 0, c.width, 92)
+    ctx.fillStyle = '#FFCB80'
+    ctx.fillRect(0, 92, c.width, 10)
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.fillStyle = '#ffffff'
+    ctx.font = '900 40px Inter, system-ui, sans-serif'
+    ctx.fillText('ELOK 2027', c.width / 2, 48)
+
+    ctx.fillStyle = '#ede9fe'
+    ctx.beginPath()
+    ctx.arc(c.width / 2, 160, 40, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.fillStyle = '#661190'
+    ctx.font = '900 40px Inter, system-ui, sans-serif'
+    ctx.fillText(firstName(name).charAt(0).toUpperCase(), c.width / 2, 162)
+
+    ctx.fillStyle = '#111827'
+    let size = 34
+    const label = shortDisplayName(name, 16)
+    do {
+      ctx.font = `900 ${size}px Inter, system-ui, sans-serif`
+      size -= 2
+    } while (ctx.measureText(label).width > c.width - 24 && size > 16)
+    ctx.fillText(label, c.width / 2, 238)
+    ctx.fillStyle = '#661190'
+    ctx.font = '800 22px Inter, system-ui, sans-serif'
+    ctx.fillText('PESERTA', c.width / 2, 282)
+  }
+  const tex = new THREE.CanvasTexture(c)
+  tex.colorSpace = THREE.SRGBColorSpace
+  return tex
+}
+
+function createNameTagSprite(name: string): THREE.Sprite {
+  const c = document.createElement('canvas')
+  c.width = 512
+  c.height = 112
+  const ctx = c.getContext('2d')
+  const label = shortDisplayName(name, 20)
+  if (ctx) {
+    ctx.font = '800 52px Inter, system-ui, sans-serif'
+    const textW = Math.min(c.width - 16, ctx.measureText(label).width + 56)
+    const x = (c.width - textW) / 2
+    ctx.fillStyle = 'rgba(10, 13, 20, 0.62)'
+    ctx.beginPath()
+    ctx.roundRect(x, 10, textW, 92, 46)
+    ctx.fill()
+    ctx.fillStyle = '#ffffff'
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.fillText(label, c.width / 2, 58, c.width - 40)
+  }
+  const tex = new THREE.CanvasTexture(c)
+  tex.colorSpace = THREE.SRGBColorSpace
+  const sprite = new THREE.Sprite(
+    new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, toneMapped: false })
+  )
+  sprite.scale.set(2.3, 0.5, 1)
+  sprite.renderOrder = 5
+  return sprite
 }
 
 function createRobloxCharacter(opts: RobloxBuildOpts): THREE.Group {
@@ -468,9 +679,10 @@ function createRobloxCharacter(opts: RobloxBuildOpts): THREE.Group {
   const root = new THREE.Group()
   root.scale.setScalar(s)
 
+  const hairHex = opts.hair ?? (opts.name ? HAIR_PALETTE[hashName(opts.name) % HAIR_PALETTE.length] : 0x261815)
   const skinMat = new THREE.MeshStandardMaterial({ color: opts.skin ?? 0xf4c79b, roughness: 0.55 })
   const hairMat = new THREE.MeshStandardMaterial({
-    color: opts.hasCap ? 0x661190 : (opts.hair ?? 0x261815),
+    color: opts.hasCap ? 0x661190 : hairHex,
     roughness: 0.6,
   })
   const shirtMat = new THREE.MeshStandardMaterial({ color: opts.shirt, roughness: 0.5 })
@@ -488,8 +700,11 @@ function createRobloxCharacter(opts: RobloxBuildOpts): THREE.Group {
     emissive: 0xffcb80,
     emissiveIntensity: 0.25,
   })
+  const cardTex = opts.name ? createIdCardTexture(opts.name) : null
   const idCardMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
+    map: cardTex,
+    emissiveMap: cardTex,
     roughness: 0.25,
     emissive: 0xffffff,
     emissiveIntensity: 0.22,
@@ -504,21 +719,24 @@ function createRobloxCharacter(opts: RobloxBuildOpts): THREE.Group {
     kitHighlightMeshes.bag.push(bagMat)
   }
 
+  // Soft-edged blocks give the toy-figure look.
+  const block = (w: number, h: number, d: number, r = 0.06) => new RoundedBoxGeometry(w, h, d, 2, r)
+
   // Legs & Shoes
   for (const side of [-0.23, 0.23]) {
-    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.84, 0.4), pantsMat)
+    const leg = new THREE.Mesh(block(0.42, 0.86, 0.42), pantsMat)
     leg.position.set(side, 0.56, 0)
     leg.castShadow = true
     root.add(leg)
 
-    const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.22, 0.52), shoesMat)
+    const shoe = new THREE.Mesh(block(0.44, 0.22, 0.54, 0.07), shoesMat)
     shoe.position.set(side, 0.11, 0.05)
     shoe.castShadow = true
     root.add(shoe)
   }
 
   // Blocky Torso
-  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.94, 1.04, 0.48), shirtMat)
+  const torso = new THREE.Mesh(block(0.96, 1.06, 0.5, 0.08), shirtMat)
   torso.position.set(0, 1.5, 0)
   torso.castShadow = true
   root.add(torso)
@@ -530,79 +748,94 @@ function createRobloxCharacter(opts: RobloxBuildOpts): THREE.Group {
 
   // Lanyard & ID Card Badge
   const strapL = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.52, 0.03), lanyardStrapMat)
-  strapL.position.set(-0.1, 1.72, 0.255)
+  strapL.position.set(-0.1, 1.72, 0.265)
   strapL.rotation.z = 0.16
   root.add(strapL)
 
   const strapR = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.52, 0.03), lanyardStrapMat)
-  strapR.position.set(0.1, 1.72, 0.255)
+  strapR.position.set(0.1, 1.72, 0.265)
   strapR.rotation.z = -0.16
   root.add(strapR)
 
-  const badge = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.3, 0.04), idCardMat)
-  badge.position.set(0, 1.32, 0.265)
+  const badge = new THREE.Mesh(
+    opts.name ? new THREE.BoxGeometry(0.32, 0.4, 0.03) : new THREE.BoxGeometry(0.25, 0.3, 0.04),
+    idCardMat
+  )
+  badge.position.set(0, opts.name ? 1.28 : 1.32, 0.275)
   root.add(badge)
 
   // Backpack / Kit Bag
   if (opts.hasBag) {
-    const bag = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.78, 0.28), bagMat)
-    bag.position.set(0, 1.5, -0.37)
+    const bag = new THREE.Mesh(block(0.68, 0.78, 0.28, 0.07), bagMat)
+    bag.position.set(0, 1.5, -0.38)
     bag.castShadow = true
     root.add(bag)
+    const bagFlap = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.06, 0.02), trimMat)
+    bagFlap.position.set(0, 1.62, -0.53)
+    root.add(bagFlap)
   }
 
   // Left Arm
-  const leftArm = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.94, 0.38), shirtMat)
-  leftArm.position.set(-0.68, 1.48, 0)
+  const leftArm = new THREE.Mesh(block(0.38, 0.94, 0.4), shirtMat)
+  leftArm.position.set(-0.69, 1.48, 0)
   leftArm.castShadow = true
   root.add(leftArm)
 
-  const leftHand = new THREE.Mesh(new THREE.BoxGeometry(0.33, 0.22, 0.35), skinMat)
-  leftHand.position.set(-0.68, 0.93, 0)
+  const leftHand = new THREE.Mesh(block(0.34, 0.22, 0.36, 0.07), skinMat)
+  leftHand.position.set(-0.69, 0.93, 0)
   root.add(leftHand)
 
   // Right Arm pivoted at shoulder
   const rightShoulder = new THREE.Group()
-  rightShoulder.position.set(0.68, 1.92, 0)
-  const rightArm = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.94, 0.38), shirtMat)
+  rightShoulder.position.set(0.69, 1.92, 0)
+  const rightArm = new THREE.Mesh(block(0.38, 0.94, 0.4), shirtMat)
   rightArm.position.set(0, -0.44, 0)
   rightArm.castShadow = true
   rightShoulder.add(rightArm)
 
-  const rightHand = new THREE.Mesh(new THREE.BoxGeometry(0.33, 0.22, 0.35), skinMat)
+  const rightHand = new THREE.Mesh(block(0.34, 0.22, 0.36, 0.07), skinMat)
   rightHand.position.set(0, -0.99, 0)
   rightShoulder.add(rightHand)
   root.add(rightShoulder)
 
   wavingArms.push({ pivot: rightShoulder, alwaysWave: Boolean(opts.alwaysWave) })
 
-  // Head + Friendly Face + Hair / Baseball Cap
-  const head = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.66, 0.66), skinMat)
-  head.position.set(0, 2.38, 0)
+  // Rounded head with a printed face decal, like a classic block avatar.
+  const head = new THREE.Mesh(block(0.72, 0.7, 0.7, 0.16), skinMat)
+  head.position.set(0, 2.39, 0)
   head.castShadow = true
   root.add(head)
 
-  const eyeMat = new THREE.MeshBasicMaterial({ color: 0x111827 })
-  for (const ex of [-0.15, 0.15]) {
-    const eye = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.12, 0.03), eyeMat)
-    eye.position.set(ex, 2.42, 0.335)
-    root.add(eye)
-  }
-  const smile = new THREE.Mesh(
-    new THREE.BoxGeometry(0.22, 0.05, 0.03),
-    new THREE.MeshBasicMaterial({ color: 0x7c2d12 })
+  const face = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.56, 0.56),
+    new THREE.MeshBasicMaterial({ map: createAvatarFaceTexture(), transparent: true, depthWrite: false })
   )
-  smile.position.set(0, 2.23, 0.335)
-  root.add(smile)
+  face.position.set(0, 2.36, 0.356)
+  root.add(face)
 
-  const hairTop = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.23, 0.72), hairMat)
-  hairTop.position.set(0, 2.74, -0.02)
+  const hairTop = new THREE.Mesh(block(0.78, 0.22, 0.76, 0.08), hairMat)
+  hairTop.position.set(0, 2.78, -0.02)
   root.add(hairTop)
 
   if (opts.hasCap) {
-    const visor = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.07, 0.3), trimMat)
-    visor.position.set(0, 2.65, 0.42)
+    const visor = new THREE.Mesh(block(0.68, 0.07, 0.32, 0.03), trimMat)
+    visor.position.set(0, 2.7, 0.44)
     root.add(visor)
+  } else {
+    const fringe = new THREE.Mesh(block(0.78, 0.16, 0.14, 0.05), hairMat)
+    fringe.position.set(-0.04, 2.66, 0.32)
+    fringe.rotation.z = 0.06
+    root.add(fringe)
+    const back = new THREE.Mesh(block(0.78, 0.42, 0.14, 0.05), hairMat)
+    back.position.set(0, 2.52, -0.34)
+    root.add(back)
+  }
+
+  if (opts.name && opts.nameTag) {
+    const tag = createNameTagSprite(opts.name)
+    tag.position.set(0, 3.3, 0)
+    tag.scale.multiplyScalar(1 / s)
+    root.add(tag)
   }
 
   return root
@@ -659,6 +892,416 @@ function createTreeCluster(x: number, z: number, scale = 1): THREE.Group {
   crown.castShadow = true
   g.add(crown)
   return g
+}
+
+// =============================================================================
+// LIVING CITY AROUND THE HOTEL: lit window grids, rooftops, shophouses, signs.
+// Built from merged geometry (one draw call per material) so it stays cheap.
+// =============================================================================
+// Where the logged-in participant's avatar stands: just outside the canopy, facing the street.
+const AVATAR_LOBBY = { x: 0, y: 0.13, z: 10.45 }
+
+type CityStyle = 'office' | 'apartment' | 'ruko'
+
+interface CitySpec {
+  x: number
+  z: number
+  w: number
+  h: number
+  d: number
+  style: CityStyle
+  /** +1: front faces +Z (toward the avenue), -1: faces -Z (toward the hotel). */
+  facing: 1 | -1
+  sign?: string
+  billboard?: boolean
+}
+
+// Neighbourhood layout: stays off the hotel plot (|x| < 12.3, -8.4 < z < 10.4) and the avenue.
+const CITY_SPECS: CitySpec[] = [
+  { x: -19.5, z: -3.0, w: 7.2, h: 9.6, d: 10.0, style: 'office', facing: 1, billboard: true },
+  { x: -19.0, z: 7.4, w: 6.2, h: 4.6, d: 6.0, style: 'apartment', facing: 1 },
+  { x: 19.5, z: -3.5, w: 7.4, h: 9.0, d: 10.0, style: 'office', facing: 1 },
+  { x: 19.2, z: 7.2, w: 6.0, h: 5.4, d: 6.0, style: 'apartment', facing: 1 },
+  { x: -9.0, z: -14.5, w: 9.0, h: 7.6, d: 6.6, style: 'apartment', facing: 1 },
+  { x: 8.5, z: -15.0, w: 10.0, h: 12.4, d: 6.6, style: 'office', facing: 1 },
+  { x: -23.5, z: -15.5, w: 6.0, h: 5.6, d: 6.0, style: 'apartment', facing: 1 },
+  { x: 23.0, z: -15.0, w: 6.4, h: 7.8, d: 6.0, style: 'office', facing: 1 },
+  { x: 0.0, z: -22.5, w: 12.0, h: 6.2, d: 5.0, style: 'apartment', facing: 1 },
+  // Shophouses (ruko) across the avenue, shopfronts facing the hotel.
+  { x: -21.0, z: 21.5, w: 6.4, h: 3.4, d: 4.6, style: 'ruko', facing: -1, sign: 'PEMPEK' },
+  { x: -13.6, z: 21.5, w: 6.4, h: 3.0, d: 4.6, style: 'ruko', facing: -1, sign: 'KOPI 24' },
+  { x: -6.2, z: 21.5, w: 6.0, h: 3.4, d: 4.6, style: 'ruko', facing: -1, sign: 'APOTEK' },
+  { x: 6.2, z: 21.5, w: 6.0, h: 3.0, d: 4.6, style: 'ruko', facing: -1, sign: 'BAKERY' },
+  { x: 13.6, z: 21.5, w: 6.4, h: 3.4, d: 4.6, style: 'ruko', facing: -1, sign: 'MINIMARKET' },
+  { x: 21.0, z: 21.5, w: 6.4, h: 3.0, d: 4.6, style: 'ruko', facing: -1, sign: 'TEKWAN' },
+]
+
+const RUKO_COLORS = [0xf2c18d, 0x9fd4c7, 0xe8a5a0, 0xc7b8ea, 0xf4dd8f, 0xa9c9ee]
+const RUKO_ACCENTS = ['#b91c1c', '#0f766e', '#1d4ed8', '#a16207', '#7e22ce', '#be123c']
+
+// Window lights that switch on and off at random, like people moving between rooms.
+let cityFlicker: { mesh: THREE.InstancedMesh; lit: boolean[]; nextAt: number } | null = null
+let cityBlinkMats: THREE.MeshBasicMaterial[] = []
+let cityNeonMats: THREE.MeshBasicMaterial[] = []
+
+function seededRandom(seed: number): () => number {
+  let a = seed >>> 0
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0
+    let t = a
+    t = Math.imul(t ^ (t >>> 15), t | 1)
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+// One window tile = 4 columns x 4 floors; UVs repeat it across each facade.
+function createCityWindowTexture(style: CityStyle, seed: number): THREE.CanvasTexture {
+  const isDay = isLightMode.value
+  const rand = seededRandom(seed)
+  const c = document.createElement('canvas')
+  c.width = 256
+  c.height = 256
+  const ctx = c.getContext('2d')
+  if (ctx) {
+    const wallDay = style === 'office' ? '#9fb3c8' : '#d6d0c4'
+    const wallNight = style === 'office' ? '#121a2c' : '#1c1a2a'
+    ctx.fillStyle = isDay ? wallDay : wallNight
+    ctx.fillRect(0, 0, 256, 256)
+    const cell = 64
+    for (let row = 0; row < 4; row++) {
+      for (let col = 0; col < 4; col++) {
+        const x = col * cell
+        const y = row * cell
+        const pad = style === 'office' ? 6 : 14
+        const wx = x + pad
+        const wy = y + (style === 'office' ? 8 : 14)
+        const ww = cell - pad * 2
+        const wh = cell - (style === 'office' ? 16 : 26)
+        if (isDay) {
+          const g = ctx.createLinearGradient(wx, wy, wx + ww, wy + wh)
+          g.addColorStop(0, '#bfe3ff')
+          g.addColorStop(1, style === 'office' ? '#3b6ea8' : '#5b7fa6')
+          ctx.fillStyle = g
+        } else {
+          const r = rand()
+          ctx.fillStyle =
+            r < 0.3 ? '#f5c77e' : r < 0.36 ? '#f3e3c3' : r < 0.42 ? '#8fb8ff' : r < 0.47 ? '#e9965a' : '#18213a'
+        }
+        ctx.fillRect(wx, wy, ww, wh)
+        if (style !== 'office') {
+          ctx.fillStyle = isDay ? '#a8a092' : '#2a2638'
+          ctx.fillRect(x + 8, y + cell - 10, cell - 16, 5)
+        }
+      }
+    }
+    if (style === 'office') {
+      ctx.fillStyle = isDay ? '#6b7f96' : '#0b1120'
+      for (let col = 0; col <= 4; col++) ctx.fillRect(col * cell - 3, 0, 6, 256)
+    }
+  }
+  const tex = new THREE.CanvasTexture(c)
+  tex.colorSpace = THREE.SRGBColorSpace
+  tex.wrapS = THREE.RepeatWrapping
+  tex.wrapT = THREE.RepeatWrapping
+  return tex
+}
+
+// All six shopfronts in one atlas texture (one row each), so they share a material.
+function createShopfrontAtlas(signs: string[]): THREE.CanvasTexture {
+  const isDay = isLightMode.value
+  const rowH = 192
+  const c = document.createElement('canvas')
+  c.width = 512
+  c.height = rowH * signs.length
+  const ctx = c.getContext('2d')
+  if (ctx) {
+    signs.forEach((sign, i) => {
+      const y0 = i * rowH
+      const accent = RUKO_ACCENTS[i % RUKO_ACCENTS.length]
+      ctx.fillStyle = isDay ? '#f1ece2' : '#18141f'
+      ctx.fillRect(0, y0, 512, rowH)
+      ctx.fillStyle = accent
+      ctx.fillRect(16, y0 + 10, 480, 54)
+      ctx.fillStyle = '#ffffff'
+      ctx.font = '900 38px Inter, system-ui, sans-serif'
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'middle'
+      ctx.fillText(sign, 256, y0 + 38, 460)
+      const g = ctx.createLinearGradient(0, y0 + 74, 0, y0 + rowH)
+      g.addColorStop(0, isDay ? '#cfe6f5' : '#ffe2a8')
+      g.addColorStop(1, isDay ? '#8fb3cc' : '#d98b3a')
+      ctx.fillStyle = g
+      ctx.fillRect(24, y0 + 78, 464, 110)
+      ctx.fillStyle = isDay ? 'rgba(30,41,59,0.35)' : 'rgba(60,30,10,0.45)'
+      for (let k = 0; k < 3; k++) ctx.fillRect(40, y0 + 96 + k * 28, 200, 6)
+      ctx.fillStyle = isDay ? 'rgba(30,41,59,0.55)' : 'rgba(40,20,10,0.7)'
+      for (const px of [300, 372]) {
+        ctx.beginPath()
+        ctx.arc(px, y0 + 128, 12, 0, Math.PI * 2)
+        ctx.fill()
+        ctx.fillRect(px - 13, y0 + 140, 26, 48)
+      }
+      ctx.fillStyle = isDay ? '#64748b' : '#0d0b12'
+      for (const mx of [24, 256, 484]) ctx.fillRect(mx - 2, y0 + 78, 4, 110)
+    })
+  }
+  const tex = new THREE.CanvasTexture(c)
+  tex.colorSpace = THREE.SRGBColorSpace
+  return tex
+}
+
+// BoxGeometry faces are ordered +X, -X, +Y, -Y, +Z, -Z with 4 vertices each.
+function facadeBoxGeometry(spec: CitySpec, wallUV: [number, number]): THREE.BufferGeometry {
+  const floorH = spec.style === 'office' ? 0.85 : 1.0
+  const colW = spec.style === 'office' ? 0.95 : 1.2
+  const geo = new THREE.BoxGeometry(spec.w, spec.h, spec.d)
+  const uv = geo.getAttribute('uv') as THREE.BufferAttribute
+  const repY = Math.max(1, spec.h / (4 * floorH))
+  for (let face = 0; face < 6; face++) {
+    const span = face < 2 ? spec.d : spec.w
+    for (let k = 0; k < 4; k++) {
+      const i = face * 4 + k
+      if (face === 2 || face === 3) {
+        // Roof and underside sample a single wall-coloured texel.
+        uv.setXY(i, wallUV[0], wallUV[1])
+      } else {
+        uv.setXY(i, uv.getX(i) * Math.max(1, span / (4 * colW)), uv.getY(i) * repY)
+      }
+    }
+  }
+  geo.translate(spec.x, spec.h / 2, spec.z)
+  return geo
+}
+
+function colorize(geo: THREE.BufferGeometry, hex: number): THREE.BufferGeometry {
+  const c = new THREE.Color(hex)
+  const count = geo.getAttribute('position').count
+  const arr = new Float32Array(count * 3)
+  for (let i = 0; i < count; i++) {
+    arr[i * 3] = c.r
+    arr[i * 3 + 1] = c.g
+    arr[i * 3 + 2] = c.b
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(arr, 3))
+  return geo
+}
+
+function addMerged(group: THREE.Group, geos: THREE.BufferGeometry[], mat: THREE.Material): THREE.Mesh | null {
+  if (geos.length === 0) {
+    mat.dispose()
+    return null
+  }
+  const merged = mergeGeometries(geos)
+  geos.forEach((g) => g.dispose())
+  const mesh = new THREE.Mesh(merged, mat)
+  mesh.receiveShadow = true
+  group.add(mesh)
+  return mesh
+}
+
+function buildLivingCity(group: THREE.Group) {
+  cityBlinkMats = []
+  cityNeonMats = []
+  cityFlicker = null
+  const isDay = isLightMode.value
+  const rand = seededRandom(2027)
+  const towers = CITY_SPECS.filter((s) => s.style !== 'ruko')
+  const rukos = CITY_SPECS.filter((s) => s.style === 'ruko')
+
+  // Facades: one textured mesh per style.
+  for (const style of ['office', 'apartment'] as const) {
+    const specs = towers.filter((s) => s.style === style)
+    const tex = createCityWindowTexture(style, style === 'office' ? 7 : 38)
+    const wallUV: [number, number] = style === 'office' ? [0.004, 0.5] : [0.02, 0.98]
+    addMerged(
+      group,
+      specs.map((s) => facadeBoxGeometry(s, wallUV)),
+      new THREE.MeshStandardMaterial({
+        map: tex,
+        emissive: 0xffffff,
+        emissiveMap: isDay ? null : tex,
+        emissiveIntensity: isDay ? 0 : 0.6,
+        roughness: style === 'office' ? 0.35 : 0.75,
+        metalness: style === 'office' ? 0.15 : 0,
+      })
+    )
+  }
+
+  // Street-level lobby bands, roof parapets, AC units, water tanks, masts.
+  const lobbies: THREE.BufferGeometry[] = []
+  const parapets: THREE.BufferGeometry[] = []
+  const acs: THREE.BufferGeometry[] = []
+  const tanks: THREE.BufferGeometry[] = []
+  const beacons: THREE.BufferGeometry[] = []
+  const flickerSlots: THREE.Matrix4[] = []
+  for (const s of towers) {
+    lobbies.push(new THREE.BoxGeometry(s.w + 0.06, 0.9, s.d + 0.06).translate(s.x, 0.45, s.z))
+    parapets.push(new THREE.BoxGeometry(s.w + 0.2, 0.22, s.d + 0.2).translate(s.x, s.h + 0.11, s.z))
+    const acCount = 1 + Math.floor(rand() * 3)
+    for (let i = 0; i < acCount; i++) {
+      acs.push(
+        new THREE.BoxGeometry(0.9, 0.5, 0.7).translate(
+          s.x + (rand() - 0.5) * (s.w - 1.6),
+          s.h + 0.25,
+          s.z + (rand() - 0.5) * (s.d - 1.6)
+        )
+      )
+    }
+    if (s.style === 'apartment' || rand() < 0.5) {
+      tanks.push(new THREE.CylinderGeometry(0.42, 0.42, 0.9, 12).translate(s.x - s.w / 2 + 1.0, s.h + 0.62, s.z - s.d / 2 + 1.0))
+    }
+    if (s.h > 7) {
+      parapets.push(new THREE.CylinderGeometry(0.04, 0.06, 2.2, 6).translate(s.x + s.w / 2 - 1.0, s.h + 1.1, s.z))
+      beacons.push(new THREE.SphereGeometry(0.1, 8, 6).translate(s.x + s.w / 2 - 1.0, s.h + 2.25, s.z))
+    }
+    if (!isDay) {
+      const floorH = s.style === 'office' ? 0.85 : 1.0
+      const colW = s.style === 'office' ? 0.95 : 1.2
+      const floors = Math.floor((s.h - 1.2) / floorH)
+      const cols = Math.floor(s.w / colW)
+      for (let i = 0; i < 4; i++) {
+        const fx = s.x - s.w / 2 + colW * (Math.floor(rand() * cols) + 0.5)
+        const fy = 1.2 + floorH * (Math.floor(rand() * floors) + 0.5)
+        flickerSlots.push(new THREE.Matrix4().makeTranslation(fx, fy, s.z + s.d / 2 + 0.03))
+      }
+    }
+  }
+  addMerged(
+    group,
+    lobbies,
+    new THREE.MeshStandardMaterial({
+      color: isDay ? 0x475569 : 0x2a1f12,
+      emissive: isDay ? 0x000000 : 0xffcb80,
+      emissiveIntensity: isDay ? 0 : 0.35,
+      roughness: 0.4,
+    })
+  )
+  const parapetMat = new THREE.MeshStandardMaterial({ color: isDay ? 0x64748b : 0x0c111d, roughness: 0.7 })
+  addMerged(group, parapets, parapetMat)
+  addMerged(group, acs, new THREE.MeshStandardMaterial({ color: isDay ? 0xe2e8f0 : 0x3a4357, roughness: 0.6 }))
+  addMerged(group, tanks, new THREE.MeshStandardMaterial({ color: isDay ? 0x60a5fa : 0x2b3a55, roughness: 0.5 }))
+  const beaconMat = new THREE.MeshBasicMaterial({ color: 0xff3b3b })
+  if (addMerged(group, beacons, beaconMat)) cityBlinkMats.push(beaconMat)
+
+  // Event billboard on the tower that asks for it.
+  const bb = towers.find((s) => s.billboard)
+  if (bb) {
+    const board = new THREE.Mesh(
+      new THREE.PlaneGeometry(5.2, 1.3),
+      new THREE.MeshBasicMaterial({
+        map: createSignBannerTexture('ELOK 2027', 'ANNUAL MEETING · XPANSION', '#2B0942', '#FFCB80'),
+        toneMapped: false,
+      })
+    )
+    board.position.set(bb.x, bb.h + 1.25, bb.z + bb.d / 2 - 0.6)
+    group.add(board)
+    const neonMat = new THREE.MeshBasicMaterial({ color: 0xc026d3 })
+    const neonGeos = [bb.h + 1.95, bb.h + 0.55].map((y) =>
+      new THREE.BoxGeometry(5.4, 0.08, 0.06).translate(bb.x, y, bb.z + bb.d / 2 - 0.6)
+    )
+    if (addMerged(group, neonGeos, neonMat)) cityNeonMats.push(neonMat)
+    addMerged(
+      group,
+      [-1.8, 1.8].map((lx) => new THREE.BoxGeometry(0.1, 0.7, 0.1).translate(bb.x + lx, bb.h + 0.35, bb.z + bb.d / 2 - 0.65)),
+      parapetMat.clone()
+    )
+  }
+
+  // Shophouses: walls and awnings use vertex colours, shopfronts share one atlas.
+  const rukoRoofMat = isDay ? 0x94a3b8 : 0x1a2132
+  const rukoBodies: THREE.BufferGeometry[] = []
+  const awnings: THREE.BufferGeometry[] = []
+  const shops: THREE.BufferGeometry[] = []
+  const uppers: THREE.BufferGeometry[] = []
+  rukos.forEach((s, i) => {
+    rukoBodies.push(colorize(new THREE.BoxGeometry(s.w, s.h, s.d).translate(s.x, s.h / 2, s.z), RUKO_COLORS[i % RUKO_COLORS.length]))
+    rukoBodies.push(colorize(new THREE.BoxGeometry(s.w + 0.1, 0.12, s.d + 0.1).translate(s.x, s.h + 0.06, s.z), rukoRoofMat))
+    const front = s.z + s.facing * (s.d / 2 + 0.02)
+    const turn = s.facing === 1 ? 0 : Math.PI
+
+    const shop = new THREE.PlaneGeometry(s.w - 0.4, 1.9)
+    const uv = shop.getAttribute('uv') as THREE.BufferAttribute
+    const n = rukos.length
+    for (let k = 0; k < uv.count; k++) uv.setY(k, (n - 1 - i + uv.getY(k)) / n)
+    shops.push(shop.rotateY(turn).translate(s.x, 1.05, front))
+
+    const awning = new THREE.BoxGeometry(s.w - 0.2, 0.08, 0.9)
+      .rotateX(s.facing * 0.18)
+      .translate(s.x, 2.05, s.z + s.facing * (s.d / 2 + 0.45))
+    awnings.push(colorize(awning, new THREE.Color(RUKO_ACCENTS[i % RUKO_ACCENTS.length]).getHex()))
+
+    const lit = isDay ? 0x93c5fd : rand() < 0.65 ? 0xffd38a : 0x1b2540
+    for (const wx of [-s.w / 4, s.w / 4]) {
+      uppers.push(colorize(new THREE.PlaneGeometry(1.4, 0.7).rotateY(turn).translate(s.x + wx, s.h - 0.75, front + s.facing * 0.01), lit))
+    }
+  })
+  addMerged(
+    group,
+    rukoBodies,
+    new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      roughness: 0.8,
+      emissive: isDay ? 0x000000 : 0x2a2030,
+      emissiveIntensity: isDay ? 0 : 0.4,
+    })
+  )
+  addMerged(group, awnings, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }))
+  addMerged(
+    group,
+    shops,
+    new THREE.MeshBasicMaterial({ map: createShopfrontAtlas(rukos.map((s) => s.sign || 'TOKO')), toneMapped: false })
+  )
+  addMerged(group, uppers, new THREE.MeshBasicMaterial({ vertexColors: true }))
+
+  // Sidewalk in front of the shophouses
+  const sidewalk = new THREE.Mesh(
+    new THREE.BoxGeometry(52, 0.1, 2.2),
+    new THREE.MeshStandardMaterial({ color: isDay ? 0xcbd5e1 : 0x1a2132, roughness: 0.85 })
+  )
+  sidewalk.position.set(0, 0.05, 18.2)
+  sidewalk.receiveShadow = true
+  group.add(sidewalk)
+
+  if (flickerSlots.length > 0) {
+    const mesh = new THREE.InstancedMesh(
+      new THREE.PlaneGeometry(0.9, 0.62),
+      new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }),
+      flickerSlots.length
+    )
+    const lit: boolean[] = []
+    const fr = seededRandom(4242)
+    flickerSlots.forEach((m, i) => {
+      mesh.setMatrixAt(i, m)
+      const on = fr() < 0.5
+      lit.push(on)
+      mesh.setColorAt(i, on ? FLICKER_WARM : FLICKER_DARK)
+    })
+    mesh.instanceMatrix.needsUpdate = true
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
+    mesh.computeBoundingSphere()
+    group.add(mesh)
+    cityFlicker = { mesh, lit, nextAt: 0 }
+  }
+}
+
+const FLICKER_WARM = new THREE.Color(0xffd38a)
+const FLICKER_DARK = new THREE.Color(0x1b2540)
+
+function animateLivingCity(t: number) {
+  // Aviation beacons blink; billboard neon breathes.
+  const beaconOn = t % 1.6 < 0.22
+  for (const m of cityBlinkMats) m.color.setHex(beaconOn ? 0xff3b3b : 0x3a0a0a)
+  const neon = 0.55 + 0.45 * Math.sin(t * 2.4)
+  for (const m of cityNeonMats) m.color.setRGB(0.75 * neon + 0.2, 0.15 * neon + 0.05, 0.83 * neon + 0.15)
+  if (cityFlicker && t >= cityFlicker.nextAt) {
+    const f = cityFlicker
+    const i = Math.floor(Math.random() * f.lit.length)
+    f.lit[i] = !f.lit[i]
+    f.mesh.setColorAt(i, f.lit[i] ? FLICKER_WARM : FLICKER_DARK)
+    if (f.mesh.instanceColor) f.mesh.instanceColor.needsUpdate = true
+    f.nextAt = t + 0.6 + Math.random() * 1.4
+  }
 }
 
 // =============================================================================
@@ -803,21 +1446,8 @@ function buildGedungScene(group: THREE.Group) {
     group.add(dash)
   }
 
-  // Surrounding Jambi Urban Silhouettes (lower than 12-floor Aston Tower!)
-  const cityMat = new THREE.MeshStandardMaterial({ color: isDay ? 0xcbd5e1 : 0x101727, roughness: 0.88 })
-  const cityBlocks: [number, number, number, number, number, number][] = [
-    [-19.5, 3.4, -3.0, 7.2, 6.8, 10.5],
-    [-19.0, 2.2, 7.5, 6.2, 4.4, 6.5],
-    [19.5, 4.0, -3.5, 7.4, 8.0, 10.5],
-    [19.2, 2.6, 7.2, 6.0, 5.2, 6.5],
-    [-9.0, 3.2, -14.5, 9.0, 6.4, 7.0],
-    [8.5, 4.2, -15.0, 10.0, 8.4, 7.0],
-  ]
-  cityBlocks.forEach(([x, y, z, sx, sy, sz]) => {
-    const blk = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), cityMat)
-    blk.position.set(x, y, z)
-    group.add(blk)
-  })
+  // Surrounding neighbourhood: lit offices, apartments and shophouses (all lower than the tower)
+  buildLivingCity(group)
 
   // Tropical Landscaping & Palm/Tree Planters around Plaza
   const planterCoords: [number, number][] = [
@@ -1167,12 +1797,55 @@ function buildGedungScene(group: THREE.Group) {
 
   // Animated Streetcars along Jalan Sultan Agung
   car1Group = buildCarMesh(0x1e293b, 0x334155, true)
+  car1Group.traverse((o) => (o.castShadow = false))
   car1Group.position.set(-10, 0.05, 13.3)
   group.add(car1Group)
 
   car2Group = buildCarMesh(0x0f172a, 0x1e293b, false)
+  car2Group.traverse((o) => (o.castShadow = false))
   car2Group.position.set(11, 0.05, 15.8)
   group.add(car2Group)
+
+  // Logged-in participant waits at the lobby entrance, at the end of a welcome carpet.
+  const myName = props.avatarName.trim()
+  if (myName) {
+    const meAvatar = createRobloxCharacter({
+      ...OUTFIT_THEMES[props.kitOutfit],
+      scale: 0.9,
+      alwaysWave: true,
+      name: myName,
+      phase: 0.6,
+    })
+    meAvatar.position.set(AVATAR_LOBBY.x, AVATAR_LOBBY.y, AVATAR_LOBBY.z)
+    meAvatar.rotation.y = 0.2
+    group.add(meAvatar)
+    bobbingAvatars.push({ group: meAvatar, baseY: AVATAR_LOBBY.y, phase: 0.6 })
+
+    const carpetLen = AVATAR_LOBBY.z - podD / 2 - 0.2
+    const carpet = new THREE.Mesh(
+      new THREE.BoxGeometry(1.7, 0.03, carpetLen),
+      new THREE.MeshStandardMaterial({ color: 0x661190, roughness: 0.8 })
+    )
+    carpet.position.set(AVATAR_LOBBY.x, 0.165, podD / 2 + 0.2 + carpetLen / 2)
+    carpet.receiveShadow = true
+    group.add(carpet)
+    for (const side of [-1, 1]) {
+      const edge = new THREE.Mesh(
+        new THREE.BoxGeometry(0.06, 0.035, carpetLen),
+        new THREE.MeshBasicMaterial({ color: 0xffcb80 })
+      )
+      edge.position.set(AVATAR_LOBBY.x + side * 0.85, 0.17, carpet.position.z)
+      group.add(edge)
+    }
+
+    const meRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.62, 0.78, 40),
+      new THREE.MeshBasicMaterial({ color: 0xffcb80, transparent: true, opacity: 0.85, depthWrite: false })
+    )
+    meRing.rotation.x = -Math.PI / 2
+    meRing.position.set(AVATAR_LOBBY.x, AVATAR_LOBBY.y + 0.06, AVATAR_LOBBY.z)
+    group.add(meRing)
+  }
 
   // Building Interactive Anchors: B1 Parkir, L1 Makan, L2 Ballroom, Putra (L4), Putri (L5)
   if (!props.hidePins) {
@@ -1244,6 +1917,21 @@ function buildGedungScene(group: THREE.Group) {
         wz: 4.1,
       },
     ]
+    if (myName) {
+      activeAnchors.push({
+        id: AVATAR_PIN_ID,
+        code: firstName(myName),
+        title: `${shortDisplayName(myName, 24)} (Anda)`,
+        sub: 'Lihat avatar & Starting Kit',
+        tag: 'AVATAR SAYA',
+        photoUrl: '',
+        isMine: true,
+        isLocked: false,
+        wx: AVATAR_LOBBY.x,
+        wy: AVATAR_LOBBY.y + 3.1,
+        wz: AVATAR_LOBBY.z,
+      })
+    }
   }
 }
 
@@ -1769,8 +2457,15 @@ function populateBallroomAnchorsAndAvatar(group: THREE.Group) {
         roughness: 0.25,
       })
     )
-    const offsetX = mineAnchor.wx >= 0 ? Math.min(5.2, mineAnchor.wx + 0.85) : Math.max(-5.2, mineAnchor.wx - 0.85)
-    ring.position.set(offsetX, 0.05, mineAnchor.wz)
+    // Stand beside the seat line: outside the arm for side tables, behind the head/back table otherwise.
+    const isCenterTable = Math.abs(mineAnchor.wx) < 2
+    const offsetX = isCenterTable
+      ? mineAnchor.wx
+      : mineAnchor.wx >= 0
+        ? Math.min(5.2, mineAnchor.wx + 0.85)
+        : Math.max(-5.2, mineAnchor.wx - 0.85)
+    const offsetZ = isCenterTable ? (mineAnchor.wz < 0 ? mineAnchor.wz - 1.75 : mineAnchor.wz + 1.4) : mineAnchor.wz
+    ring.position.set(offsetX, 0.05, offsetZ)
     group.add(ring)
 
     const outfit = OUTFIT_THEMES[props.kitOutfit]
@@ -1779,17 +2474,418 @@ function populateBallroomAnchorsAndAvatar(group: THREE.Group) {
       scale: 0.54,
       alwaysWave: true,
     })
-    miniAvatar.position.set(offsetX, 0.08, mineAnchor.wz)
-    miniAvatar.rotation.y = Math.atan2(-offsetX, -6 - mineAnchor.wz)
+    miniAvatar.position.set(offsetX, 0.08, offsetZ)
+    miniAvatar.rotation.y = Math.atan2(-offsetX, -offsetZ)
     group.add(miniAvatar)
     bobbingAvatars.push({ group: miniAvatar, baseY: 0.08, phase: 0 })
   }
+}
+
+// Ballroom seat plan: one slot per participant chair, driven by venue seat_capacity.
+interface SeatSlot {
+  x: number
+  z: number
+  /** Y rotation so the chair's front (local -Z) faces its table. */
+  rot: number
+  /** Distance from the chair to the notepad laid on the table in front of it. */
+  pad: number
+}
+
+const BALLROOM_DEFAULT_SEATS = 28
+const BALLROOM_MAX_SEATS = 48
+const USHAPE_MAX_SEATS = 41
+
+function resolveSeatCount(): number {
+  const raw = Number(props.venueData?.active_space?.seat_capacity)
+  if (!Number.isFinite(raw) || raw <= 0) return BALLROOM_DEFAULT_SEATS
+  return Math.min(BALLROOM_MAX_SEATS, Math.max(4, Math.round(raw)))
+}
+
+function faceToward(x: number, z: number, tx: number, tz: number): number {
+  return Math.atan2(-(tx - x), -(tz - z))
+}
+
+function spread(count: number, from: number, to: number): number[] {
+  if (count <= 0) return []
+  return Array.from({ length: count }, (_, i) => from + ((to - from) * (i + 0.5)) / count)
+}
+
+// U-shape: 3 seats behind the head table, the rest split along both arms, a few at the back table.
+function planUShapeSeats(total: number): SeatSlot[] {
+  const n = Math.min(total, USHAPE_MAX_SEATS)
+  const head = Math.min(3, n)
+  const rest = n - head
+  let back = rest >= 8 ? (rest % 2 === 0 ? 4 : 3) : 0
+  let sides = rest - back
+  if (sides > 32) {
+    back += sides - 32
+    sides = 32
+  }
+  const left = Math.ceil(sides / 2)
+  const right = sides - left
+  const seats: SeatSlot[] = []
+
+  const headXs = head === 1 ? [0] : spread(head, -1.58, 1.58)
+  headXs.forEach((x) => seats.push({ x, z: -5.25, rot: faceToward(x, -5.25, x, -4.35), pad: 0.62 }))
+
+  for (const [side, count] of [
+    [-1, left],
+    [1, right],
+  ] as const) {
+    spread(count, -4.6, 5.0).forEach((z) => {
+      const x = side * 3.12
+      seats.push({ x, z, rot: faceToward(x, z, side * 2.15, z), pad: 0.8 })
+    })
+  }
+
+  const backXs = back === 1 ? [0] : spread(back, -1.62, 1.62)
+  backXs.forEach((x) => seats.push({ x, z: 5.72, rot: faceToward(x, 5.72, x, 4.75), pad: 0.75 }))
+  return seats
+}
+
+const ROUND_TABLE_CENTERS: [number, number][] = [
+  [-2.8, -3.2],
+  [2.8, -3.2],
+  [-2.8, 0.9],
+  [2.8, 0.9],
+  [-2.8, 5.0],
+  [2.8, 5.0],
+]
+
+function planRoundTables(total: number): { cx: number; cz: number; seats: number }[] {
+  const tableCount = Math.min(ROUND_TABLE_CENTERS.length, Math.max(1, Math.ceil(total / 6)))
+  const base = Math.floor(total / tableCount)
+  const extra = total % tableCount
+  return ROUND_TABLE_CENTERS.slice(0, tableCount).map(([cx, cz], i) => {
+    // An odd last table sits centred instead of hugging one side.
+    const lone = tableCount % 2 === 1 && i === tableCount - 1
+    return { cx: lone ? 0 : cx, cz, seats: base + (i < extra ? 1 : 0) }
+  })
+}
+
+function planClassRows(total: number): { rz: number; left: number; right: number }[] {
+  const perRow = total > 40 ? 10 : 8
+  const rows = Math.min(6, Math.ceil(total / perRow))
+  const out: { rz: number; left: number; right: number }[] = []
+  let remaining = total
+  for (let r = 0; r < rows; r++) {
+    const k = Math.min(perRow, remaining)
+    remaining -= k
+    out.push({ rz: -3.4 + r * 2.0, left: Math.ceil(k / 2), right: Math.floor(k / 2) })
+  }
+  return out
+}
+
+// One draw call per chair part, however many seats the room has.
+function addInstancedChairs(group: THREE.Group, seats: SeatSlot[], isDay: boolean) {
+  if (seats.length === 0) return
+
+  const box = (w: number, h: number, d: number, x: number, y: number, z: number) =>
+    new THREE.BoxGeometry(w, h, d).translate(x, y, z)
+
+  const frameParts = [
+    box(0.46, 0.05, 0.46, 0, 0.46, 0),
+    box(0.46, 0.05, 0.04, 0, 1.02, 0.21),
+    box(0.46, 0.035, 0.03, 0, 0.62, 0.21),
+  ]
+  for (const lx of [-0.2, 0.2]) {
+    frameParts.push(box(0.04, 0.46, 0.04, lx, 0.23, -0.2))
+    frameParts.push(box(0.04, 1.02, 0.04, lx, 0.51, 0.21))
+  }
+  const frameGeo = mergeGeometries(frameParts)
+  frameParts.forEach((g) => g.dispose())
+
+  const cushionParts = [box(0.43, 0.07, 0.42, 0, 0.52, -0.01), box(0.38, 0.32, 0.035, 0, 0.8, 0.19)]
+  const cushionGeo = mergeGeometries(cushionParts)
+  cushionParts.forEach((g) => g.dispose())
+
+  const frameMat = new THREE.MeshStandardMaterial({
+    color: 0xd4a94f,
+    roughness: 0.38,
+    metalness: 0.28,
+  })
+  const cushionMat = new THREE.MeshStandardMaterial({
+    color: isDay ? 0x6d28a8 : 0x5b1a8a,
+    roughness: 0.72,
+  })
+  const padMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.6 })
+
+  const frames = new THREE.InstancedMesh(frameGeo, frameMat, seats.length)
+  const cushions = new THREE.InstancedMesh(cushionGeo, cushionMat, seats.length)
+  const pads = new THREE.InstancedMesh(new THREE.BoxGeometry(0.3, 0.02, 0.4), padMat, seats.length)
+
+  const m = new THREE.Matrix4()
+  const q = new THREE.Quaternion()
+  const up = new THREE.Vector3(0, 1, 0)
+  const pos = new THREE.Vector3()
+  const one = new THREE.Vector3(1, 1, 1)
+  seats.forEach((s, i) => {
+    q.setFromAxisAngle(up, s.rot)
+    m.compose(pos.set(s.x, 0, s.z), q, one)
+    frames.setMatrixAt(i, m)
+    cushions.setMatrixAt(i, m)
+    m.compose(pos.set(s.x - Math.sin(s.rot) * s.pad, 0.855, s.z - Math.cos(s.rot) * s.pad), q, one)
+    pads.setMatrixAt(i, m)
+  })
+  for (const mesh of [frames, cushions, pads]) {
+    mesh.instanceMatrix.needsUpdate = true
+    mesh.computeBoundingSphere()
+    group.add(mesh)
+  }
+  frames.castShadow = true
+  cushions.castShadow = true
+}
+
+function addBanquetTable(
+  group: THREE.Group,
+  w: number,
+  d: number,
+  x: number,
+  z: number,
+  clothMat: THREE.Material,
+  skirtMat: THREE.Material
+) {
+  const skirt = new THREE.Mesh(new THREE.BoxGeometry(w, 0.8, d), skirtMat)
+  skirt.position.set(x, 0.4, z)
+  skirt.castShadow = true
+  skirt.receiveShadow = true
+  group.add(skirt)
+
+  const cloth = new THREE.Mesh(new THREE.BoxGeometry(w + 0.04, 0.05, d + 0.04), clothMat)
+  cloth.position.set(x, 0.82, z)
+  cloth.receiveShadow = true
+  group.add(cloth)
+}
+
+function createBallroomCarpetTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas')
+  c.width = 512
+  c.height = 672
+  const ctx = c.getContext('2d')
+  if (ctx) {
+    ctx.fillStyle = '#2a2744'
+    ctx.fillRect(0, 0, c.width, c.height)
+    const cell = 64
+    for (let y = 0; y < c.height; y += cell) {
+      for (let x = 0; x < c.width; x += cell) {
+        const cx = x + cell / 2
+        const cy = y + cell / 2
+        ctx.fillStyle = (x / cell + y / cell) % 2 === 0 ? '#312d52' : '#2d2a4b'
+        ctx.fillRect(x, y, cell, cell)
+        ctx.strokeStyle = '#4a4380'
+        ctx.lineWidth = 2
+        ctx.beginPath()
+        ctx.moveTo(cx, y + 8)
+        ctx.lineTo(x + cell - 8, cy)
+        ctx.lineTo(cx, y + cell - 8)
+        ctx.lineTo(x + 8, cy)
+        ctx.closePath()
+        ctx.stroke()
+        ctx.fillStyle = '#a8843f'
+        ctx.beginPath()
+        ctx.arc(cx, cy, 3.2, 0, Math.PI * 2)
+        ctx.fill()
+      }
+    }
+    // Woven border band around the whole room.
+    ctx.strokeStyle = '#5b1a8a'
+    ctx.lineWidth = 22
+    ctx.strokeRect(11, 11, c.width - 22, c.height - 22)
+    ctx.strokeStyle = '#a8843f'
+    ctx.lineWidth = 3
+    ctx.strokeRect(26, 26, c.width - 52, c.height - 52)
+  }
+  const tex = new THREE.CanvasTexture(c)
+  tex.colorSpace = THREE.SRGBColorSpace
+  return tex
+}
+
+function createProjectorSlideTexture(eyebrow: string, title: string, sub: string): THREE.CanvasTexture {
+  const c = document.createElement('canvas')
+  c.width = 1024
+  c.height = 576
+  const ctx = c.getContext('2d')
+  if (ctx) {
+    const bg = ctx.createLinearGradient(0, 0, c.width, c.height)
+    bg.addColorStop(0, '#2B0942')
+    bg.addColorStop(0.6, '#4a0f6e')
+    bg.addColorStop(1, '#661190')
+    ctx.fillStyle = bg
+    ctx.fillRect(0, 0, c.width, c.height)
+
+    ctx.fillStyle = 'rgba(255, 203, 128, 0.12)'
+    ctx.beginPath()
+    ctx.arc(c.width - 120, 110, 220, 0, Math.PI * 2)
+    ctx.fill()
+
+    ctx.fillStyle = '#FFCB80'
+    ctx.fillRect(84, 150, 120, 8)
+
+    ctx.textAlign = 'left'
+    ctx.textBaseline = 'alphabetic'
+    ctx.fillStyle = '#FFCB80'
+    ctx.font = '800 34px Inter, system-ui, sans-serif'
+    ctx.fillText(eyebrow, 84, 128)
+
+    ctx.fillStyle = '#FFFFFF'
+    ctx.font = '900 132px Inter, system-ui, sans-serif'
+    ctx.fillText(title, 78, 300)
+
+    ctx.fillStyle = '#FFCB80'
+    ctx.font = '900 64px Inter, system-ui, sans-serif'
+    ctx.fillText(sub, 84, 392)
+
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.7)'
+    ctx.font = '600 28px Inter, system-ui, sans-serif'
+    ctx.fillText('Ballroom ASTON · Lantai 2', 84, 500)
+  }
+  const tex = new THREE.CanvasTexture(c)
+  tex.colorSpace = THREE.SRGBColorSpace
+  return tex
+}
+
+// Two fast-fold projector screens either side of the stage, each lit by a ceiling projector.
+function addTwinProjectorScreens(group: THREE.Group, RD: number, WH: number) {
+  const slideMat = new THREE.MeshBasicMaterial({
+    map: createProjectorSlideTexture('ANNUAL MEETING', 'ELOK 2027', 'XPANSION'),
+    toneMapped: false,
+  })
+  const frameMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.6 })
+  const projectorMat = new THREE.MeshStandardMaterial({ color: 0xe5e7eb, roughness: 0.45 })
+  const lensMat = new THREE.MeshBasicMaterial({ color: 0xfff7e0 })
+  const beamMat = new THREE.MeshBasicMaterial({
+    color: 0xfff1cf,
+    transparent: true,
+    opacity: 0.07,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  })
+
+  const SW = 3.6
+  const SH = 2.03
+  const SY = 2.22
+  const SZ = -RD / 2 + 1.05
+
+  for (const side of [-1, 1]) {
+    const sx = side * 3.85
+    const yaw = -side * 0.22
+    const screen = new THREE.Group()
+    screen.position.set(sx, 0, SZ)
+    screen.rotation.y = yaw
+
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(SW + 0.18, SH + 0.18, 0.06), frameMat)
+    frame.position.set(0, SY, -0.04)
+    frame.castShadow = true
+    screen.add(frame)
+
+    const surface = new THREE.Mesh(new THREE.PlaneGeometry(SW, SH), slideMat)
+    surface.position.set(0, SY, 0)
+    screen.add(surface)
+
+    for (const lx of [-(SW / 2 + 0.04), SW / 2 + 0.04]) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.06, SY + SH / 2 + 0.1, 0.06), frameMat)
+      leg.position.set(lx, (SY + SH / 2 + 0.1) / 2, -0.08)
+      screen.add(leg)
+      const foot = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.05, 0.7), frameMat)
+      foot.position.set(lx, 0.025, -0.08)
+      screen.add(foot)
+    }
+    group.add(screen)
+
+    // Ceiling projector aimed at the screen centre.
+    const lens = new THREE.Vector3(side * 2.4, WH - 0.42, -0.6)
+    const proj = new THREE.Group()
+    proj.position.copy(lens)
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.16, 0.4), projectorMat)
+    body.position.z = 0.2
+    proj.add(body)
+    const rod = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.34, 0.05), frameMat)
+    rod.position.set(0, 0.25, 0.2)
+    proj.add(rod)
+    const lensMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.05, 12), lensMat)
+    lensMesh.rotation.x = Math.PI / 2
+    lensMesh.position.z = -0.01
+    proj.add(lensMesh)
+    const target = new THREE.Vector3(sx, SY, SZ)
+    proj.lookAt(target)
+    proj.rotateY(Math.PI)
+    group.add(proj)
+
+    // Light beam: a pyramid from the lens to the four screen corners.
+    const right = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw)).multiplyScalar(SW / 2)
+    const upV = new THREE.Vector3(0, SH / 2, 0)
+    const centre = new THREE.Vector3(sx, SY, SZ).addScaledVector(
+      new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)),
+      0.02
+    )
+    const corners = [
+      centre.clone().sub(right).add(upV),
+      centre.clone().add(right).add(upV),
+      centre.clone().add(right).sub(upV),
+      centre.clone().sub(right).sub(upV),
+    ]
+    const verts: number[] = []
+    for (let i = 0; i < 4; i++) {
+      const a = corners[i]
+      const b = corners[(i + 1) % 4]
+      verts.push(lens.x, lens.y, lens.z, a.x, a.y, a.z, b.x, b.y, b.z)
+    }
+    const beamGeo = new THREE.BufferGeometry()
+    beamGeo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3))
+    const beam = new THREE.Mesh(beamGeo, beamMat)
+    beam.renderOrder = 2
+    group.add(beam)
+  }
+
+  // Stage riser + lectern between the screens, branded backdrop on the wall behind.
+  const riser = new THREE.Mesh(
+    new THREE.BoxGeometry(3.5, 0.22, 1.6),
+    new THREE.MeshStandardMaterial({ color: 0x3b1768, roughness: 0.7 })
+  )
+  riser.position.set(0, 0.11, -RD / 2 + 1.0)
+  riser.receiveShadow = true
+  riser.castShadow = true
+  group.add(riser)
+
+  const riserEdge = new THREE.Mesh(
+    new THREE.BoxGeometry(3.52, 0.03, 0.04),
+    new THREE.MeshBasicMaterial({ color: 0xffcb80 })
+  )
+  riserEdge.position.set(0, 0.2, -RD / 2 + 1.81)
+  group.add(riserEdge)
+
+  const lectern = new THREE.Mesh(
+    new THREE.BoxGeometry(0.62, 1.12, 0.46),
+    new THREE.MeshStandardMaterial({ color: 0x5a3720, roughness: 0.55 })
+  )
+  lectern.position.set(1.05, 0.22 + 0.56, -RD / 2 + 1.0)
+  lectern.castShadow = true
+  group.add(lectern)
+
+  const lecternLogo = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.5, 0.18),
+    new THREE.MeshBasicMaterial({ color: 0xffcb80 })
+  )
+  lecternLogo.position.set(1.05, 1.02, -RD / 2 + 1.24)
+  group.add(lecternLogo)
+
+  const backdrop = new THREE.Mesh(
+    new THREE.PlaneGeometry(3.2, 0.8),
+    new THREE.MeshBasicMaterial({
+      map: createSignBannerTexture('ELOK 2027', 'ANNUAL MEETING · XPANSION', '#2B0942', '#FFCB80'),
+      toneMapped: false,
+    })
+  )
+  backdrop.position.set(0, 2.75, -RD / 2 + 0.15)
+  group.add(backdrop)
 }
 
 function buildProceduralBallroom(group: THREE.Group, layout: 'ushape' | 'round' | 'class') {
   const RW = 12.8
   const RD = 16.8
   const WH = 3.9
+  const isDay = isLightMode.value
 
   const plinth = new THREE.Mesh(
     new THREE.BoxGeometry(RW + 0.7, 0.32, RD + 0.7),
@@ -1799,25 +2895,15 @@ function buildProceduralBallroom(group: THREE.Group, layout: 'ushape' | 'round' 
   plinth.receiveShadow = true
   group.add(plinth)
 
-  // Patterned ASTON Ballroom Carpet
-  const cols = 8
-  const rows = 10
-  const dx = RW / cols
-  const dz = RD / rows
-  const matBase = new THREE.MeshStandardMaterial({ color: 0x3b4254, roughness: 0.9 })
-  const matSlate = new THREE.MeshStandardMaterial({ color: 0x555e72, roughness: 0.88 })
-  const matCream = new THREE.MeshStandardMaterial({ color: 0x8b8680, roughness: 0.86 })
-
-  for (let ix = 0; ix < cols; ix++) {
-    for (let iz = 0; iz < rows; iz++) {
-      const pat = (ix * 3 + iz * 2) % 7
-      const m = pat === 0 ? matCream : pat === 3 ? matSlate : matBase
-      const tile = new THREE.Mesh(new THREE.BoxGeometry(dx - 0.02, 0.04, dz - 0.02), m)
-      tile.position.set(-RW / 2 + dx * (ix + 0.5), 0.02, -RD / 2 + dz * (iz + 0.5))
-      tile.receiveShadow = true
-      group.add(tile)
-    }
-  }
+  // Patterned ballroom carpet: one textured plane instead of dozens of tile meshes.
+  const carpet = new THREE.Mesh(
+    new THREE.PlaneGeometry(RW, RD),
+    new THREE.MeshStandardMaterial({ map: createBallroomCarpetTexture(), roughness: 0.92 })
+  )
+  carpet.rotation.x = -Math.PI / 2
+  carpet.position.y = 0.02
+  carpet.receiveShadow = true
+  group.add(carpet)
 
   // Front Walnut Wood Panel Wall (-Z)
   const woodA = new THREE.MeshStandardMaterial({ color: 0x7c4d2b, roughness: 0.62 })
@@ -1835,49 +2921,14 @@ function buildProceduralBallroom(group: THREE.Group, layout: 'ushape' | 'round' 
   frontCove.position.set(0, WH - 0.08, -RD / 2 + 0.2)
   group.add(frontCove)
 
-  // Large White Presentation Projector Screen
-  const screenFrame = new THREE.Mesh(
-    new THREE.BoxGeometry(4.5, 2.42, 0.08),
-    new THREE.MeshStandardMaterial({ color: 0x1e2433, roughness: 0.5 })
-  )
-  screenFrame.position.set(0, 2.25, -RD / 2 + 0.18)
-  group.add(screenFrame)
-
-  const screenWhite = new THREE.Mesh(
-    new THREE.BoxGeometry(4.24, 2.18, 0.06),
-    new THREE.MeshStandardMaterial({
-      color: 0xf8fafc,
-      emissive: 0xf8fafc,
-      emissiveIntensity: 0.38,
-      roughness: 0.25,
-    })
-  )
-  screenWhite.position.set(0, 2.25, -RD / 2 + 0.23)
-  group.add(screenWhite)
-
-  const slideBanner = new THREE.Mesh(
-    new THREE.BoxGeometry(3.45, 0.38, 0.03),
-    new THREE.MeshBasicMaterial({ color: 0x661190 })
-  )
-  slideBanner.position.set(0, 2.86, -RD / 2 + 0.27)
-  group.add(slideBanner)
-
-  const slideAccent = new THREE.Mesh(
-    new THREE.BoxGeometry(2.35, 0.16, 0.03),
-    new THREE.MeshBasicMaterial({ color: 0xffcb80 })
-  )
-  slideAccent.position.set(0, 2.32, -RD / 2 + 0.27)
-  group.add(slideAccent)
+  addTwinProjectorScreens(group, RD, WH)
 
   // Right Wall (+X): Cream Geometric Acoustic Panels + Lattice Columns + 2 Dark Wood Double Doors
   const creamPanelMat = new THREE.MeshStandardMaterial({ color: 0xc6a782, roughness: 0.65 })
   const latticeMat = new THREE.MeshStandardMaterial({ color: 0xdfd1bc, roughness: 0.55 })
   for (let j = 0; j < 8; j++) {
     const isLattice = j === 1 || j === 4 || j === 7
-    const rPanel = new THREE.Mesh(
-      new THREE.BoxGeometry(0.26, WH, 2.08),
-      isLattice ? latticeMat : creamPanelMat
-    )
+    const rPanel = new THREE.Mesh(new THREE.BoxGeometry(0.26, WH, 2.08), isLattice ? latticeMat : creamPanelMat)
     rPanel.position.set(RW / 2, WH / 2, -RD / 2 + 1.05 + j * 2.1)
     rPanel.castShadow = true
     group.add(rPanel)
@@ -1903,112 +2954,83 @@ function buildProceduralBallroom(group: THREE.Group, layout: 'ushape' | 'round' 
   frontRim.position.set(0, 0.18, RD / 2)
   group.add(frontRim)
 
-  const tableMat = new THREE.MeshStandardMaterial({ color: 0x191c25, roughness: 0.78 })
-  const chairMat = new THREE.MeshStandardMaterial({ color: 0x262b38, roughness: 0.72 })
-  const padMat = new THREE.MeshBasicMaterial({ color: 0xf1f5f9 })
+  // Operator desk with laptop next to the left screen.
+  const deskMat = new THREE.MeshStandardMaterial({ color: 0x191c25, roughness: 0.78 })
+  const opDesk = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.8, 0.62), deskMat)
+  opDesk.position.set(-4.6, 0.4, -5.6)
+  opDesk.castShadow = true
+  group.add(opDesk)
+  const laptop = new THREE.Mesh(
+    new THREE.BoxGeometry(0.42, 0.26, 0.03),
+    new THREE.MeshBasicMaterial({ color: 0x93c5fd })
+  )
+  laptop.position.set(-4.6, 0.95, -5.72)
+  laptop.rotation.x = -0.25
+  group.add(laptop)
+
+  const clothMat = new THREE.MeshStandardMaterial({ color: 0xf3efe6, roughness: 0.82 })
+  const skirtMat = new THREE.MeshStandardMaterial({ color: isDay ? 0x4c1d95 : 0x2b1145, roughness: 0.8 })
+  const seatCount = resolveSeatCount()
+  let seats: SeatSlot[] = []
 
   if (layout === 'ushape') {
+    // Head table (3 segments), two long arms, and a closing back table.
+    for (const bx of [-1.06, 0, 1.06]) {
+      addBanquetTable(group, 1.06, 1.05, bx, -4.35, clothMat, skirtMat)
+      addBanquetTable(group, 1.06, 1.05, bx, 4.75, clothMat, skirtMat)
+    }
     for (let s = 0; s < 5; s++) {
       const tz = -3.8 + s * 2.0
       for (const tx of [-2.15, 2.15]) {
-        const tbl = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.84, 1.96), tableMat)
-        tbl.position.set(tx, 0.42, tz)
-        tbl.castShadow = true
-        tbl.receiveShadow = true
-        group.add(tbl)
-
-        for (const pz of [-0.46, 0.46]) {
-          const pad = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.02, 0.4), padMat)
-          pad.position.set(tx + (tx < 0 ? -0.18 : 0.18), 0.85, tz + pz)
-          group.add(pad)
-        }
+        addBanquetTable(group, 1.06, 1.96, tx, tz, clothMat, skirtMat)
       }
     }
-    for (const bx of [-1.05, 0, 1.05]) {
-      const fTbl = new THREE.Mesh(new THREE.BoxGeometry(1.08, 0.84, 1.05), tableMat)
-      fTbl.position.set(bx, 0.42, -4.35)
-      fTbl.castShadow = true
-      group.add(fTbl)
-
-      const bTbl = fTbl.clone()
-      bTbl.position.z = 4.75
-      group.add(bTbl)
-    }
-
     const foliage = new THREE.Mesh(
       new THREE.BoxGeometry(0.62, 0.24, 0.52),
       new THREE.MeshStandardMaterial({ color: 0x2e6f40, roughness: 0.7 })
     )
     foliage.position.set(0, 0.96, -4.35)
     group.add(foliage)
-
-    for (let i = 0; i < 10; i++) {
-      const cz = -3.8 + i * 0.92
-      for (const side of [-1, 1]) {
-        const seat = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.5, 0.5), chairMat)
-        seat.position.set(side * 3.12, 0.25, cz)
-        seat.castShadow = true
-        group.add(seat)
-
-        const back = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.56, 0.5), chairMat)
-        back.position.set(side * 3.35, 0.68, cz)
-        back.castShadow = true
-        group.add(back)
-      }
-    }
-    for (let k = 0; k < 4; k++) {
-      const cx = -1.5 + k * 1.0
-      const seat = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 0.52), chairMat)
-      seat.position.set(cx, 0.25, 5.72)
-      group.add(seat)
-
-      const back = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.56, 0.1), chairMat)
-      back.position.set(cx, 0.68, 5.95)
-      group.add(back)
-    }
+    seats = planUShapeSeats(seatCount)
   } else if (layout === 'round') {
-    const centers: [number, number][] = [
-      [-2.8, -3.2],
-      [2.8, -3.2],
-      [-2.8, 0.9],
-      [2.8, 0.9],
-      [-2.8, 5.0],
-      [2.8, 5.0],
-    ]
-    centers.forEach(([cx, cz]) => {
-      const rTbl = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.15, 0.84, 24), tableMat)
-      rTbl.position.set(cx, 0.42, cz)
-      rTbl.castShadow = true
-      group.add(rTbl)
-
-      for (let a = 0; a < 6; a++) {
-        const ang = (a / 6) * Math.PI * 2
-        const ch = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.58, 0.48), chairMat)
-        ch.position.set(cx + Math.cos(ang) * 1.62, 0.29, cz + Math.sin(ang) * 1.62)
-        ch.rotation.y = -ang
-        ch.castShadow = true
-        group.add(ch)
+    for (const t of planRoundTables(seatCount)) {
+      const skirt = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.15, 0.8, 32), skirtMat)
+      skirt.position.set(t.cx, 0.4, t.cz)
+      skirt.castShadow = true
+      group.add(skirt)
+      const cloth = new THREE.Mesh(new THREE.CylinderGeometry(1.18, 1.18, 0.05, 32), clothMat)
+      cloth.position.set(t.cx, 0.82, t.cz)
+      group.add(cloth)
+      const centerpiece = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.12, 0.16, 0.34, 12),
+        new THREE.MeshStandardMaterial({ color: 0xffcb80, roughness: 0.35 })
+      )
+      centerpiece.position.set(t.cx, 1.02, t.cz)
+      group.add(centerpiece)
+      for (let a = 0; a < t.seats; a++) {
+        const ang = (a / t.seats) * Math.PI * 2 + Math.PI / 2
+        const x = t.cx + Math.cos(ang) * 1.62
+        const z = t.cz + Math.sin(ang) * 1.62
+        seats.push({ x, z, rot: faceToward(x, z, t.cx, t.cz), pad: 0.78 })
       }
-    })
+    }
   } else {
-    for (let r = 0; r < 4; r++) {
-      const rz = -3.4 + r * 2.5
-      for (const tx of [-2.6, 2.6]) {
-        const cTbl = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.84, 0.86), tableMat)
-        cTbl.position.set(tx, 0.42, rz)
-        cTbl.castShadow = true
-        group.add(cTbl)
-      }
-      for (let c = 0; c < 4; c++) {
-        for (const base of [-4.0, 1.2]) {
-          const ch = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.56, 0.48), chairMat)
-          ch.position.set(base + c * 0.95, 0.28, rz + 0.84)
-          ch.castShadow = true
-          group.add(ch)
-        }
+    for (const row of planClassRows(seatCount)) {
+      for (const [cx, count] of [
+        [-2.6, row.left],
+        [2.6, row.right],
+      ] as const) {
+        if (count === 0) continue
+        addBanquetTable(group, 3.8, 0.86, cx, row.rz, clothMat, skirtMat)
+        spread(count, cx - 1.9, cx + 1.9).forEach((x) => {
+          const z = row.rz + 0.84
+          seats.push({ x, z, rot: faceToward(x, z, x, row.rz), pad: 0.7 })
+        })
       }
     }
   }
+
+  addInstancedChairs(group, seats, isDay)
 }
 
 function buildBallroomScene(group: THREE.Group) {
@@ -2612,13 +3634,105 @@ function buildKamarScene(group: THREE.Group) {
   })
 }
 
+function createToteLogoTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas')
+  c.width = 256
+  c.height = 256
+  const ctx = c.getContext('2d')
+  if (ctx) {
+    ctx.fillStyle = '#FFCB80'
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.font = '900 76px Inter, system-ui, sans-serif'
+    ctx.fillText('ELOK', 128, 104)
+    ctx.font = '800 38px Inter, system-ui, sans-serif'
+    ctx.fillText('2027', 128, 168)
+    ctx.strokeStyle = '#FFCB80'
+    ctx.lineWidth = 6
+    ctx.strokeRect(22, 22, 212, 212)
+  }
+  const tex = new THREE.CanvasTexture(c)
+  tex.colorSpace = THREE.SRGBColorSpace
+  return tex
+}
+
+// Starter pack shown on the pedestal next to the avatar: tote bag, notebook + pen, tumbler.
+function addStarterPackProps(group: THREE.Group) {
+  const toteMat = new THREE.MeshStandardMaterial({ color: 0x4c1d95, roughness: 0.62 })
+  kitHighlightMeshes.bag.push(toteMat)
+
+  const tote = new THREE.Group()
+  const toteBody = new THREE.Mesh(new RoundedBoxGeometry(0.7, 0.74, 0.2, 2, 0.05), toteMat)
+  toteBody.position.y = 0.37
+  toteBody.castShadow = true
+  tote.add(toteBody)
+  const toteLogo = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.46, 0.46),
+    new THREE.MeshBasicMaterial({ map: createToteLogoTexture(), transparent: true, toneMapped: false })
+  )
+  toteLogo.position.set(0, 0.38, 0.104)
+  tote.add(toteLogo)
+  const handleMat = new THREE.MeshStandardMaterial({ color: 0xffcb80, roughness: 0.4 })
+  for (const hz of [-0.06, 0.06]) {
+    const handle = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.022, 8, 20, Math.PI), handleMat)
+    handle.position.set(0, 0.74, hz)
+    tote.add(handle)
+  }
+  tote.position.set(-1.28, 0.29, 0.42)
+  tote.rotation.y = 0.42
+  group.add(tote)
+  bobbingAvatars.push({ group: tote, baseY: 0.29, phase: 1.3 })
+
+  const stack = new THREE.Group()
+  const notebook = new THREE.Mesh(
+    new RoundedBoxGeometry(0.46, 0.62, 0.07, 2, 0.02),
+    new THREE.MeshStandardMaterial({ color: 0x661190, roughness: 0.5 })
+  )
+  notebook.position.set(-0.08, 0.32, 0)
+  notebook.rotation.x = -0.12
+  notebook.castShadow = true
+  stack.add(notebook)
+  const notebookBand = new THREE.Mesh(
+    new THREE.BoxGeometry(0.47, 0.06, 0.075),
+    new THREE.MeshStandardMaterial({ color: 0xffcb80, roughness: 0.35 })
+  )
+  notebookBand.position.set(-0.08, 0.46, 0.002)
+  notebookBand.rotation.x = -0.12
+  stack.add(notebookBand)
+
+  const pen = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.018, 0.018, 0.5, 8),
+    new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.3, metalness: 0.2 })
+  )
+  pen.position.set(0.2, 0.3, 0.05)
+  pen.rotation.z = -0.22
+  stack.add(pen)
+
+  const tumblerMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.32, metalness: 0.15 })
+  const tumbler = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.1, 0.46, 20), tumblerMat)
+  tumbler.position.set(0.36, 0.23, -0.16)
+  tumbler.castShadow = true
+  stack.add(tumbler)
+  const tumblerLid = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.125, 0.125, 0.07, 20),
+    new THREE.MeshStandardMaterial({ color: 0x661190, roughness: 0.4 })
+  )
+  tumblerLid.position.set(0.36, 0.49, -0.16)
+  stack.add(tumblerLid)
+
+  stack.position.set(1.22, 0.29, 0.42)
+  stack.rotation.y = -0.4
+  group.add(stack)
+  bobbingAvatars.push({ group: stack, baseY: 0.29, phase: 2.6 })
+}
+
 function buildKitScene(group: THREE.Group) {
   floorPickMeshes = []
   activeAnchors = []
   kitHighlightMeshes = { shirt: [], pants: [], lanyard: [], shoes: [], bag: [] }
 
   const outerBase = new THREE.Mesh(
-    new THREE.CylinderGeometry(2.35, 2.55, 0.22, 40),
+    new THREE.CylinderGeometry(2.35, 2.55, 0.22, 48),
     new THREE.MeshStandardMaterial({ color: 0x151c2e, roughness: 0.6, metalness: 0.2 })
   )
   outerBase.position.y = 0.11
@@ -2626,7 +3740,7 @@ function buildKitScene(group: THREE.Group) {
   group.add(outerBase)
 
   const goldRing = new THREE.Mesh(
-    new THREE.CylinderGeometry(1.88, 1.92, 0.25, 40),
+    new THREE.CylinderGeometry(1.88, 1.92, 0.25, 48),
     new THREE.MeshStandardMaterial({
       color: 0xffcb80,
       emissive: 0xffcb80,
@@ -2638,34 +3752,42 @@ function buildKitScene(group: THREE.Group) {
   group.add(goldRing)
 
   const stageTop = new THREE.Mesh(
-    new THREE.CylinderGeometry(1.78, 1.78, 0.28, 40),
+    new THREE.CylinderGeometry(1.78, 1.78, 0.28, 48),
     new THREE.MeshStandardMaterial({ color: 0x221a36, roughness: 0.5 })
   )
   stageTop.position.y = 0.15
   stageTop.receiveShadow = true
   group.add(stageTop)
 
+  // Soft halo behind the avatar so it reads clearly against the sky.
+  const halo = new THREE.Mesh(
+    new THREE.RingGeometry(1.5, 2.25, 64),
+    new THREE.MeshBasicMaterial({
+      color: 0x911ccb,
+      transparent: true,
+      opacity: isLightMode.value ? 0.12 : 0.2,
+      depthWrite: false,
+    })
+  )
+  halo.position.set(0, 1.75, -1.6)
+  group.add(halo)
+
   const outfit = OUTFIT_THEMES[props.kitOutfit]
+  const name = props.avatarName.trim()
   const heroAvatar = createRobloxCharacter({
     ...outfit,
     scale: 1.05,
     alwaysWave: false,
     registerHighlight: true,
+    name: name || undefined,
+    nameTag: Boolean(name),
   })
   heroAvatar.position.set(0, 0.29, 0)
   heroAvatar.rotation.y = 0
   group.add(heroAvatar)
   bobbingAvatars.push({ group: heroAvatar, baseY: 0.29, phase: 0 })
 
-  if (!outfit.hasBag) {
-    const sideBagMat = new THREE.MeshStandardMaterial({ color: 0x4c1d95, roughness: 0.55 })
-    kitHighlightMeshes.bag.push(sideBagMat)
-    const sideBag = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.48, 0.44), sideBagMat)
-    sideBag.position.set(-1.15, 0.53, 0.25)
-    sideBag.rotation.y = 0.35
-    sideBag.castShadow = true
-    group.add(sideBag)
-  }
+  addStarterPackProps(group)
 }
 
 function rebuildActiveScene() {
@@ -2677,7 +3799,13 @@ function rebuildActiveScene() {
   car1Group = null
   car2Group = null
   poolMesh = null
+  cityFlicker = null
+  cityBlinkMats = []
+  cityNeonMats = []
   hoveredPin.value = null
+  lastPinKey = ''
+  builtMode = props.mode
+  if (renderer) renderer.shadowMap.needsUpdate = true
 
   if (worldRoot) {
     scene.remove(worldRoot)
@@ -2817,16 +3945,25 @@ function handleResize() {
   const h = containerRef.value.clientHeight || window.innerHeight
   camera.aspect = w / h
   camera.updateProjectionMatrix()
-  renderer.setSize(w, h, false)
+  applyRenderSize()
 }
+
+let lastEmittedYaw = Number.NaN
+let lastPinKey = ''
 
 function updateProjectedPins() {
   if (!camera || !containerRef.value || props.hidePins || activeAnchors.length === 0) {
     if (projectedPins.value.length > 0) projectedPins.value = []
+    lastPinKey = ''
     return
   }
   const w = containerRef.value.clientWidth || window.innerWidth
   const h = containerRef.value.clientHeight || window.innerHeight
+  // Skip re-projecting (and re-rendering the pin layer) while the camera is still.
+  const e = camera.matrixWorld.elements
+  const key = `${w}x${h}:${activeAnchors.length}:${activeAnchors[0]?.id}:${e[12].toFixed(3)},${e[13].toFixed(3)},${e[14].toFixed(3)},${e[8].toFixed(4)},${e[9].toFixed(4)},${e[10].toFixed(4)}`
+  if (key === lastPinKey) return
+  lastPinKey = key
   const v = new THREE.Vector3()
 
   projectedPins.value = activeAnchors.map((a) => {
@@ -2890,20 +4027,182 @@ function onPinHover(pin: ProjectedPin | null, ev?: MouseEvent) {
   }
 }
 
+// =============================================================================
+// SCENE TRANSITIONS: dive into a space, swap the scene behind a soft veil, swoop in
+// =============================================================================
+type SceneTxKind = 'dive' | 'fade'
+
+let builtMode: KestrelMode | null = null
+// Elapsed times follow real time, except the frame right after a scene swap (shader compile)
+// is not counted, so that hitch never eats the fade-in.
+let sceneTx: { kind: SceneTxKind; phase: 'out' | 'in'; elapsed: number; outMs: number; skipFrame?: boolean } | null =
+  null
+let worldIntroElapsed = -1
+let worldIntroSkipFrame = false
+const pinsShown = ref(true)
+
+const smoothstep = (a: number, b: number, x: number) => {
+  const p = Math.min(1, Math.max(0, (x - a) / (b - a)))
+  return p * p * (3 - 2 * p)
+}
+
+// Veil the canvas per frame (0 = clear, 1 = hidden): soft fade and push-in (compositor-only, no blur).
+function applyVeil(v: number) {
+  const c = canvasRef.value
+  if (!c) return
+  if (v <= 0.001) {
+    c.style.opacity = ''
+    c.style.transform = ''
+    return
+  }
+  c.style.opacity = (1 - v).toFixed(3)
+  c.style.transform = `scale(${(1 + v * 0.035).toFixed(4)})`
+}
+
+// Where the camera dives on the building before entering each space.
+const DIVE_POINTS: Partial<Record<KestrelMode, { x: number; y: number; z: number }>> = {
+  ballroom: { x: 5.8, y: 3.6, z: 6.2 },
+  makan: { x: -6.8, y: 1.4, z: 6.3 },
+  parkir: { x: 6.4, y: -0.9, z: 8.7 },
+  kit: { x: AVATAR_LOBBY.x, y: AVATAR_LOBBY.y + 1.6, z: AVATAR_LOBBY.z },
+}
+
+function divePointFor(dest: KestrelMode): { x: number; y: number; z: number } {
+  if (dest === 'kamar') {
+    return props.floor === 4 ? { x: -5.4, y: 8.6, z: 4.1 } : { x: 5.4, y: 13.8, z: 4.1 }
+  }
+  return DIVE_POINTS[dest] || { x: 0, y: 4, z: 4 }
+}
+
+function startSceneTransition(kind: SceneTxKind, fromMode: KestrelMode | null) {
+  if (!renderer || !scene) {
+    applySceneSwap(null)
+    return
+  }
+  // A swap is already pending: it reads the latest props when it fires.
+  if (sceneTx?.phase === 'out') return
+
+  const effectiveKind: SceneTxKind = prefersReducedMotion.value ? 'fade' : kind
+  hoveredPin.value = null
+  pinsShown.value = false
+  sceneTx = {
+    kind: effectiveKind,
+    phase: 'out',
+    elapsed: 0,
+    outMs: effectiveKind === 'dive' ? 460 : 240,
+  }
+
+  if (effectiveKind !== 'dive') return
+  if (fromMode === 'gedung') {
+    const p = divePointFor(props.mode)
+    Object.assign(camTarget, { tx: p.x, ty: p.y, tz: p.z, dist: 7.5 })
+  } else {
+    // Leaving an interior: rise and pull back before the building appears.
+    camTarget.dist *= 1.8
+    camTarget.pitch = Math.min(1.3, camTarget.pitch + 0.3)
+  }
+}
+
+function applySceneSwap(kind: SceneTxKind | null) {
+  resetCameraToFront()
+  rebuildActiveScene()
+  if (props.mode === 'kit') triggerWave(2800)
+  if (props.selectedPinId) focusAnchorIfSelected(props.selectedPinId)
+
+  if (kind === 'dive' && !prefersReducedMotion.value) {
+    Object.assign(camCur, camTarget)
+    const [, maxP] = getPitchBounds(props.mode)
+    if (props.mode === 'gedung') {
+      // Back outside: start close and above, then pull out to the full tower.
+      camCur.dist = camTarget.dist * 0.5
+      camCur.pitch = Math.min(maxP, camTarget.pitch + 0.25)
+      camCur.yaw = camTarget.yaw + 0.35
+    } else {
+      // Entering a space: swoop down and around into the resting view.
+      camCur.dist = camTarget.dist * 1.6
+      camCur.pitch = Math.min(maxP + 0.2, camTarget.pitch + 0.3)
+      camCur.yaw = camTarget.yaw - 0.6
+    }
+    worldIntroElapsed = 0
+    worldIntroSkipFrame = true
+  } else if (kind === 'fade' && !prefersReducedMotion.value) {
+    worldIntroElapsed = 0
+    worldIntroSkipFrame = true
+  } else {
+    Object.assign(camCur, camTarget)
+    worldIntroElapsed = -1
+  }
+}
+
+function stepSceneTransition(dtMs: number) {
+  if (!sceneTx) return
+  if (sceneTx.skipFrame) sceneTx.skipFrame = false
+  else sceneTx.elapsed += Math.min(dtMs, 250)
+  const elapsed = sceneTx.elapsed
+  if (sceneTx.phase === 'out') {
+    // Let the dive play first, then veil the canvas for the swap.
+    const veilFrom = sceneTx.kind === 'dive' ? sceneTx.outMs * 0.4 : 0
+    applyVeil(smoothstep(veilFrom, sceneTx.outMs, elapsed))
+    if (elapsed >= sceneTx.outMs) {
+      applyVeil(1)
+      applySceneSwap(sceneTx.kind)
+      sceneTx = { ...sceneTx, phase: 'in', elapsed: 0, skipFrame: true }
+    }
+  } else {
+    applyVeil(1 - smoothstep(0, 400, elapsed))
+    if (elapsed > 440) {
+      applyVeil(0)
+      sceneTx = null
+      pinsShown.value = true
+    }
+  }
+}
+
+const easeOutCubic = (p: number) => 1 - Math.pow(1 - p, 3)
+const easeOutBack = (p: number) => {
+  const c1 = 1.4
+  return 1 + (c1 + 1) * Math.pow(p - 1, 3) + c1 * Math.pow(p - 1, 2)
+}
+
+// The new scene settles in: a gentle rise and scale with a little overshoot.
+function stepWorldIntro(dtMs: number) {
+  if (!worldRoot || worldIntroElapsed < 0) return
+  if (worldIntroSkipFrame) worldIntroSkipFrame = false
+  else worldIntroElapsed += Math.min(dtMs, 250)
+  const p = Math.min(1, worldIntroElapsed / 800)
+  worldRoot.scale.setScalar(0.92 + 0.08 * easeOutBack(p))
+  worldRoot.position.y = -0.6 * (1 - easeOutCubic(p))
+  if (p >= 1) {
+    worldRoot.scale.setScalar(1)
+    worldRoot.position.y = 0
+    worldIntroElapsed = -1
+  }
+}
+
 function animate(nowMs: number) {
   rafId = requestAnimationFrame(animate)
   if (!renderer || !scene || !camera) return
 
   const t = (nowMs - clockStart) * 0.001
+  const rawDtMs = lastFrameMs ? nowMs - lastFrameMs : 1000 / 60
+  const dt = Math.min(0.05, rawDtMs / 1000)
+  lastFrameMs = nowMs
 
-  if (props.autoRotate && !isDragging && !hoveredPin.value && props.mode === 'gedung') {
-    camTarget.yaw += 0.0015
+  const still = prefersReducedMotion.value
+  stepSceneTransition(rawDtMs)
+  adaptQuality(rawDtMs / 1000)
+
+  if (props.autoRotate && !still && !sceneTx && !isDragging && !hoveredPin.value && props.mode === 'gedung') {
+    camTarget.yaw += 0.09 * dt
   }
 
   const [minP, maxP] = getPitchBounds(props.mode)
-  camTarget.pitch = Math.min(maxP, Math.max(minP, camTarget.pitch))
+  if (sceneTx?.phase !== 'out') {
+    camTarget.pitch = Math.min(maxP, Math.max(minP, camTarget.pitch))
+  }
 
-  const damp = 0.1
+  // Frame-rate independent easing: same feel at 30, 60 or 120 fps; quicker while diving out.
+  const damp = 1 - Math.exp(-(sceneTx?.phase === 'out' ? 7.5 : 4.8) * dt)
   camCur.yaw += (camTarget.yaw - camCur.yaw) * damp
   camCur.pitch += (camTarget.pitch - camCur.pitch) * damp
   camCur.dist += (camTarget.dist - camCur.dist) * damp
@@ -2918,18 +4217,24 @@ function animate(nowMs: number) {
 
   camera.position.set(ex, ey, ez)
   camera.lookAt(camCur.tx, camCur.ty, camCur.tz)
-  emit('compass-yaw', camCur.yaw)
+  if (Math.abs(camCur.yaw - lastEmittedYaw) > 0.003) {
+    lastEmittedYaw = camCur.yaw
+    emit('compass-yaw', camCur.yaw)
+  }
+
+  stepWorldIntro(rawDtMs)
+  if (!still && props.mode === 'gedung') animateLivingCity(t)
 
   // Streetcars motion along Jalan Sultan Agung
-  if (car1Group) {
+  if (car1Group && !still) {
     car1Group.position.x = ((t * 4.2 + 28) % 56) - 28
   }
-  if (car2Group) {
+  if (car2Group && !still) {
     car2Group.position.x = 28 - ((t * 3.4 + 11) % 56)
   }
 
   // Gentle outdoor swimming pool shimmer
-  if (poolMesh) {
+  if (poolMesh && !still) {
     const pm = poolMesh.material as THREE.MeshStandardMaterial
     pm.emissiveIntensity = 0.55 + Math.sin(t * 2.2) * 0.14
   }
@@ -2937,10 +4242,11 @@ function animate(nowMs: number) {
   // Roblox avatar breathing/bobbing & cheerful arm waving
   const waveActive = nowMs < waveUntilMs
   for (const av of bobbingAvatars) {
-    av.group.position.y = av.baseY + Math.sin(t * 2.8 + av.phase) * 0.025
+    av.group.position.y = still ? av.baseY : av.baseY + Math.sin(t * 2.8 + av.phase) * 0.025
   }
   for (const arm of wavingArms) {
-    const shouldWave = arm.alwaysWave || waveActive
+    // Reduced motion: no endless waving, only the short wave the user asks for ("Sapa").
+    const shouldWave = (arm.alwaysWave && !still) || waveActive
     const targetRotX = shouldWave ? -2.45 : 0
     const targetRotZ = shouldWave ? 0.35 + Math.sin(t * 9.5) * 0.34 : 0
     arm.pivot.rotation.x += (targetRotX - arm.pivot.rotation.x) * 0.16
@@ -2955,7 +4261,7 @@ function animate(nowMs: number) {
 
   // Kit Highlight Pulse
   if (props.mode === 'kit') {
-    const pulse = 0.45 + 0.35 * Math.sin(t * 6.5)
+    const pulse = still ? 0.6 : 0.45 + 0.35 * Math.sin(t * 6.5)
     ;(['shirt', 'pants', 'lanyard', 'shoes', 'bag'] as VenueKitPart[]).forEach((part) => {
       const isHl = props.kitHighlight === part
       for (const mat of kitHighlightMeshes[part]) {
@@ -2973,6 +4279,9 @@ function animate(nowMs: number) {
     })
   }
 
+  // Shadows: refresh while a scene settles, otherwise a few times per second (avatars bob, arms wave).
+  shadowFrame++
+  if (worldIntroElapsed >= 0 || sceneTx || shadowFrame % 15 === 0) renderer.shadowMap.needsUpdate = true
   renderer.render(scene, camera)
   updateProjectedPins()
 }
@@ -3011,12 +4320,7 @@ watch(isLightMode, () => {
 
 watch(
   () => props.mode,
-  () => {
-    resetCameraToFront()
-    rebuildActiveScene()
-    if (props.mode === 'kit') triggerWave(2800)
-    if (props.selectedPinId) focusAnchorIfSelected(props.selectedPinId)
-  }
+  (_next, prev) => startSceneTransition('dive', prev)
 )
 
 watch(
@@ -3027,13 +4331,21 @@ watch(
     props.myRoomNumber,
     props.kitOutfit,
     props.hidePins,
+    props.avatarName,
+    props.venueData?.active_space?.seat_capacity,
     props.venueData?.active_space?.id,
     props.venueData?.active_space?.updated_at,
     props.venueData?.active_space?.layout_type,
     props.venueData?.active_space?.model_url,
     props.venueData?.hotel_rooms?.length,
   ],
-  () => {
+  (next, prev) => {
+    // A mode switch in flight rebuilds with the latest props when it swaps scenes.
+    if (sceneTx?.phase === 'out' || props.mode !== builtMode) return
+    if (props.mode === 'kamar' && next[0] !== prev[0]) {
+      startSceneTransition('fade', props.mode)
+      return
+    }
     if (props.mode === 'gedung') {
       resetCameraToFront()
     }
@@ -3046,6 +4358,7 @@ watch(
 watch(
   () => props.selectedPinId,
   (pinId) => {
+    if (sceneTx?.phase === 'out' || props.mode !== builtMode) return
     if (props.mode === 'kamar') {
       rebuildActiveScene()
     }
@@ -3060,6 +4373,23 @@ watch(
   }
 )
 
+let reducedMotionQuery: MediaQueryList | null = null
+
+function onReducedMotionChange(e: MediaQueryListEvent) {
+  prefersReducedMotion.value = e.matches
+}
+
+// Stop rendering while the tab is in the background; resume when it returns.
+function onVisibilityChange() {
+  if (document.hidden) {
+    cancelAnimationFrame(rafId)
+    rafId = 0
+  } else if (!rafId && renderer) {
+    lastFrameMs = 0
+    rafId = requestAnimationFrame(animate)
+  }
+}
+
 onMounted(() => {
   if (!canvasRef.value || !containerRef.value) return
   try {
@@ -3069,8 +4399,9 @@ onMounted(() => {
       antialias: true,
       powerPreference: 'high-performance',
     })
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
     renderer.shadowMap.enabled = true
+    // The scene is mostly static: shadows are re-rendered on demand, not every frame.
+    renderer.shadowMap.autoUpdate = false
     renderer.shadowMap.type = THREE.PCFSoftShadowMap
     renderer.toneMapping = THREE.ACESFilmicToneMapping
     renderer.toneMappingExposure = 1.14
@@ -3134,12 +4465,19 @@ onMounted(() => {
   if (props.selectedPinId) focusAnchorIfSelected(props.selectedPinId)
 
   window.addEventListener('resize', handleResize)
+  reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
+  prefersReducedMotion.value = reducedMotionQuery.matches
+  reducedMotionQuery.addEventListener('change', onReducedMotionChange)
+  document.addEventListener('visibilitychange', onVisibilityChange)
   rafId = requestAnimationFrame(animate)
 })
 
 onBeforeUnmount(() => {
   cancelAnimationFrame(rafId)
+  rafId = 0
   window.removeEventListener('resize', handleResize)
+  reducedMotionQuery?.removeEventListener('change', onReducedMotionChange)
+  document.removeEventListener('visibilitychange', onVisibilityChange)
   glbLoadToken++
   if (worldRoot && scene) {
     scene.remove(worldRoot)
@@ -3173,6 +4511,8 @@ onBeforeUnmount(() => {
     <canvas
       v-if="!webglUnsupported"
       ref="canvasRef"
+      role="img"
+      :aria-label="canvasLabel"
       class="block w-full h-full cursor-grab active:cursor-grabbing touch-none"
       @pointerdown="onPointerDown"
       @pointermove="onPointerMove"
@@ -3204,7 +4544,12 @@ onBeforeUnmount(() => {
     </div>
 
     <!-- 3D Projected Pins Layer (Outer div handles 3D screen translation; inner button scales in-place with zero teleport!) -->
-    <div v-if="!hidePins" class="fixed inset-0 pointer-events-none z-10 overflow-hidden">
+    <div
+      v-if="!hidePins"
+      class="fixed inset-0 pointer-events-none z-10 overflow-hidden transition-opacity duration-300"
+      :class="pinsShown ? 'opacity-100' : 'opacity-0'"
+      :inert="!pinsShown"
+    >
       <template v-for="pin in projectedPins" :key="pin.id">
         <div
           v-if="pin.visible"

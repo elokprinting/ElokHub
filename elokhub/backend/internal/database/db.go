@@ -235,7 +235,7 @@ func runMigrations(db *sql.DB) error {
 		name TEXT NOT NULL,
 		source_type TEXT NOT NULL DEFAULT 'TEMPLATE',
 		layout_type TEXT NOT NULL DEFAULT 'ushape',
-		seat_capacity INTEGER NOT NULL DEFAULT 37,
+		seat_capacity INTEGER NOT NULL DEFAULT 28,
 		floor_label TEXT NOT NULL DEFAULT 'Lantai 2',
 		model_url TEXT NOT NULL DEFAULT '',
 		photo_url TEXT NOT NULL DEFAULT '',
@@ -315,13 +315,61 @@ func runMigrations(db *sql.DB) error {
 		{"rundown_items", "committee_note", "TEXT NOT NULL DEFAULT ''"},
 		{"ppt_decks", "theme_bg_url", "TEXT NOT NULL DEFAULT ''"},
 		{"ppt_decks", "theme_accent", "TEXT NOT NULL DEFAULT ''"},
+		// Soft delete ("Sampah"): trashed photos are hidden everywhere but the file is kept.
+		{"photos", "deleted_at", "TEXT NOT NULL DEFAULT ''"},
+		{"photos", "deleted_by", "TEXT NOT NULL DEFAULT ''"},
 	}
+
+	// device_bound_at marks that a participant's qr_token has been handed to a
+	// device. Once set, the name can no longer be claimed from the public name list.
+	hadDeviceBound, err := hasColumn(db, "participants", "device_bound_at")
+	if err != nil {
+		return err
+	}
+	alters = append(alters, [3]string{"participants", "device_bound_at", "TEXT NOT NULL DEFAULT ''"})
+
 	for _, a := range alters {
 		if err := ensureColumn(db, a[0], a[1], a[2]); err != nil {
 			return err
 		}
 	}
+
+	if !hadDeviceBound {
+		// One-time backfill for existing databases: a participant who already
+		// self-checked-in has a device holding their token, so lock the name.
+		if _, err := db.Exec(`
+			UPDATE participants
+			SET device_bound_at = (
+				SELECT MIN(a.checked_in_at) FROM attendances a
+				WHERE a.participant_id = participants.id AND a.method IN ('SELF_QR', 'UNIQUE_QR')
+			)
+			WHERE device_bound_at = ''
+			  AND EXISTS (
+				SELECT 1 FROM attendances a
+				WHERE a.participant_id = participants.id AND a.method IN ('SELF_QR', 'UNIQUE_QR')
+			  )`); err != nil {
+			return fmt.Errorf("backfill device_bound_at: %w", err)
+		}
+	}
 	return nil
+}
+
+func hasColumn(db *sql.DB, table, col string) (bool, error) {
+	rows, err := db.Query("PRAGMA table_info(" + table + ")")
+	if err != nil {
+		return false, fmt.Errorf("pragma table_info %s: %w", table, err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var cid int
+		var name, ctype string
+		var notnull, pk int
+		var dflt interface{}
+		if err := rows.Scan(&cid, &name, &ctype, &notnull, &dflt, &pk); err == nil && name == col {
+			return true, nil
+		}
+	}
+	return false, rows.Err()
 }
 
 func ensureColumn(db *sql.DB, table, col, def string) error {

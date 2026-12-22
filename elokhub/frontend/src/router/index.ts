@@ -18,6 +18,7 @@ const router = createRouter({
     { path: '/stage-quiz', component: () => import('../views/stage/StageQuizView.vue') },
     { path: '/admin/login', component: () => import('../views/admin/AdminLoginView.vue') },
     { path: '/admin', component: () => import('../views/admin/AdminDashboardView.vue'), meta: { requiresAdmin: true } },
+    { path: '/admin/qr-absen', component: () => import('../views/admin/CheckinQRScreenView.vue'), meta: { requiresAdmin: true } },
     { path: '/acara', component: () => import('../views/acara/AcaraStudioView.vue'), meta: { requiresAdmin: true } },
     { path: '/dokumentasi', component: () => import('../views/dokumentasi/DokumentasiStudioView.vue'), meta: { requiresAdmin: true } },
     { path: '/operator', component: () => import('../views/operator/OperatorConsoleView.vue'), meta: { requiresAdmin: true } },

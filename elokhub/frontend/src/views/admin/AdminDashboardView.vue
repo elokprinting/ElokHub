@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRouter, RouterLink } from 'vue-router'
 import QRCode from 'qrcode'
 import { useAdminStore } from '../../stores/admin'
 import { useEventStore } from '../../stores/event'
 import { useTheme } from '../../composables/useTheme'
+import { useCheckinQR } from '../../composables/useCheckinQR'
 import { apiRequest } from '../../api/client'
 import type { QuizPayload } from '../../types/elok'
 import {
@@ -32,6 +33,10 @@ import {
   PhSlidersHorizontal,
   PhSun,
   PhMoon,
+  PhArrowClockwise,
+  PhArrowSquareOut,
+  PhDeviceMobile,
+  PhLockKey,
 } from '@phosphor-icons/vue'
 
 const router = useRouter()
@@ -85,8 +90,12 @@ const stageMode = ref('PPT_SLIDE')
 // Overview & Live Settings
 const settingsDraft = ref<Record<string, string>>({})
 const contactsDraft = ref<{ name: string; role: string; phone: string }[]>([])
-const qrPosterDataUrl = ref('')
+// Dynamic attendance QR (card on the overview tab; full screen at /admin/qr-absen)
+const checkinQR = useCheckinQR(320)
+const QR_ROTATE_CHOICES = [10, 15, 20]
 const qrPreviewParticipant = ref<any>(null)
+const resettingDevice = ref(false)
+const showPhotoTrash = ref(false)
 const qrPreviewDataUrl = ref('')
 const searchParticipant = ref('')
 const attendanceFilter = ref<'ALL' | 'UNCHECKED_MORNING' | 'UNCHECKED_NIGHT'>('ALL')
@@ -201,6 +210,7 @@ async function loadAll() {
     adminStore.fetchMaterials(),
     adminStore.fetchPPTDecks(),
     adminStore.fetchAdminPhotos(),
+    adminStore.fetchTrashedPhotos(),
     eventStore.fetchEventInfo(),
     refreshQuizLiveState(),
   ])
@@ -230,13 +240,25 @@ async function loadAll() {
   if (eventStore.stage) {
     stageMode.value = eventStore.stage.mode
   }
+}
 
-  const checkinURL = `${window.location.origin}/checkin`
-  qrPosterDataUrl.value = await QRCode.toDataURL(checkinURL, {
-    width: 320,
-    margin: 2,
-    color: { dark: '#2B0942', light: '#FFFFFF' },
-  })
+async function rotateCheckinQR() {
+  if (!window.confirm('Ganti QR Absen sekarang?\n\nQR lama (termasuk screenshot yang beredar) langsung tidak berlaku.')) return
+  try {
+    notify((await checkinQR.rotateNow()) || 'QR absen diganti.')
+  } catch (e: any) {
+    notify(e.message || 'Gagal mengganti QR absen', true)
+  }
+}
+
+async function changeCheckinQRMinutes(e: Event) {
+  const m = Number((e.target as HTMLSelectElement).value)
+  try {
+    await checkinQR.setRotateMinutes(m)
+    notify(`QR Absen kini berganti otomatis tiap ${m} menit.`)
+  } catch (err: any) {
+    notify(err.message || 'Gagal mengubah durasi QR', true)
+  }
 }
 
 async function setStageMode(mode: string) {
@@ -294,6 +316,31 @@ async function openParticipantQR(p: any) {
     margin: 2,
     color: { dark: '#2B0942', light: '#FFFFFF' },
   })
+}
+
+// "Pindah Perangkat": the participant lost their phone/browser data (or someone
+// else took their name). A new token is issued; the old phone stops working and
+// the participant scans the new personal QR shown in the modal.
+async function resetParticipantDevice() {
+  const p = qrPreviewParticipant.value
+  if (!p) return
+  const ok = window.confirm(
+    `Pindahkan kartu ${p.full_name} ke HP baru?\n\n` +
+      'HP lama langsung tidak bisa membuka kartu ini lagi. ' +
+      'Setelah itu minta peserta scan QR pribadi yang muncul.'
+  )
+  if (!ok) return
+  resettingDevice.value = true
+  try {
+    const res = await adminStore.resetParticipantDevice(p.id)
+    const updated = adminStore.participants.find((x: any) => x.id === p.id) || { ...p, qr_token: res.data.qr_token }
+    await openParticipantQR(updated)
+    notify(res.message)
+  } catch (e: any) {
+    notify(e.message || 'Gagal memindahkan perangkat', true)
+  } finally {
+    resettingDevice.value = false
+  }
 }
 
 async function saveQuickSettings() {
@@ -528,13 +575,38 @@ async function togglePhotoApprove(ph: any) {
 }
 
 async function deletePhoto(id: number) {
-  if (!window.confirm('Hapus foto ini secara permanen?')) return
+  if (!window.confirm('Pindahkan foto ini ke Sampah?\n\nFoto hilang dari Galeri & Photo Wall, tapi masih bisa dipulihkan.')) return
   try {
     await apiRequest(`/api/admin/photos/${id}`, { method: 'DELETE' }, adminStore.token)
-    await Promise.all([adminStore.fetchAdminPhotos(), eventStore.fetchPhotos(), adminStore.fetchDashboard()])
-    notify('Foto dihapus.')
+    await Promise.all([
+      adminStore.fetchAdminPhotos(),
+      adminStore.fetchTrashedPhotos(),
+      eventStore.fetchPhotos(),
+      adminStore.fetchDashboard(),
+    ])
+    notify('Foto dipindahkan ke Sampah.')
   } catch (e: any) {
     notify(e.message || 'Gagal menghapus foto', true)
+  }
+}
+
+async function restoreTrashedPhoto(id: number) {
+  try {
+    await adminStore.restorePhoto(id)
+    await adminStore.fetchDashboard()
+    notify('Foto dipulihkan ke Galeri.')
+  } catch (e: any) {
+    notify(e.message || 'Gagal memulihkan foto', true)
+  }
+}
+
+async function purgeTrashedPhoto(id: number) {
+  if (!window.confirm('Hapus foto ini PERMANEN?\n\nFile foto dihapus dari server dan tidak bisa dikembalikan.')) return
+  try {
+    await adminStore.purgePhoto(id)
+    notify('Foto dihapus permanen.')
+  } catch (e: any) {
+    notify(e.message || 'Gagal menghapus foto permanen', true)
   }
 }
 
@@ -1044,20 +1116,51 @@ onUnmounted(() => {
           </div>
         </div>
 
-        <!-- 1-QR Poster Card -->
+        <!-- Dynamic Attendance QR Card -->
         <div class="lg:col-span-5 bg-white rounded-2xl border border-[#DCDFF2] p-5 flex flex-col items-center text-center space-y-3">
           <div class="text-xs font-extrabold text-[#911CCB] flex items-center gap-1.5">
-            <PhQrCode :size="18" weight="duotone" /> QR Presensi
+            <PhQrCode :size="18" weight="duotone" /> QR Absen Dinamis
           </div>
-          <img v-if="qrPosterDataUrl" :src="qrPosterDataUrl" class="w-48 h-48 rounded-2xl border border-[#DCDFF2] p-2" />
-          <a
-            v-if="qrPosterDataUrl"
-            :href="qrPosterDataUrl"
-            download="QR_Presensi_Elok2027.png"
-            class="px-4 py-2 rounded-xl elok-purple-grad text-white text-xs font-bold flex items-center gap-1.5"
+          <img
+            v-if="checkinQR.qrDataUrl.value"
+            :src="checkinQR.qrDataUrl.value"
+            class="w-48 h-48 rounded-2xl border border-[#DCDFF2] p-2"
+          />
+          <div v-if="checkinQR.state.value" class="text-[11px] font-bold text-[#2B0942] tabular-nums">
+            Berganti dalam {{ checkinQR.remainingLabel.value }}
+          </div>
+          <div v-if="checkinQR.error.value" class="text-[11px] font-semibold text-rose-600">{{ checkinQR.error.value }}</div>
+          <p class="text-[11px] text-[#6B5B7B] leading-relaxed max-w-xs">
+            Tampilkan di tablet/proyektor lokasi acara. QR berganti otomatis, jadi screenshot yang disebar cepat kedaluwarsa.
+            Poster QR cetak lama tidak berlaku lagi.
+          </p>
+          <RouterLink
+            to="/admin/qr-absen"
+            target="_blank"
+            class="w-full px-4 py-2.5 rounded-xl elok-purple-grad text-white text-xs font-bold flex items-center justify-center gap-1.5"
           >
-            <PhDownloadSimple :size="15" weight="duotone" /> Unduh QR
-          </a>
+            <PhArrowSquareOut :size="15" weight="bold" /> Buka Layar QR Absen
+          </RouterLink>
+          <div class="w-full flex flex-wrap gap-2">
+            <label class="flex-1 flex items-center justify-between gap-1.5 px-3 py-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2] text-[11px] font-bold">
+              Ganti tiap
+              <select
+                class="bg-transparent font-extrabold text-[#661190] focus:outline-none"
+                :value="checkinQR.state.value?.rotate_minutes || 15"
+                @change="changeCheckinQRMinutes"
+              >
+                <option v-for="m in QR_ROTATE_CHOICES" :key="m" :value="m">{{ m }} menit</option>
+              </select>
+            </label>
+            <button
+              type="button"
+              :disabled="checkinQR.rotating.value"
+              class="flex-1 px-3 py-2 rounded-xl bg-[#2B0942] text-[#FDE68A] text-[11px] font-bold flex items-center justify-center gap-1.5 disabled:opacity-60"
+              @click="rotateCheckinQR"
+            >
+              <PhArrowClockwise :size="14" weight="bold" /> Ganti QR Sekarang
+            </button>
+          </div>
         </div>
       </div>
 
@@ -1109,7 +1212,16 @@ onUnmounted(() => {
             <tbody>
               <tr v-for="p in filteredParticipants" :key="p.id" class="border-b border-[#DCDFF2]/60">
                 <td class="py-2.5 pr-3">
-                  <div class="font-bold text-[#2B0942]">{{ p.full_name }}</div>
+                  <div class="font-bold text-[#2B0942] flex items-center gap-1.5">
+                    {{ p.full_name }}
+                    <span
+                      v-if="p.device_bound"
+                      class="px-1.5 py-0.5 rounded-md bg-[#F3E8FF] text-[#661190] text-[10px] font-bold flex items-center gap-0.5"
+                      :title="`Terdaftar di HP sejak ${p.device_bound_at}`"
+                    >
+                      <PhLockKey :size="10" weight="duotone" /> HP
+                    </span>
+                  </div>
                   <div class="text-[11px] text-[#6B5B7B]">
                     {{ p.participant_type }} · Datang: {{ p.arrival_slot }}
                   </div>
@@ -1152,7 +1264,7 @@ onUnmounted(() => {
                   </button>
                 </td>
                 <td class="py-2.5 text-right whitespace-nowrap">
-                  <button @click="openParticipantQR(p)" class="p-1.5 rounded-lg text-[#661190] hover:bg-[#F3E8FF]" title="Kartu QR Pass Unik">
+                  <button @click="openParticipantQR(p)" class="p-1.5 rounded-lg text-[#661190] hover:bg-[#F3E8FF]" title="QR Pribadi & Pindah Perangkat">
                     <PhQrCode :size="15" weight="duotone" />
                   </button>
                   <button @click="openEditParticipant(p)" class="p-1.5 rounded-lg text-[#661190] hover:bg-[#F3E8FF]" title="Edit">
@@ -1482,8 +1594,61 @@ onUnmounted(() => {
           </div>
 
           <div class="lg:col-span-7 bg-white rounded-2xl border border-[#DCDFF2] p-5 space-y-3">
-            <h2 class="text-sm font-extrabold">Galeri ({{ adminStore.adminPhotos.length }})</h2>
-            <div v-if="adminStore.adminPhotos.length === 0" class="p-8 rounded-2xl bg-[#F4F2FA] text-center text-[#6B5B7B]">
+            <div class="flex items-center gap-2">
+              <button
+                type="button"
+                class="px-3 py-1.5 rounded-xl text-xs font-extrabold"
+                :class="!showPhotoTrash ? 'bg-[#2B0942] text-[#FDE68A]' : 'bg-[#F4F2FA] text-[#6B5B7B]'"
+                @click="showPhotoTrash = false"
+              >
+                Galeri ({{ adminStore.adminPhotos.length }})
+              </button>
+              <button
+                type="button"
+                class="px-3 py-1.5 rounded-xl text-xs font-extrabold flex items-center gap-1"
+                :class="showPhotoTrash ? 'bg-[#2B0942] text-[#FDE68A]' : 'bg-[#F4F2FA] text-[#6B5B7B]'"
+                @click="showPhotoTrash = true; adminStore.fetchTrashedPhotos()"
+              >
+                <PhTrash :size="13" weight="duotone" /> Sampah ({{ adminStore.trashedPhotos.length }})
+              </button>
+            </div>
+
+            <template v-if="showPhotoTrash">
+              <p class="text-[11px] text-[#6B5B7B]">
+                Foto yang dihapus peserta atau panitia. Tidak tampil di Galeri &amp; Photo Wall, tapi filenya masih tersimpan.
+              </p>
+              <div v-if="adminStore.trashedPhotos.length === 0" class="p-8 rounded-2xl bg-[#F4F2FA] text-center text-[#6B5B7B]">
+                Sampah kosong.
+              </div>
+              <div v-else class="grid grid-cols-2 sm:grid-cols-3 gap-2.5 max-h-[500px] overflow-y-auto">
+                <div v-for="ph in adminStore.trashedPhotos" :key="ph.id" class="rounded-xl border border-[#DCDFF2] overflow-hidden">
+                  <img :src="ph.url" class="w-full aspect-square object-cover opacity-70" />
+                  <div class="p-2 space-y-1.5 bg-[#F4F2FA]">
+                    <div class="text-[10px] text-[#6B5B7B] leading-snug">
+                      <div class="font-semibold text-[#2B0942] truncate">{{ ph.uploader_name }}</div>
+                      <div class="truncate">Dihapus: {{ ph.deleted_by }}</div>
+                      <div class="truncate">{{ ph.deleted_at }}</div>
+                    </div>
+                    <div class="flex items-center gap-1">
+                      <button
+                        @click="restoreTrashedPhoto(ph.id)"
+                        class="flex-1 px-2 py-1 rounded-lg bg-emerald-100 text-emerald-800 text-[10px] font-bold"
+                      >
+                        Pulihkan
+                      </button>
+                      <button
+                        @click="purgeTrashedPhoto(ph.id)"
+                        class="px-2 py-1 rounded-lg bg-rose-100 text-rose-700 text-[10px] font-bold"
+                        title="Hapus permanen"
+                      >
+                        Permanen
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </template>
+            <div v-else-if="adminStore.adminPhotos.length === 0" class="p-8 rounded-2xl bg-[#F4F2FA] text-center text-[#6B5B7B]">
               Belum ada foto.
             </div>
             <div v-else class="grid grid-cols-2 sm:grid-cols-3 gap-2.5 max-h-[500px] overflow-y-auto">
@@ -1504,7 +1669,7 @@ onUnmounted(() => {
                       <PhEye v-if="ph.is_approved" :size="15" weight="duotone" />
                       <PhEyeSlash v-else :size="15" weight="duotone" />
                     </button>
-                    <button @click="deletePhoto(ph.id)" class="p-1 rounded text-rose-600" title="Hapus">
+                    <button @click="deletePhoto(ph.id)" class="p-1 rounded text-rose-600" title="Pindahkan ke Sampah">
                       <PhTrash :size="15" weight="duotone" />
                     </button>
                   </div>
@@ -1582,6 +1747,9 @@ onUnmounted(() => {
         <div class="p-2 rounded-xl bg-[#F4F2FA] text-[10px] break-all font-mono text-[#661190]">
           /p/{{ qrPreviewParticipant.qr_token }}
         </div>
+        <p class="text-[10px] text-[#6B5B7B] leading-relaxed text-left">
+          QR pribadi ini membuka kartu akses peserta tanpa memilih nama. Tunjukkan hanya ke peserta yang bersangkutan.
+        </p>
         <a
           v-if="qrPreviewDataUrl"
           :href="qrPreviewDataUrl"
@@ -1590,6 +1758,15 @@ onUnmounted(() => {
         >
           <PhDownloadSimple :size="15" weight="duotone" /> Unduh QR
         </a>
+        <button
+          type="button"
+          :disabled="resettingDevice"
+          class="w-full py-2.5 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 font-bold flex items-center justify-center gap-1.5 disabled:opacity-60"
+          @click="resetParticipantDevice"
+        >
+          <PhDeviceMobile :size="15" weight="duotone" />
+          {{ resettingDevice ? 'Memproses...' : 'Pindah Perangkat (HP Baru)' }}
+        </button>
       </div>
     </div>
     </Transition>

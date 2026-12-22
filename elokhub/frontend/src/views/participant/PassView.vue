@@ -6,6 +6,7 @@ import { useParticipantStore } from '../../stores/participant'
 import { useEventStore } from '../../stores/event'
 import { useTheme } from '../../composables/useTheme'
 import KestrelWorld3D, {
+  AVATAR_PIN_ID,
   type KestrelMode,
   type KitOutfitKey,
 } from '../../components/KestrelWorld3D.vue'
@@ -35,6 +36,7 @@ import {
   PhCaretUp,
   PhSun,
   PhMoon,
+  PhQrCode,
 } from '@phosphor-icons/vue'
 
 const router = useRouter()
@@ -62,7 +64,6 @@ const checkedMap = ref<Record<string, boolean>>({})
 const showYelYel = ref(false)
 const hideAnnouncement = ref(false)
 const lastAnnouncementText = ref('')
-const confirmingSession = ref(false)
 const actionErr = ref('')
 const loadErr = ref('')
 const loadingPass = ref(false)
@@ -269,6 +270,10 @@ function selectFloor(f: number) {
 }
 
 function handleSelectPin(pinId: string) {
+  if (pinId === AVATAR_PIN_ID) {
+    setMode('kit')
+    return
+  }
   selectedPinId.value = pinId
   if (mode.value === 'kamar') {
     roomDoorOpen.value = true
@@ -294,24 +299,12 @@ function jumpToMyRoom() {
   drawerOpen.value = true
 }
 
-async function handleQuickSessionCheckIn(sess: 'MORNING' | 'NIGHT') {
-  confirmingSession.value = true
-  actionErr.value = ''
-  try {
-    await participantStore.confirmSession(sess)
-  } catch (e: any) {
-    actionErr.value = e?.message || 'Gagal mencatat presensi sesi.'
-  } finally {
-    confirmingSession.value = false
-  }
-}
-
 function switchParticipant() {
   const name = pass.value?.full_name || 'peserta ini'
   const ok = confirm(
     `Keluar dari kartu akses ${name}?\n\n` +
-      'Jika nama ini sudah absen, nama tersebut tidak bisa dipilih lagi dari daftar ' +
-      'dan perlu bantuan LO untuk membuka kartu aksesnya kembali.'
+      'Nama ini sudah terkunci ke HP ini dan tidak bisa dipilih lagi dari daftar. ' +
+      'Untuk membuka kartu akses ini lagi, Anda perlu bantuan LO (Pindah Perangkat).'
   )
   if (!ok) return
   participantStore.clearSession()
@@ -392,6 +385,7 @@ onMounted(async () => {
       :kit-outfit="kitOutfit"
       :kit-highlight="kitHighlight"
       :wave-trigger="waveTrigger"
+      :avatar-name="pass?.full_name || ''"
       :auto-rotate="mode === 'gedung'"
       :theme="theme"
       @select-pin="handleSelectPin"
@@ -699,15 +693,7 @@ onMounted(async () => {
           >
             <PhCheckCircle :size="14" weight="duotone" /> Hadir
           </span>
-          <button
-            v-else
-            type="button"
-            :disabled="confirmingSession"
-            class="px-2.5 py-0.5 rounded-full bg-[#FFCB80] text-[#0A0D14] text-[10px] font-extrabold disabled:opacity-60"
-            @click="handleQuickSessionCheckIn('MORNING')"
-          >
-            Absen
-          </button>
+          <span v-else class="text-[11px] font-bold text-zinc-400">Belum</span>
         </div>
 
         <div class="rounded-2xl bg-white/6 border border-white/10 px-3 py-2 flex items-center justify-between gap-1">
@@ -718,17 +704,16 @@ onMounted(async () => {
           >
             <PhCheckCircle :size="14" weight="duotone" /> Hadir
           </span>
-          <button
-            v-else
-            type="button"
-            :disabled="confirmingSession"
-            class="px-2.5 py-0.5 rounded-full bg-[#FFCB80] text-[#0A0D14] text-[10px] font-extrabold disabled:opacity-60"
-            @click="handleQuickSessionCheckIn('NIGHT')"
-          >
-            Absen
-          </button>
+          <span v-else class="text-[11px] font-bold text-zinc-400">Belum</span>
         </div>
       </div>
+      <p
+        v-if="pass.participant_type !== 'PENDAMPING' && (!pass.morning_checked_in || !pass.night_checked_in)"
+        class="text-[10px] text-zinc-400 flex items-center gap-1 -mt-0.5"
+      >
+        <PhQrCode :size="12" weight="duotone" class="shrink-0" />
+        Untuk absen, scan QR Absen yang ditampilkan panitia di lokasi acara.
+      </p>
 
       <!-- Committee Note or GajiHub Reminder -->
       <div

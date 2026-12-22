@@ -118,10 +118,11 @@ func TestElokHubCoreFlowsAndSecurity(t *testing.T) {
 		t.Fatalf("expected PENDAMPING to be excluded from public checkin lookup, got %d items", len(pendItems))
 	}
 
-	// 4. 1-QR Self Check-In + Room Reveal Lock (must hide room before 17.00)
+	// 4. Dynamic-QR Self Check-In + Room Reveal Lock (must hide room before 17.00)
+	checkinCode := testCheckinCode(t, fiberApp)
 	code, checkin := doJSONReq(t, fiberApp, "POST", "/api/public/checkin/self", "", map[string]interface{}{
 		"participant_id": yusufID,
-		"session_code":   "MORNING",
+		"checkin_code":   checkinCode,
 	})
 	if code != http.StatusOK {
 		t.Fatalf("self checkin status=%d", code)
@@ -135,13 +136,13 @@ func TestElokHubCoreFlowsAndSecurity(t *testing.T) {
 	}
 	yusufToken := pass["qr_token"].(string)
 
-	// 4b. Duplicate self check-in for the same session must be rejected (409)
+	// 4b. Claiming an already-registered name from the list must be rejected (409)
 	code, _ = doJSONReq(t, fiberApp, "POST", "/api/public/checkin/self", "", map[string]interface{}{
 		"participant_id": yusufID,
-		"session_code":   "MORNING",
+		"checkin_code":   checkinCode,
 	})
 	if code != http.StatusConflict {
-		t.Errorf("expected 409 on duplicate self check-in for same session, got %d", code)
+		t.Errorf("expected 409 when claiming a device-bound name, got %d", code)
 	}
 
 	// 5. Admin Login with shared passcode
@@ -159,8 +160,8 @@ func TestElokHubCoreFlowsAndSecurity(t *testing.T) {
 		t.Fatalf("close checkin status=%d", code)
 	}
 	code, _ = doJSONReq(t, fiberApp, "POST", "/api/public/checkin/self", "", map[string]interface{}{
-		"participant_id": yusufID,
-		"session_code":   "NIGHT",
+		"qr_token":     yusufToken,
+		"checkin_code": checkinCode,
 	})
 	if code != http.StatusForbidden {
 		t.Errorf("expected 403 when checkin_enabled=false, got %d", code)
@@ -221,7 +222,7 @@ func TestElokHubCoreFlowsAndSecurity(t *testing.T) {
 			}
 			code, _ = doJSONReq(t, fiberApp, "POST", "/api/public/checkin/self", "", map[string]interface{}{
 				"participant_id": pendID,
-				"session_code":   "MORNING",
+				"checkin_code":   checkinCode,
 			})
 			if code != http.StatusForbidden {
 				t.Errorf("expected 403 when PENDAMPING attempts self check-in, got %d", code)
@@ -1100,7 +1101,7 @@ func TestVenue3DCRUDAndPrivacyLock(t *testing.T) {
 	yusufID := int64(lookup["data"].([]interface{})[0].(map[string]interface{})["id"].(float64))
 	code, checkin := doJSONReq(t, fiberApp, "POST", "/api/public/checkin/self", "", map[string]interface{}{
 		"participant_id": yusufID,
-		"session_code":   "MORNING",
+		"checkin_code":   testCheckinCode(t, fiberApp),
 	})
 	if code != http.StatusOK {
 		t.Fatalf("checkin failed: %d", code)

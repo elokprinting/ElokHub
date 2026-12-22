@@ -149,6 +149,8 @@ export interface ParticipantLookupItem {
   role_title: string
   morning_checked_in: boolean
   night_checked_in: boolean
+  /** Name already registered on a phone: cannot be claimed from the list again. */
+  device_bound?: boolean
 }
 
 export interface RoomHandover {
@@ -209,6 +211,22 @@ export interface PhotoItem {
   reactions: Record<ReactionCode, number>
   my_reaction?: ReactionCode | ''
   created_at: string
+  /** Set for photos uploaded by a participant (Kamera Instan). */
+  participant_id?: number
+  /** Set only for photos in the committee "Sampah" list. */
+  deleted_at?: string
+  deleted_by?: string
+}
+
+/** Committee QR screen payload: the code currently valid for /checkin?k=. */
+export interface CheckinQRState {
+  code: string
+  checkin_path: string
+  starts_at_ms: number
+  expires_at_ms: number
+  server_now_ms: number
+  rotate_minutes: number
+  grace_seconds: number
 }
 
 export interface MaterialItem {

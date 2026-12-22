@@ -64,6 +64,9 @@ Annual Plan/
 ## 3. Spesifikasi Modul Fitur Lengkap
 
 ### F1. Presensi Super Simpel: "1 QR untuk Semua → Klik Nama → Langsung Masuk" (Sesi Pagi & Malam)
+
+> **Diperbarui:** QR statis sudah diganti **QR Absen Dinamis** (berganti tiap 15 menit, tampil di `/admin/qr-absen`) dan **Kunci Nama ke 1 HP** (ganti HP lewat LO → *Pindah Perangkat*). Alur dan tugas panitia/LO yang berlaku ada di [SKEMA_ABSENSI.md](SKEMA_ABSENSI.md). Uraian di bawah adalah rancangan awal.
+
 Dirancang tanpa akun, tanpa email/password, dan tanpa PIN bagi ke-37 peserta internal kantor:
 1. **1 QR Presensi Umum di Meja Registrasi (`Zero-Friction Check-In`):**
    - Panitia cukup mencetak/menampilkan **1 QR Code saja** di meja registrasi (atau membagikan 1 tautan website).

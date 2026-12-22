@@ -20,28 +20,47 @@ export const useParticipantStore = defineStore('participant', () => {
     return res.data
   }
 
-  async function selfCheckIn(participantId: number, sessionCode?: 'MORNING' | 'NIGHT') {
+  /**
+   * First check-in on this phone: claims the chosen name. `checkinCode` comes
+   * from the dynamic QR at the venue (/checkin?k=...). The server records the
+   * committee's active session.
+   */
+  async function selfCheckIn(participantId: number, checkinCode: string) {
     loading.value = true
     try {
-      const res = await apiRequest<ParticipantPass>('/api/public/checkin/self', {
+      const res = await apiRequest<ParticipantPass & { checked_in_session?: string }>('/api/public/checkin/self', {
         method: 'POST',
         body: JSON.stringify({
           participant_id: participantId,
-          session_code: sessionCode || '',
+          checkin_code: checkinCode,
         }),
       })
       pass.value = res.data
       token.value = res.data.qr_token
       localStorage.setItem(TOKEN_STORAGE_KEY, res.data.qr_token)
-      return res.data
+      return res
     } finally {
       loading.value = false
     }
   }
 
-  async function confirmSession(sessionCode: 'MORNING' | 'NIGHT') {
-    if (!pass.value) return null
-    return selfCheckIn(pass.value.id, sessionCode)
+  /** Later check-ins (e.g. the night session) from the phone that holds the pass. */
+  async function checkInWithToken(checkinCode: string) {
+    if (!token.value) throw new Error('Silakan pilih nama peserta terlebih dahulu')
+    loading.value = true
+    try {
+      const res = await apiRequest<ParticipantPass & { checked_in_session?: string }>('/api/public/checkin/self', {
+        method: 'POST',
+        body: JSON.stringify({
+          qr_token: token.value,
+          checkin_code: checkinCode,
+        }),
+      })
+      pass.value = res.data
+      return res
+    } finally {
+      loading.value = false
+    }
   }
 
   async function refreshPass(overrideToken?: string) {
@@ -105,6 +124,15 @@ export const useParticipantStore = defineStore('participant', () => {
     })
   }
 
+  /** Moves one of the participant's own Instan photos to the committee "Sampah". */
+  async function trashPhoto(photoId: number) {
+    if (!token.value) throw new Error('Silakan absen terlebih dahulu')
+    return apiRequest(`/api/public/photos/${photoId}/trash`, {
+      method: 'POST',
+      body: JSON.stringify({ qr_token: token.value }),
+    })
+  }
+
   function clearSession() {
     token.value = ''
     pass.value = null
@@ -120,12 +148,13 @@ export const useParticipantStore = defineStore('participant', () => {
     isLoggedIn,
     lookup,
     selfCheckIn,
-    confirmSession,
+    checkInWithToken,
     refreshPass,
     fetchNotes,
     saveNote,
     deleteNote,
     reactPhoto,
+    trashPhoto,
     clearSession,
   }
 })
