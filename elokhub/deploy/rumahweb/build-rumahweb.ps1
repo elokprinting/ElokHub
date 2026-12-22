@@ -40,10 +40,10 @@ Write-Host "==> 3. Menyalin frontend/dist dan file konfigurasi Rumahweb..." -For
 Copy-Item -Recurse (Join-Path $feDir "dist") (Join-Path $outDir "dist")
 Copy-Item (Join-Path $scriptDir ".env.rumahweb") (Join-Path $outDir ".env")
 Copy-Item (Join-Path $scriptDir "keepalive.sh") (Join-Path $outDir "keepalive.sh")
-Copy-Item (Join-Path $scriptDir ".htaccess") (Join-Path $outDir "htaccess_untuk_subdomain_erp.txt")
+Copy-Item (Join-Path $scriptDir ".htaccess") (Join-Path $outDir "htaccess_untuk_subdomain_hub.txt")
 
 # Convert keepalive.sh & .env line endings to LF (Linux-safe!)
-foreach ($f in @("keepalive.sh", ".env", "htaccess_untuk_subdomain_erp.txt")) {
+foreach ($f in @("keepalive.sh", ".env", "htaccess_untuk_subdomain_hub.txt")) {
   $p = Join-Path $outDir $f
   $txt = (Get-Content -Raw -Path $p) -replace "`r`n", "`n"
   [System.IO.File]::WriteAllText($p, $txt, (New-Object System.Text.UTF8Encoding $false))
