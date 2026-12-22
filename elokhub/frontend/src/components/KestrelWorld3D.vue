@@ -176,7 +176,7 @@ function getPitchBounds(m: KestrelMode): [number, number] {
 
 function getDistBounds(m: KestrelMode): [number, number] {
   if (m === 'kit') return [4.2, 14.0]
-  if (m === 'gedung') return [17.0, 56.0]
+  if (m === 'gedung') return [17.0, 64.0]
   if (m === 'ballroom' || m === 'makan' || m === 'parkir') return [10.5, 34.0]
   return [9.5, 30.0]
 }
@@ -215,14 +215,14 @@ function resetCameraToFront() {
         tz: 3.2,
       })
     } else {
-      // Full 12-story Aston Jambi Tower + Basement cutaway framing
+      // Full tower framing, pulled back so the lobby entrance (and the participant's avatar) clears the bottom dock
       Object.assign(camTarget, {
         yaw: 0.38,
         pitch: 0.21,
-        dist: isPortrait ? 45.0 : 35.5,
+        dist: isPortrait ? 54.0 : 42.0,
         tx: 0,
-        ty: isPortrait ? 8.6 : 8.4,
-        tz: 0,
+        ty: isPortrait ? 7.2 : 7.6,
+        tz: 2.0,
       })
     }
   } else if (props.mode === 'ballroom' || props.mode === 'makan' || props.mode === 'parkir') {
@@ -269,6 +269,7 @@ let warmFillLight: THREE.PointLight | null = null
 let purpleRimLight: THREE.PointLight | null = null
 let starsPoints: THREE.Points | null = null
 let rafId = 0
+let lastFrameMs = 0
 let clockStart = performance.now()
 let waveUntilMs = 0
 let glbLoadToken = 0
@@ -858,6 +859,375 @@ function createTreeCluster(x: number, z: number, scale = 1): THREE.Group {
 }
 
 // =============================================================================
+// LIVING CITY AROUND THE HOTEL: lit window grids, rooftops, shophouses, signs
+// =============================================================================
+// Where the logged-in participant's avatar stands: just outside the canopy, facing the street.
+const AVATAR_LOBBY = { x: 0, y: 0.13, z: 10.45 }
+
+type CityStyle = 'office' | 'apartment' | 'ruko'
+
+interface CitySpec {
+  x: number
+  z: number
+  w: number
+  h: number
+  d: number
+  style: CityStyle
+  /** +1: front faces +Z (toward the avenue), -1: faces -Z (toward the hotel). */
+  facing: 1 | -1
+  sign?: string
+  billboard?: boolean
+}
+
+// Neighbourhood layout: stays off the hotel plot (|x| < 12.3, -8.4 < z < 10.4) and the avenue.
+const CITY_SPECS: CitySpec[] = [
+  { x: -19.5, z: -3.0, w: 7.2, h: 9.6, d: 10.0, style: 'office', facing: 1, billboard: true },
+  { x: -19.0, z: 7.4, w: 6.2, h: 4.6, d: 6.0, style: 'apartment', facing: 1 },
+  { x: 19.5, z: -3.5, w: 7.4, h: 9.0, d: 10.0, style: 'office', facing: 1 },
+  { x: 19.2, z: 7.2, w: 6.0, h: 5.4, d: 6.0, style: 'apartment', facing: 1 },
+  { x: -9.0, z: -14.5, w: 9.0, h: 7.6, d: 6.6, style: 'apartment', facing: 1 },
+  { x: 8.5, z: -15.0, w: 10.0, h: 12.4, d: 6.6, style: 'office', facing: 1 },
+  { x: -23.5, z: -15.5, w: 6.0, h: 5.6, d: 6.0, style: 'apartment', facing: 1 },
+  { x: 23.0, z: -15.0, w: 6.4, h: 7.8, d: 6.0, style: 'office', facing: 1 },
+  { x: 0.0, z: -22.5, w: 12.0, h: 6.2, d: 5.0, style: 'apartment', facing: 1 },
+  // Shophouses (ruko) across the avenue, shopfronts facing the hotel.
+  { x: -21.0, z: 21.5, w: 6.4, h: 3.4, d: 4.6, style: 'ruko', facing: -1, sign: 'PEMPEK' },
+  { x: -13.6, z: 21.5, w: 6.4, h: 3.0, d: 4.6, style: 'ruko', facing: -1, sign: 'KOPI 24' },
+  { x: -6.2, z: 21.5, w: 6.0, h: 3.4, d: 4.6, style: 'ruko', facing: -1, sign: 'APOTEK' },
+  { x: 6.2, z: 21.5, w: 6.0, h: 3.0, d: 4.6, style: 'ruko', facing: -1, sign: 'BAKERY' },
+  { x: 13.6, z: 21.5, w: 6.4, h: 3.4, d: 4.6, style: 'ruko', facing: -1, sign: 'MINIMARKET' },
+  { x: 21.0, z: 21.5, w: 6.4, h: 3.0, d: 4.6, style: 'ruko', facing: -1, sign: 'TEKWAN' },
+]
+
+const RUKO_COLORS = [0xf2c18d, 0x9fd4c7, 0xe8a5a0, 0xc7b8ea, 0xf4dd8f, 0xa9c9ee]
+
+// Window lights that switch on and off at random, like people moving between rooms.
+let cityFlicker: { mesh: THREE.InstancedMesh; lit: boolean[]; nextAt: number } | null = null
+let cityBlinkMats: THREE.MeshBasicMaterial[] = []
+let cityNeonMats: THREE.MeshBasicMaterial[] = []
+
+function seededRandom(seed: number): () => number {
+  let a = seed >>> 0
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0
+    let t = a
+    t = Math.imul(t ^ (t >>> 15), t | 1)
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+// One window tile = 4 columns x 4 floors; the texture repeats across each facade.
+function createCityWindowTexture(style: CityStyle, seed: number): THREE.CanvasTexture {
+  const isDay = isLightMode.value
+  const rand = seededRandom(seed)
+  const c = document.createElement('canvas')
+  c.width = 256
+  c.height = 256
+  const ctx = c.getContext('2d')
+  if (ctx) {
+    const wallDay = style === 'office' ? '#9fb3c8' : '#d6d0c4'
+    const wallNight = style === 'office' ? '#121a2c' : '#1c1a2a'
+    ctx.fillStyle = isDay ? wallDay : wallNight
+    ctx.fillRect(0, 0, 256, 256)
+    const cell = 64
+    for (let row = 0; row < 4; row++) {
+      for (let col = 0; col < 4; col++) {
+        const x = col * cell
+        const y = row * cell
+        const pad = style === 'office' ? 6 : 14
+        const wx = x + pad
+        const wy = y + (style === 'office' ? 8 : 14)
+        const ww = cell - pad * 2
+        const wh = cell - (style === 'office' ? 16 : 26)
+        if (isDay) {
+          const g = ctx.createLinearGradient(wx, wy, wx + ww, wy + wh)
+          g.addColorStop(0, '#bfe3ff')
+          g.addColorStop(1, style === 'office' ? '#3b6ea8' : '#5b7fa6')
+          ctx.fillStyle = g
+        } else {
+          const r = rand()
+          ctx.fillStyle =
+            r < 0.3 ? '#f5c77e' : r < 0.36 ? '#f3e3c3' : r < 0.42 ? '#8fb8ff' : r < 0.47 ? '#e9965a' : '#18213a'
+        }
+        ctx.fillRect(wx, wy, ww, wh)
+        if (style !== 'office') {
+          // Balcony ledge under apartment windows.
+          ctx.fillStyle = isDay ? '#a8a092' : '#2a2638'
+          ctx.fillRect(x + 8, y + cell - 10, cell - 16, 5)
+        }
+      }
+    }
+    if (style === 'office') {
+      // Vertical fins give office towers a crisp curtain-wall rhythm.
+      ctx.fillStyle = isDay ? '#6b7f96' : '#0b1120'
+      for (let col = 0; col <= 4; col++) ctx.fillRect(col * cell - 3, 0, 6, 256)
+    }
+  }
+  const tex = new THREE.CanvasTexture(c)
+  tex.colorSpace = THREE.SRGBColorSpace
+  tex.wrapS = THREE.RepeatWrapping
+  tex.wrapT = THREE.RepeatWrapping
+  return tex
+}
+
+function createShopfrontTexture(sign: string, accent: string): THREE.CanvasTexture {
+  const isDay = isLightMode.value
+  const c = document.createElement('canvas')
+  c.width = 512
+  c.height = 192
+  const ctx = c.getContext('2d')
+  if (ctx) {
+    ctx.fillStyle = isDay ? '#f1ece2' : '#18141f'
+    ctx.fillRect(0, 0, 512, 192)
+    // Sign board
+    ctx.fillStyle = accent
+    ctx.fillRect(16, 10, 480, 54)
+    ctx.fillStyle = '#ffffff'
+    ctx.font = '900 38px Inter, system-ui, sans-serif'
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.fillText(sign, 256, 38, 460)
+    // Lit shop glass with shelves and a couple of silhouettes
+    const g = ctx.createLinearGradient(0, 74, 0, 192)
+    g.addColorStop(0, isDay ? '#cfe6f5' : '#ffe2a8')
+    g.addColorStop(1, isDay ? '#8fb3cc' : '#d98b3a')
+    ctx.fillStyle = g
+    ctx.fillRect(24, 78, 464, 110)
+    ctx.fillStyle = isDay ? 'rgba(30,41,59,0.35)' : 'rgba(60,30,10,0.45)'
+    for (let i = 0; i < 3; i++) ctx.fillRect(40, 96 + i * 28, 200, 6)
+    ctx.fillStyle = isDay ? 'rgba(30,41,59,0.55)' : 'rgba(40,20,10,0.7)'
+    for (const px of [300, 372]) {
+      ctx.beginPath()
+      ctx.arc(px, 128, 12, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.fillRect(px - 13, 140, 26, 48)
+    }
+    ctx.fillStyle = isDay ? '#64748b' : '#0d0b12'
+    for (const mx of [24, 256, 484]) ctx.fillRect(mx - 2, 78, 4, 110)
+  }
+  const tex = new THREE.CanvasTexture(c)
+  tex.colorSpace = THREE.SRGBColorSpace
+  return tex
+}
+
+function buildCityBuilding(group: THREE.Group, spec: CitySpec, index: number, flickerSlots: THREE.Matrix4[]) {
+  const isDay = isLightMode.value
+  const rand = seededRandom(index * 977 + 13)
+  const { x, z, w, h, d, style, facing } = spec
+  const baseTex = style === 'ruko' ? null : createCityWindowTexture(style, index * 31 + 7)
+  const floorH = style === 'office' ? 0.85 : 1.0
+  const colW = style === 'office' ? 0.95 : 1.2
+
+  const facadeMat = (span: number) => {
+    const tex = (baseTex as THREE.CanvasTexture).clone()
+    tex.needsUpdate = true
+    tex.repeat.set(Math.max(1, span / (4 * colW)), Math.max(1, h / (4 * floorH)))
+    return new THREE.MeshStandardMaterial({
+      map: tex,
+      emissive: 0xffffff,
+      emissiveMap: isDay ? null : tex,
+      emissiveIntensity: isDay ? 0 : 0.6,
+      roughness: style === 'office' ? 0.35 : 0.75,
+      metalness: style === 'office' ? 0.15 : 0,
+    })
+  }
+  const roofMat = new THREE.MeshStandardMaterial({ color: isDay ? 0x94a3b8 : 0x1a2132, roughness: 0.85 })
+
+  if (style === 'ruko') {
+    // Two-storey shophouse: coloured facade, lit shop at street level, awning.
+    const wallMat = new THREE.MeshStandardMaterial({
+      color: RUKO_COLORS[index % RUKO_COLORS.length],
+      roughness: 0.8,
+      emissive: isDay ? 0x000000 : RUKO_COLORS[index % RUKO_COLORS.length],
+      emissiveIntensity: isDay ? 0 : 0.06,
+    })
+    const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), [wallMat, wallMat, roofMat, roofMat, wallMat, wallMat])
+    body.position.set(x, h / 2, z)
+    body.castShadow = true
+    body.receiveShadow = true
+    group.add(body)
+
+    const accent = ['#b91c1c', '#0f766e', '#1d4ed8', '#a16207', '#7e22ce', '#be123c'][index % 6]
+    const front = z + facing * (d / 2 + 0.02)
+    const shop = new THREE.Mesh(
+      new THREE.PlaneGeometry(w - 0.4, 1.9),
+      new THREE.MeshBasicMaterial({ map: createShopfrontTexture(spec.sign || 'TOKO', accent), toneMapped: false })
+    )
+    shop.position.set(x, 1.05, front)
+    shop.rotation.y = facing === 1 ? 0 : Math.PI
+    group.add(shop)
+
+    const awning = new THREE.Mesh(
+      new THREE.BoxGeometry(w - 0.2, 0.08, 0.9),
+      new THREE.MeshStandardMaterial({ color: new THREE.Color(accent), roughness: 0.6 })
+    )
+    awning.position.set(x, 2.05, z + facing * (d / 2 + 0.45))
+    awning.rotation.x = facing * 0.18
+    group.add(awning)
+
+    // Upper-floor windows
+    const upperMat = new THREE.MeshBasicMaterial({ color: isDay ? 0x93c5fd : rand() < 0.65 ? 0xffd38a : 0x1b2540 })
+    for (const wx of [-w / 4, w / 4]) {
+      const win = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.7), upperMat)
+      win.position.set(x + wx, h - 0.75, front + facing * 0.01)
+      win.rotation.y = shop.rotation.y
+      group.add(win)
+    }
+    return
+  }
+
+  const sideMat = facadeMat(d)
+  const frontMat = facadeMat(w)
+  const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), [sideMat, sideMat, roofMat, roofMat, frontMat, frontMat])
+  body.position.set(x, h / 2, z)
+  body.castShadow = true
+  body.receiveShadow = true
+  group.add(body)
+
+  // Lobby band at street level
+  const lobby = new THREE.Mesh(
+    new THREE.BoxGeometry(w + 0.06, 0.9, d + 0.06),
+    new THREE.MeshStandardMaterial({
+      color: isDay ? 0x475569 : 0x2a1f12,
+      emissive: isDay ? 0x000000 : 0xffcb80,
+      emissiveIntensity: isDay ? 0 : 0.35,
+      roughness: 0.4,
+    })
+  )
+  lobby.position.set(x, 0.45, z)
+  group.add(lobby)
+
+  // Roof parapet + rooftop clutter (AC units, water tank, antenna with aviation light)
+  const parapetMat = new THREE.MeshStandardMaterial({ color: isDay ? 0x64748b : 0x0c111d, roughness: 0.7 })
+  const parapet = new THREE.Mesh(new THREE.BoxGeometry(w + 0.2, 0.22, d + 0.2), parapetMat)
+  parapet.position.set(x, h + 0.11, z)
+  group.add(parapet)
+
+  const acMat = new THREE.MeshStandardMaterial({ color: isDay ? 0xe2e8f0 : 0x3a4357, roughness: 0.6 })
+  const acCount = 1 + Math.floor(rand() * 3)
+  for (let i = 0; i < acCount; i++) {
+    const ac = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.5, 0.7), acMat)
+    ac.position.set(x + (rand() - 0.5) * (w - 1.6), h + 0.25, z + (rand() - 0.5) * (d - 1.6))
+    group.add(ac)
+  }
+  if (style === 'apartment' || rand() < 0.5) {
+    const tank = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.42, 0.42, 0.9, 14),
+      new THREE.MeshStandardMaterial({ color: isDay ? 0x60a5fa : 0x2b3a55, roughness: 0.5 })
+    )
+    tank.position.set(x - w / 2 + 1.0, h + 0.62, z - d / 2 + 1.0)
+    group.add(tank)
+  }
+  if (h > 7) {
+    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.06, 2.2, 6), parapetMat)
+    mast.position.set(x + w / 2 - 1.0, h + 1.1, z)
+    group.add(mast)
+    const beaconMat = new THREE.MeshBasicMaterial({ color: 0xff3b3b })
+    cityBlinkMats.push(beaconMat)
+    const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 8), beaconMat)
+    beacon.position.set(x + w / 2 - 1.0, h + 2.25, z)
+    group.add(beacon)
+  }
+
+  // Event billboard on top of one tower
+  if (spec.billboard) {
+    const board = new THREE.Mesh(
+      new THREE.PlaneGeometry(5.2, 1.3),
+      new THREE.MeshBasicMaterial({
+        map: createSignBannerTexture('ELOK 2027', 'ANNUAL MEETING · XPANSION', '#2B0942', '#FFCB80'),
+        toneMapped: false,
+      })
+    )
+    board.position.set(x, h + 1.25, z + d / 2 - 0.6)
+    group.add(board)
+    const neonMat = new THREE.MeshBasicMaterial({ color: 0xc026d3 })
+    cityNeonMats.push(neonMat)
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(5.4, 0.08, 0.06), neonMat)
+    frame.position.set(x, h + 1.95, z + d / 2 - 0.6)
+    group.add(frame)
+    const frame2 = frame.clone()
+    frame2.position.y = h + 0.55
+    group.add(frame2)
+    for (const lx of [-1.8, 1.8]) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.7, 0.1), parapetMat)
+      leg.position.set(x + lx, h + 0.35, z + d / 2 - 0.65)
+      group.add(leg)
+    }
+  }
+
+  // Slots for flickering window lights on the street-facing facade.
+  if (!isDay) {
+    const faceZ = z + facing * (d / 2 + 0.03)
+    const floors = Math.floor((h - 1.2) / floorH)
+    const cols = Math.floor(w / colW)
+    const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), facing === 1 ? 0 : Math.PI)
+    for (let i = 0; i < 4; i++) {
+      const fx = x - w / 2 + colW * (Math.floor(rand() * cols) + 0.5)
+      const fy = 1.2 + floorH * (Math.floor(rand() * floors) + 0.5)
+      flickerSlots.push(new THREE.Matrix4().compose(new THREE.Vector3(fx, fy, faceZ), q, new THREE.Vector3(1, 1, 1)))
+    }
+  }
+}
+
+function buildLivingCity(group: THREE.Group) {
+  cityBlinkMats = []
+  cityNeonMats = []
+  cityFlicker = null
+  const flickerSlots: THREE.Matrix4[] = []
+  CITY_SPECS.forEach((spec, i) => buildCityBuilding(group, spec, i, flickerSlots))
+
+  // Sidewalk in front of the shophouses
+  const sidewalk = new THREE.Mesh(
+    new THREE.BoxGeometry(52, 0.1, 2.2),
+    new THREE.MeshStandardMaterial({ color: isLightMode.value ? 0xcbd5e1 : 0x1a2132, roughness: 0.85 })
+  )
+  sidewalk.position.set(0, 0.05, 18.2)
+  sidewalk.receiveShadow = true
+  group.add(sidewalk)
+
+  if (flickerSlots.length > 0) {
+    const mesh = new THREE.InstancedMesh(
+      new THREE.PlaneGeometry(0.9, 0.62),
+      new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }),
+      flickerSlots.length
+    )
+    const lit: boolean[] = []
+    const rand = seededRandom(4242)
+    flickerSlots.forEach((m, i) => {
+      mesh.setMatrixAt(i, m)
+      const on = rand() < 0.5
+      lit.push(on)
+      mesh.setColorAt(i, new THREE.Color(on ? 0xffd38a : 0x1b2540))
+    })
+    mesh.instanceMatrix.needsUpdate = true
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
+    mesh.computeBoundingSphere()
+    group.add(mesh)
+    cityFlicker = { mesh, lit, nextAt: 0 }
+  }
+}
+
+const FLICKER_WARM = new THREE.Color(0xffd38a)
+const FLICKER_DARK = new THREE.Color(0x1b2540)
+
+function animateLivingCity(t: number) {
+  // Aviation beacons blink; billboard neon breathes.
+  const beaconOn = t % 1.6 < 0.22
+  for (const m of cityBlinkMats) m.color.setHex(beaconOn ? 0xff3b3b : 0x3a0a0a)
+  const neon = 0.55 + 0.45 * Math.sin(t * 2.4)
+  for (const m of cityNeonMats) m.color.setRGB(0.75 * neon + 0.2, 0.15 * neon + 0.05, 0.83 * neon + 0.15)
+  if (cityFlicker && t >= cityFlicker.nextAt) {
+    const f = cityFlicker
+    const i = Math.floor(Math.random() * f.lit.length)
+    f.lit[i] = !f.lit[i]
+    f.mesh.setColorAt(i, f.lit[i] ? FLICKER_WARM : FLICKER_DARK)
+    if (f.mesh.instanceColor) f.mesh.instanceColor.needsUpdate = true
+    f.nextAt = t + 0.6 + Math.random() * 1.4
+  }
+}
+
+// =============================================================================
 // SCENE 1: REALISTIC 12-FLOOR ASTON JAMBI HOTEL & CONFERENCE CENTER
 // =============================================================================
 function buildGedungScene(group: THREE.Group) {
@@ -999,21 +1369,8 @@ function buildGedungScene(group: THREE.Group) {
     group.add(dash)
   }
 
-  // Surrounding Jambi Urban Silhouettes (lower than 12-floor Aston Tower!)
-  const cityMat = new THREE.MeshStandardMaterial({ color: isDay ? 0xcbd5e1 : 0x101727, roughness: 0.88 })
-  const cityBlocks: [number, number, number, number, number, number][] = [
-    [-19.5, 3.4, -3.0, 7.2, 6.8, 10.5],
-    [-19.0, 2.2, 7.5, 6.2, 4.4, 6.5],
-    [19.5, 4.0, -3.5, 7.4, 8.0, 10.5],
-    [19.2, 2.6, 7.2, 6.0, 5.2, 6.5],
-    [-9.0, 3.2, -14.5, 9.0, 6.4, 7.0],
-    [8.5, 4.2, -15.0, 10.0, 8.4, 7.0],
-  ]
-  cityBlocks.forEach(([x, y, z, sx, sy, sz]) => {
-    const blk = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), cityMat)
-    blk.position.set(x, y, z)
-    group.add(blk)
-  })
+  // Surrounding neighbourhood: lit offices, apartments and shophouses (all lower than the tower)
+  buildLivingCity(group)
 
   // Tropical Landscaping & Palm/Tree Planters around Plaza
   const planterCoords: [number, number][] = [
@@ -1370,27 +1727,44 @@ function buildGedungScene(group: THREE.Group) {
   car2Group.position.set(11, 0.05, 15.8)
   group.add(car2Group)
 
-  // Logged-in participant waves from the podium roof terrace, in front of the tower.
+  // Logged-in participant waits at the lobby entrance, at the end of a welcome carpet.
   const myName = props.avatarName.trim()
   if (myName) {
     const meAvatar = createRobloxCharacter({
       ...OUTFIT_THEMES[props.kitOutfit],
-      scale: 0.95,
+      scale: 0.9,
       alwaysWave: true,
       name: myName,
       phase: 0.6,
     })
-    meAvatar.position.set(-2.4, 4.5, 4.9)
-    meAvatar.rotation.y = 0.3
+    meAvatar.position.set(AVATAR_LOBBY.x, AVATAR_LOBBY.y, AVATAR_LOBBY.z)
+    meAvatar.rotation.y = 0.2
     group.add(meAvatar)
-    bobbingAvatars.push({ group: meAvatar, baseY: 4.5, phase: 0.6 })
+    bobbingAvatars.push({ group: meAvatar, baseY: AVATAR_LOBBY.y, phase: 0.6 })
+
+    const carpetLen = AVATAR_LOBBY.z - podD / 2 - 0.2
+    const carpet = new THREE.Mesh(
+      new THREE.BoxGeometry(1.7, 0.03, carpetLen),
+      new THREE.MeshStandardMaterial({ color: 0x661190, roughness: 0.8 })
+    )
+    carpet.position.set(AVATAR_LOBBY.x, 0.165, podD / 2 + 0.2 + carpetLen / 2)
+    carpet.receiveShadow = true
+    group.add(carpet)
+    for (const side of [-1, 1]) {
+      const edge = new THREE.Mesh(
+        new THREE.BoxGeometry(0.06, 0.035, carpetLen),
+        new THREE.MeshBasicMaterial({ color: 0xffcb80 })
+      )
+      edge.position.set(AVATAR_LOBBY.x + side * 0.85, 0.17, carpet.position.z)
+      group.add(edge)
+    }
 
     const meRing = new THREE.Mesh(
       new THREE.RingGeometry(0.62, 0.78, 40),
       new THREE.MeshBasicMaterial({ color: 0xffcb80, transparent: true, opacity: 0.85, depthWrite: false })
     )
     meRing.rotation.x = -Math.PI / 2
-    meRing.position.set(-2.4, 4.52, 4.9)
+    meRing.position.set(AVATAR_LOBBY.x, AVATAR_LOBBY.y + 0.06, AVATAR_LOBBY.z)
     group.add(meRing)
   }
 
@@ -1474,9 +1848,9 @@ function buildGedungScene(group: THREE.Group) {
         photoUrl: '',
         isMine: true,
         isLocked: false,
-        wx: -2.4,
-        wy: 7.75,
-        wz: 4.9,
+        wx: AVATAR_LOBBY.x,
+        wy: AVATAR_LOBBY.y + 3.1,
+        wz: AVATAR_LOBBY.z,
       })
     }
   }
@@ -3347,7 +3721,11 @@ function rebuildActiveScene() {
   car1Group = null
   car2Group = null
   poolMesh = null
+  cityFlicker = null
+  cityBlinkMats = []
+  cityNeonMats = []
   hoveredPin.value = null
+  builtMode = props.mode
 
   if (worldRoot) {
     scene.remove(worldRoot)
@@ -3560,22 +3938,175 @@ function onPinHover(pin: ProjectedPin | null, ev?: MouseEvent) {
   }
 }
 
+// =============================================================================
+// SCENE TRANSITIONS: dive into a space, swap the scene behind a soft veil, swoop in
+// =============================================================================
+type SceneTxKind = 'dive' | 'fade'
+
+let builtMode: KestrelMode | null = null
+// Elapsed times accumulate capped frame deltas, so a slow frame (shader compile on swap) never skips the animation.
+let sceneTx: { kind: SceneTxKind; phase: 'out' | 'in'; elapsed: number; outMs: number } | null = null
+let worldIntroElapsed = -1
+const pinsShown = ref(true)
+
+const smoothstep = (a: number, b: number, x: number) => {
+  const p = Math.min(1, Math.max(0, (x - a) / (b - a)))
+  return p * p * (3 - 2 * p)
+}
+
+// Veil the canvas per frame (0 = clear, 1 = hidden): soft fade, slight blur and push-in.
+function applyVeil(v: number) {
+  const c = canvasRef.value
+  if (!c) return
+  if (v <= 0.001) {
+    c.style.opacity = ''
+    c.style.filter = ''
+    c.style.transform = ''
+    return
+  }
+  c.style.opacity = (1 - v).toFixed(3)
+  c.style.filter = `blur(${(v * 6).toFixed(2)}px) saturate(${(1 + v * 0.25).toFixed(2)})`
+  c.style.transform = `scale(${(1 + v * 0.035).toFixed(4)})`
+}
+
+// Where the camera dives on the building before entering each space.
+const DIVE_POINTS: Partial<Record<KestrelMode, { x: number; y: number; z: number }>> = {
+  ballroom: { x: 5.8, y: 3.6, z: 6.2 },
+  makan: { x: -6.8, y: 1.4, z: 6.3 },
+  parkir: { x: 6.4, y: -0.9, z: 8.7 },
+  kit: { x: AVATAR_LOBBY.x, y: AVATAR_LOBBY.y + 1.6, z: AVATAR_LOBBY.z },
+}
+
+function divePointFor(dest: KestrelMode): { x: number; y: number; z: number } {
+  if (dest === 'kamar') {
+    return props.floor === 4 ? { x: -5.4, y: 8.6, z: 4.1 } : { x: 5.4, y: 13.8, z: 4.1 }
+  }
+  return DIVE_POINTS[dest] || { x: 0, y: 4, z: 4 }
+}
+
+function startSceneTransition(kind: SceneTxKind, fromMode: KestrelMode | null) {
+  if (!renderer || !scene) {
+    applySceneSwap(null)
+    return
+  }
+  // A swap is already pending: it reads the latest props when it fires.
+  if (sceneTx?.phase === 'out') return
+
+  const effectiveKind: SceneTxKind = prefersReducedMotion.value ? 'fade' : kind
+  hoveredPin.value = null
+  pinsShown.value = false
+  sceneTx = {
+    kind: effectiveKind,
+    phase: 'out',
+    elapsed: 0,
+    outMs: effectiveKind === 'dive' ? 560 : 260,
+  }
+
+  if (effectiveKind !== 'dive') return
+  if (fromMode === 'gedung') {
+    const p = divePointFor(props.mode)
+    Object.assign(camTarget, { tx: p.x, ty: p.y, tz: p.z, dist: 7.5 })
+  } else {
+    // Leaving an interior: rise and pull back before the building appears.
+    camTarget.dist *= 1.8
+    camTarget.pitch = Math.min(1.3, camTarget.pitch + 0.3)
+  }
+}
+
+function applySceneSwap(kind: SceneTxKind | null) {
+  resetCameraToFront()
+  rebuildActiveScene()
+  if (props.mode === 'kit') triggerWave(2800)
+  if (props.selectedPinId) focusAnchorIfSelected(props.selectedPinId)
+
+  if (kind === 'dive' && !prefersReducedMotion.value) {
+    Object.assign(camCur, camTarget)
+    const [, maxP] = getPitchBounds(props.mode)
+    if (props.mode === 'gedung') {
+      // Back outside: start close and above, then pull out to the full tower.
+      camCur.dist = camTarget.dist * 0.5
+      camCur.pitch = Math.min(maxP, camTarget.pitch + 0.25)
+      camCur.yaw = camTarget.yaw + 0.35
+    } else {
+      // Entering a space: swoop down and around into the resting view.
+      camCur.dist = camTarget.dist * 1.6
+      camCur.pitch = Math.min(maxP + 0.2, camTarget.pitch + 0.3)
+      camCur.yaw = camTarget.yaw - 0.6
+    }
+    worldIntroElapsed = 0
+  } else if (kind === 'fade' && !prefersReducedMotion.value) {
+    worldIntroElapsed = 0
+  } else {
+    Object.assign(camCur, camTarget)
+    worldIntroElapsed = -1
+  }
+}
+
+function stepSceneTransition(dtMs: number) {
+  if (!sceneTx) return
+  sceneTx.elapsed += dtMs
+  const elapsed = sceneTx.elapsed
+  if (sceneTx.phase === 'out') {
+    // Let the dive play first, then veil the canvas for the swap.
+    const veilFrom = sceneTx.kind === 'dive' ? sceneTx.outMs * 0.4 : 0
+    applyVeil(smoothstep(veilFrom, sceneTx.outMs, elapsed))
+    if (elapsed >= sceneTx.outMs) {
+      applyVeil(1)
+      applySceneSwap(sceneTx.kind)
+      sceneTx = { ...sceneTx, phase: 'in', elapsed: 0 }
+    }
+  } else {
+    applyVeil(1 - smoothstep(0, 460, elapsed))
+    if (elapsed > 520) {
+      applyVeil(0)
+      sceneTx = null
+      pinsShown.value = true
+    }
+  }
+}
+
+const easeOutCubic = (p: number) => 1 - Math.pow(1 - p, 3)
+const easeOutBack = (p: number) => {
+  const c1 = 1.4
+  return 1 + (c1 + 1) * Math.pow(p - 1, 3) + c1 * Math.pow(p - 1, 2)
+}
+
+// The new scene settles in: a gentle rise and scale with a little overshoot.
+function stepWorldIntro(dtMs: number) {
+  if (!worldRoot || worldIntroElapsed < 0) return
+  worldIntroElapsed += dtMs
+  const p = Math.min(1, worldIntroElapsed / 800)
+  worldRoot.scale.setScalar(0.92 + 0.08 * easeOutBack(p))
+  worldRoot.position.y = -0.6 * (1 - easeOutCubic(p))
+  if (p >= 1) {
+    worldRoot.scale.setScalar(1)
+    worldRoot.position.y = 0
+    worldIntroElapsed = -1
+  }
+}
+
 function animate(nowMs: number) {
   rafId = requestAnimationFrame(animate)
   if (!renderer || !scene || !camera) return
 
   const t = (nowMs - clockStart) * 0.001
+  const dt = lastFrameMs ? Math.min(0.05, (nowMs - lastFrameMs) / 1000) : 1 / 60
+  lastFrameMs = nowMs
 
   const still = prefersReducedMotion.value
+  stepSceneTransition(dt * 1000)
 
-  if (props.autoRotate && !still && !isDragging && !hoveredPin.value && props.mode === 'gedung') {
-    camTarget.yaw += 0.0015
+  if (props.autoRotate && !still && !sceneTx && !isDragging && !hoveredPin.value && props.mode === 'gedung') {
+    camTarget.yaw += 0.09 * dt
   }
 
   const [minP, maxP] = getPitchBounds(props.mode)
-  camTarget.pitch = Math.min(maxP, Math.max(minP, camTarget.pitch))
+  if (sceneTx?.phase !== 'out') {
+    camTarget.pitch = Math.min(maxP, Math.max(minP, camTarget.pitch))
+  }
 
-  const damp = 0.1
+  // Frame-rate independent easing: same feel at 30, 60 or 120 fps; quicker while diving out.
+  const damp = 1 - Math.exp(-(sceneTx?.phase === 'out' ? 7.5 : 4.8) * dt)
   camCur.yaw += (camTarget.yaw - camCur.yaw) * damp
   camCur.pitch += (camTarget.pitch - camCur.pitch) * damp
   camCur.dist += (camTarget.dist - camCur.dist) * damp
@@ -3591,6 +4122,9 @@ function animate(nowMs: number) {
   camera.position.set(ex, ey, ez)
   camera.lookAt(camCur.tx, camCur.ty, camCur.tz)
   emit('compass-yaw', camCur.yaw)
+
+  stepWorldIntro(dt * 1000)
+  if (!still && props.mode === 'gedung') animateLivingCity(t)
 
   // Streetcars motion along Jalan Sultan Agung
   if (car1Group && !still) {
@@ -3684,12 +4218,7 @@ watch(isLightMode, () => {
 
 watch(
   () => props.mode,
-  () => {
-    resetCameraToFront()
-    rebuildActiveScene()
-    if (props.mode === 'kit') triggerWave(2800)
-    if (props.selectedPinId) focusAnchorIfSelected(props.selectedPinId)
-  }
+  (_next, prev) => startSceneTransition('dive', prev)
 )
 
 watch(
@@ -3708,7 +4237,13 @@ watch(
     props.venueData?.active_space?.model_url,
     props.venueData?.hotel_rooms?.length,
   ],
-  () => {
+  (next, prev) => {
+    // A mode switch in flight rebuilds with the latest props when it swaps scenes.
+    if (sceneTx?.phase === 'out' || props.mode !== builtMode) return
+    if (props.mode === 'kamar' && next[0] !== prev[0]) {
+      startSceneTransition('fade', props.mode)
+      return
+    }
     if (props.mode === 'gedung') {
       resetCameraToFront()
     }
@@ -3721,6 +4256,7 @@ watch(
 watch(
   () => props.selectedPinId,
   (pinId) => {
+    if (sceneTx?.phase === 'out' || props.mode !== builtMode) return
     if (props.mode === 'kamar') {
       rebuildActiveScene()
     }
@@ -3904,7 +4440,12 @@ onBeforeUnmount(() => {
     </div>
 
     <!-- 3D Projected Pins Layer (Outer div handles 3D screen translation; inner button scales in-place with zero teleport!) -->
-    <div v-if="!hidePins" class="fixed inset-0 pointer-events-none z-10 overflow-hidden">
+    <div
+      v-if="!hidePins"
+      class="fixed inset-0 pointer-events-none z-10 overflow-hidden transition-opacity duration-300"
+      :class="pinsShown ? 'opacity-100' : 'opacity-0'"
+      :inert="!pinsShown"
+    >
       <template v-for="pin in projectedPins" :key="pin.id">
         <div
           v-if="pin.visible"
