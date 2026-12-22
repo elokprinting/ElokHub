@@ -35,6 +35,7 @@ import {
   PhX,
   PhSun,
   PhMoon,
+  PhTrash,
 } from '@phosphor-icons/vue'
 
 const route = useRoute()
@@ -233,6 +234,37 @@ async function spotlightToWall(ph: PhotoItem) {
   }
 }
 
+// Participants may delete their own Kamera Instan photos. The photo goes to the
+// committee "Sampah" (restorable), and disappears from the gallery and /wall.
+function isMyPhoto(ph: PhotoItem) {
+  const myId = participantStore.pass?.id
+  return Boolean(myId && ph.participant_id === myId && ph.source_type === 'INSTAN_CAMERA')
+}
+
+const trashingPhotoId = ref<number | null>(null)
+
+async function deleteMyPhoto(ph: PhotoItem) {
+  if (!isMyPhoto(ph) || trashingPhotoId.value) return
+  if (!confirm('Hapus foto ini?\n\nFoto akan hilang dari Galeri dan layar Photo Wall.')) return
+  trashingPhotoId.value = ph.id
+  try {
+    await participantStore.trashPhoto(ph.id)
+    if (activeLightboxPhoto.value?.id === ph.id) activeLightboxPhoto.value = null
+    selectedUrls.value = selectedUrls.value.filter((u) => u !== ph.url)
+    eventStore.photos = eventStore.photos.filter((p) => p.id !== ph.id)
+    wallToastMsg.value = 'Foto berhasil dihapus'
+    eventStore.fetchPhotos('Semua', participantStore.token)
+  } catch (e: any) {
+    wallToastMsg.value = e.message || 'Gagal menghapus foto'
+  } finally {
+    trashingPhotoId.value = null
+    if (wallToastTimer) clearTimeout(wallToastTimer)
+    wallToastTimer = window.setTimeout(() => {
+      wallToastMsg.value = ''
+    }, 4000)
+  }
+}
+
 function togglePhotoSelection(url: string) {
   const idx = selectedUrls.value.indexOf(url)
   if (idx >= 0) {
@@ -320,6 +352,8 @@ onMounted(async () => {
   await Promise.all([
     eventStore.fetchEventInfo(),
     eventStore.fetchPhotos('Semua', participantStore.token),
+    // Needed to know which photos are the participant's own (delete button).
+    participantStore.token && !participantStore.pass ? participantStore.refreshPass().catch(() => null) : null,
   ])
   eventStore.connectSSE({
     onWallUpdated: () => eventStore.fetchPhotos('Semua', participantStore.token),
@@ -572,6 +606,15 @@ onMounted(async () => {
               </div>
 
               <div class="flex items-center gap-1.5 shrink-0">
+                <button
+                  v-if="isMyPhoto(ph)"
+                  :disabled="trashingPhotoId === ph.id"
+                  @click="deleteMyPhoto(ph)"
+                  class="px-2 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[11px] font-extrabold flex items-center gap-1 disabled:opacity-60"
+                  title="Hapus foto saya"
+                >
+                  <PhTrash weight="duotone" class="w-3.5 h-3.5" /> Hapus
+                </button>
                 <button
                   v-if="eventStore.info?.allow_audience_wall_spotlight !== false"
                   @click="spotlightToWall(ph)"
@@ -975,6 +1018,15 @@ onMounted(async () => {
                 class="flex-1 py-2.5 rounded-xl elok-purple-grad text-white font-extrabold flex items-center justify-center gap-1.5"
               >
                 <PhBookmarkSimple weight="duotone" class="w-4 h-4" /> Buat Strip
+              </button>
+              <button
+                v-if="isMyPhoto(activeLightboxPhoto)"
+                :disabled="trashingPhotoId === activeLightboxPhoto.id"
+                @click="deleteMyPhoto(activeLightboxPhoto)"
+                class="w-full py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-extrabold flex items-center justify-center gap-1.5 disabled:opacity-60"
+              >
+                <PhTrash weight="duotone" class="w-4 h-4" />
+                {{ trashingPhotoId === activeLightboxPhoto.id ? 'Menghapus...' : 'Hapus Foto Saya' }}
               </button>
             </div>
           </div>

@@ -93,6 +93,7 @@ func seedSettings(db *sql.DB) error {
 		"yel_yel_lyrics":                 yelYelText,
 		"checkin_enabled":                "true",
 		"active_checkin_session":         "MORNING",
+		"checkin_qr_rotate_minutes":      "15",
 		"room_reveal_enabled":             "false",
 		"allow_participant_photo_upload":  "true",
 		"allow_audience_wall_spotlight":   "true",

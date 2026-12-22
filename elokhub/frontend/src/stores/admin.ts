@@ -19,6 +19,7 @@ export const useAdminStore = defineStore('admin', () => {
   const activePPTSlides = ref<any[]>([])
   const acaraChecklists = ref<any[]>([])
   const adminPhotos = ref<any[]>([])
+  const trashedPhotos = ref<any[]>([])
   const resolutions = ref<any[]>([])
   const venueSpaces = ref<VenueSpace[]>([])
   const audioTracks = ref<AudioTrack[]>([])
@@ -435,6 +436,33 @@ export const useAdminStore = defineStore('admin', () => {
     adminPhotos.value = res.data || []
   }
 
+  /** Photos in "Sampah": deleted by a participant or the committee, file kept. */
+  async function fetchTrashedPhotos() {
+    const res = await apiRequest<any[]>('/api/admin/photos/trash', {}, token.value)
+    trashedPhotos.value = res.data || []
+  }
+
+  async function restorePhoto(id: number) {
+    await apiRequest(`/api/admin/photos/${id}/restore`, { method: 'POST' }, token.value)
+    await Promise.all([fetchAdminPhotos(), fetchTrashedPhotos(), useEventStore().fetchPhotos()])
+  }
+
+  async function purgePhoto(id: number) {
+    await apiRequest(`/api/admin/photos/${id}/permanent`, { method: 'DELETE' }, token.value)
+    await fetchTrashedPhotos()
+  }
+
+  /** "Pindah Perangkat": new token for the participant; the old phone stops working. */
+  async function resetParticipantDevice(id: number) {
+    const res = await apiRequest<{ id: number; full_name: string; qr_token: string; pass_path: string }>(
+      `/api/admin/participants/${id}/reset-device`,
+      { method: 'POST' },
+      token.value
+    )
+    await fetchParticipants()
+    return res
+  }
+
   async function batchUploadPhotos(
     files: File[],
     meta: { category: string; caption?: string; uploader_name?: string; is_featured?: boolean }
@@ -472,7 +500,7 @@ export const useAdminStore = defineStore('admin', () => {
   async function deletePhotoAdmin(id: number) {
     await apiRequest(`/api/admin/photos/${id}`, { method: 'DELETE' }, token.value)
     const eventStore = useEventStore()
-    await Promise.all([fetchAdminPhotos(), fetchDashboard(), eventStore.fetchPhotos()])
+    await Promise.all([fetchAdminPhotos(), fetchTrashedPhotos(), fetchDashboard(), eventStore.fetchPhotos()])
     eventStore.broadcastLocalSync('wall_updated')
   }
 
@@ -653,6 +681,7 @@ export const useAdminStore = defineStore('admin', () => {
     activePPTSlides,
     acaraChecklists,
     adminPhotos,
+    trashedPhotos,
     resolutions,
     venueSpaces,
     audioTracks,
@@ -687,6 +716,10 @@ export const useAdminStore = defineStore('admin', () => {
     updatePPTSlide,
     deletePPTDeck,
     fetchAdminPhotos,
+    fetchTrashedPhotos,
+    restorePhoto,
+    purgePhoto,
+    resetParticipantDevice,
     batchUploadPhotos,
     updatePhotoMeta,
     deletePhotoAdmin,

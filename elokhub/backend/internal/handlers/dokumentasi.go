@@ -75,6 +75,7 @@ func (h *Handler) AdminListAllPhotos(c *fiber.Ctx) error {
 	rows, err := h.DB.Query(`
 		SELECT id, file_name, source_type, participant_id, uploader_name, uploader_division, caption, category, is_featured, is_approved, created_at
 		FROM photos
+		WHERE deleted_at = ''
 		ORDER BY is_featured DESC, id DESC`)
 	if err != nil {
 		return errJSON(c, fiber.StatusInternalServerError, "gagal memuat semua foto dokumentasi")
@@ -194,7 +195,7 @@ func (h *Handler) AdminUpdatePhotoMeta(c *fiber.Ctx) error {
 
 	var curCap, curCat, curUp string
 	var curApp, curFeat int
-	if err := h.DB.QueryRow(`SELECT caption, category, uploader_name, is_approved, is_featured FROM photos WHERE id = ?`, id).
+	if err := h.DB.QueryRow(`SELECT caption, category, uploader_name, is_approved, is_featured FROM photos WHERE id = ? AND deleted_at = ''`, id).
 		Scan(&curCap, &curCat, &curUp, &curApp, &curFeat); err != nil {
 		return errJSON(c, fiber.StatusNotFound, "foto tidak ditemukan")
 	}
@@ -240,7 +241,8 @@ func (h *Handler) AdminExportPhotosZip(c *fiber.Ctx) error {
 	rows, err := h.DB.Query(`
 		SELECT id, file_name, category, uploader_name
 		FROM photos
-		WHERE (? = '' OR ? = 'Semua' OR category = ?)
+		WHERE deleted_at = ''
+		  AND (? = '' OR ? = 'Semua' OR category = ?)
 		  AND (? = 0 OR is_approved = 1)
 		ORDER BY category ASC, id ASC`,
 		category, category, category, onlyApproved,
@@ -351,7 +353,7 @@ func (h *Handler) AdminSpotlightPhoto(c *fiber.Ctx) error {
 	var fn, upName, upDiv, capTxt, cat, catAt string
 	err := h.DB.QueryRow(`
 		SELECT file_name, uploader_name, uploader_division, caption, category, created_at
-		FROM photos WHERE id = ?`, photoID).
+		FROM photos WHERE id = ? AND deleted_at = ''`, photoID).
 		Scan(&fn, &upName, &upDiv, &capTxt, &cat, &catAt)
 	if err != nil {
 		return errJSON(c, fiber.StatusNotFound, "foto tidak ditemukan")

@@ -79,7 +79,7 @@ func (h *Handler) GetAdminDashboard(c *fiber.Ctx) error {
 	_ = h.DB.QueryRow(`SELECT COUNT(*) FROM attendances WHERE session_code = 'MORNING'`).Scan(&morningCount)
 	_ = h.DB.QueryRow(`SELECT COUNT(*) FROM attendances WHERE session_code = 'NIGHT'`).Scan(&nightCount)
 	_ = h.DB.QueryRow(`SELECT COUNT(*) FROM attendances WHERE session_code = 'ATK'`).Scan(&atkCount)
-	_ = h.DB.QueryRow(`SELECT COUNT(*) FROM photos WHERE is_approved = 1`).Scan(&photosCount)
+	_ = h.DB.QueryRow(`SELECT COUNT(*) FROM photos WHERE is_approved = 1 AND deleted_at = ''`).Scan(&photosCount)
 	_ = h.DB.QueryRow(`SELECT COUNT(*) FROM participant_notes WHERE note_type = 'RESOLUTION_2027'`).Scan(&resolutionsCount)
 	_ = h.DB.QueryRow(`SELECT COUNT(*) FROM materials`).Scan(&materialsCount)
 
@@ -145,7 +145,7 @@ func (h *Handler) AdminListParticipants(c *fiber.Ctx) error {
 	rows, err := h.DB.Query(`
 		SELECT p.id, p.qr_token, p.full_name, p.participant_type, p.arrival_slot, p.division, p.role_title,
 		       p.committee_notes, p.table_label, p.hall_name, p.hall_floor, p.room_number, p.room_floor,
-		       p.room_notes, p.children_count, p.is_staying,
+		       p.room_notes, p.children_count, p.is_staying, p.device_bound_at,
 		       COALESCE((SELECT checked_in_at FROM attendances a WHERE a.participant_id=p.id AND a.session_code='MORNING'), '') AS m_at,
 		       COALESCE((SELECT checked_in_at FROM attendances a WHERE a.participant_id=p.id AND a.session_code='NIGHT'), '') AS n_at,
 		       COALESCE((SELECT checked_in_at FROM attendances a WHERE a.participant_id=p.id AND a.session_code='ATK'), '') AS a_at
@@ -160,10 +160,10 @@ func (h *Handler) AdminListParticipants(c *fiber.Ctx) error {
 	for rows.Next() {
 		var p models.Participant
 		var isStay int
-		var mAt, nAt, aAt string
+		var boundAt, mAt, nAt, aAt string
 		if err := rows.Scan(&p.ID, &p.QRToken, &p.FullName, &p.ParticipantType, &p.ArrivalSlot, &p.Division, &p.RoleTitle,
 			&p.CommitteeNotes, &p.TableLabel, &p.HallName, &p.HallFloor, &p.RoomNumber, &p.RoomFloor,
-			&p.RoomNotes, &p.ChildrenCount, &isStay, &mAt, &nAt, &aAt); err == nil {
+			&p.RoomNotes, &p.ChildrenCount, &isStay, &boundAt, &mAt, &nAt, &aAt); err == nil {
 			list = append(list, fiber.Map{
 				"id":                 p.ID,
 				"qr_token":           p.QRToken,
@@ -181,6 +181,8 @@ func (h *Handler) AdminListParticipants(c *fiber.Ctx) error {
 				"room_notes":         p.RoomNotes,
 				"children_count":     p.ChildrenCount,
 				"is_staying":         isStay == 1,
+				"device_bound":       boundAt != "",
+				"device_bound_at":    boundAt,
 				"morning_checked_in": mAt != "",
 				"morning_at":         mAt,
 				"night_checked_in":   nAt != "",
@@ -300,6 +302,39 @@ func (h *Handler) AdminDeleteParticipant(c *fiber.Ctx) error {
 	h.resyncRoomChildren(room)
 	h.Hub.Broadcast("attendance_updated", fiber.Map{"participant_deleted": id})
 	return okJSON(c, "Peserta dihapus", nil)
+}
+
+// AdminResetParticipantDevice moves a participant to a new phone ("Pindah
+// Perangkat"). It issues a new qr_token, so the old phone's session stops
+// working, and returns the personal pass link for the LO to show as a QR.
+func (h *Handler) AdminResetParticipantDevice(c *fiber.Ctx) error {
+	id, err := strconv.ParseInt(c.Params("id"), 10, 64)
+	if err != nil || id <= 0 {
+		return errJSON(c, fiber.StatusBadRequest, "ID peserta tidak valid")
+	}
+	var name string
+	if err := h.DB.QueryRow(`SELECT full_name FROM participants WHERE id = ?`, id).Scan(&name); err != nil {
+		return errJSON(c, fiber.StatusNotFound, "peserta tidak ditemukan")
+	}
+	newToken, err := database.GenerateSecureToken(20)
+	if err != nil {
+		return errJSON(c, fiber.StatusInternalServerError, "gagal membuat token baru")
+	}
+	// The name stays locked: the new token goes only to the phone that scans
+	// the LO's personal QR.
+	if _, err := h.DB.Exec(`UPDATE participants SET qr_token = ?, device_bound_at = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`,
+		newToken, nowWIBString(), id); err != nil {
+		return errJSON(c, fiber.StatusInternalServerError, "gagal memindahkan perangkat")
+	}
+	// Stop targeted push notifications to the old phone; the new one re-subscribes.
+	_, _ = h.DB.Exec(`DELETE FROM push_subscriptions WHERE participant_id = ?`, id)
+
+	return okJSON(c, "Perangkat lama "+name+" tidak berlaku lagi. Minta peserta scan QR pribadi ini.", fiber.Map{
+		"id":        id,
+		"full_name": name,
+		"qr_token":  newToken,
+		"pass_path": "/p/" + newToken,
+	})
 }
 
 func (h *Handler) AdminImportParticipants(c *fiber.Ctx) error {
@@ -879,6 +914,7 @@ func (h *Handler) AdminUpdateSettings(c *fiber.Ctx) error {
 		"yel_yel_lyrics":                 true,
 		"checkin_enabled":                true,
 		"active_checkin_session":         true,
+		"checkin_qr_rotate_minutes":      true,
 		"room_reveal_enabled":            true,
 		"allow_participant_photo_upload": true,
 		"allow_audience_wall_spotlight":  true,
@@ -895,6 +931,13 @@ func (h *Handler) AdminUpdateSettings(c *fiber.Ctx) error {
 	for k, v := range body {
 		if allowed[k] {
 			val := strings.TrimSpace(v)
+			if k == "checkin_qr_rotate_minutes" {
+				m, convErr := strconv.Atoi(val)
+				if convErr != nil || m < minCheckinQRMinutes || m > maxCheckinQRMinutes {
+					return errJSON(c, fiber.StatusBadRequest, fmt.Sprintf("durasi QR absen harus %d-%d menit", minCheckinQRMinutes, maxCheckinQRMinutes))
+				}
+				val = strconv.Itoa(m)
+			}
 			if k == "contacts_json" {
 				var parsed []map[string]string
 				if err := json.Unmarshal([]byte(val), &parsed); err != nil {
@@ -1596,31 +1639,109 @@ func (h *Handler) AdminUpdatePhotoVisibility(c *fiber.Ctx) error {
 		if *body.IsApproved {
 			val = 1
 		}
-		_, _ = h.DB.Exec(`UPDATE photos SET is_approved = ? WHERE id = ?`, val, id)
+		_, _ = h.DB.Exec(`UPDATE photos SET is_approved = ? WHERE id = ? AND deleted_at = ''`, val, id)
 	}
 	if body.IsFeatured != nil {
 		val := 0
 		if *body.IsFeatured {
 			val = 1
 		}
-		_, _ = h.DB.Exec(`UPDATE photos SET is_featured = ? WHERE id = ?`, val, id)
+		_, _ = h.DB.Exec(`UPDATE photos SET is_featured = ? WHERE id = ? AND deleted_at = ''`, val, id)
 	}
 	h.Hub.Broadcast("photo_moderated", fiber.Map{"id": id})
 	return okJSON(c, "Visibilitas foto diperbarui", nil)
 }
 
+// AdminDeletePhoto moves a photo to "Sampah". The file is kept so it can be
+// restored; only AdminPurgePhoto removes it for good.
 func (h *Handler) AdminDeletePhoto(c *fiber.Ctx) error {
-	id := c.Params("id")
+	id, err := strconv.ParseInt(c.Params("id"), 10, 64)
+	if err != nil || id <= 0 {
+		return errJSON(c, fiber.StatusBadRequest, "ID foto tidak valid")
+	}
+	res, err := h.DB.Exec(`UPDATE photos SET deleted_at = ?, deleted_by = 'Panitia' WHERE id = ? AND deleted_at = ''`, nowWIBString(), id)
+	if err != nil {
+		return errJSON(c, fiber.StatusInternalServerError, "gagal menghapus foto")
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return errJSON(c, fiber.StatusNotFound, "foto tidak ditemukan atau sudah di Sampah")
+	}
+	h.Hub.Broadcast("photo_moderated", fiber.Map{"id": id, "deleted": true})
+	return okJSON(c, "Foto dipindahkan ke Sampah", nil)
+}
+
+// AdminListTrashedPhotos lists photos in "Sampah", most recently deleted first.
+func (h *Handler) AdminListTrashedPhotos(c *fiber.Ctx) error {
+	rows, err := h.DB.Query(`
+		SELECT id, file_name, source_type, participant_id, uploader_name, uploader_division, caption, category,
+		       is_featured, is_approved, created_at, deleted_at, deleted_by
+		FROM photos
+		WHERE deleted_at != ''
+		ORDER BY deleted_at DESC, id DESC`)
+	if err != nil {
+		return errJSON(c, fiber.StatusInternalServerError, "gagal memuat Sampah foto")
+	}
+	defer rows.Close()
+
+	photos := make([]models.Photo, 0)
+	for rows.Next() {
+		var ph models.Photo
+		var pid sql.NullInt64
+		var isFeat, isApp int
+		if err := rows.Scan(&ph.ID, &ph.FileName, &ph.SourceType, &pid, &ph.UploaderName, &ph.UploaderDivision,
+			&ph.Caption, &ph.Category, &isFeat, &isApp, &ph.CreatedAt, &ph.DeletedAt, &ph.DeletedBy); err != nil {
+			continue
+		}
+		if pid.Valid {
+			v := pid.Int64
+			ph.ParticipantID = &v
+		}
+		ph.URL = "/uploads/photos/" + ph.FileName
+		ph.IsFeatured = isFeat == 1
+		ph.IsApproved = isApp == 1
+		photos = append(photos, ph)
+	}
+	return okJSON(c, "OK", photos)
+}
+
+// AdminRestorePhoto takes a photo out of "Sampah" back into the gallery.
+func (h *Handler) AdminRestorePhoto(c *fiber.Ctx) error {
+	id, err := strconv.ParseInt(c.Params("id"), 10, 64)
+	if err != nil || id <= 0 {
+		return errJSON(c, fiber.StatusBadRequest, "ID foto tidak valid")
+	}
+	res, err := h.DB.Exec(`UPDATE photos SET deleted_at = '', deleted_by = '' WHERE id = ? AND deleted_at != ''`, id)
+	if err != nil {
+		return errJSON(c, fiber.StatusInternalServerError, "gagal memulihkan foto")
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return errJSON(c, fiber.StatusNotFound, "foto tidak ada di Sampah")
+	}
+	h.Hub.Broadcast("photo_moderated", fiber.Map{"id": id, "restored": true})
+	return okJSON(c, "Foto dipulihkan", nil)
+}
+
+// AdminPurgePhoto deletes a photo permanently, file included. It only works on
+// photos already in "Sampah", so nothing is lost by a single click.
+func (h *Handler) AdminPurgePhoto(c *fiber.Ctx) error {
+	id, err := strconv.ParseInt(c.Params("id"), 10, 64)
+	if err != nil || id <= 0 {
+		return errJSON(c, fiber.StatusBadRequest, "ID foto tidak valid")
+	}
 	var fn string
-	_ = h.DB.QueryRow(`SELECT file_name FROM photos WHERE id = ?`, id).Scan(&fn)
+	if err := h.DB.QueryRow(`SELECT file_name FROM photos WHERE id = ? AND deleted_at != ''`, id).Scan(&fn); err != nil {
+		return errJSON(c, fiber.StatusNotFound, "foto tidak ada di Sampah. Pindahkan ke Sampah dulu sebelum hapus permanen.")
+	}
+	if _, err := h.DB.Exec(`DELETE FROM photo_reactions WHERE photo_id = ?`, id); err != nil {
+		return errJSON(c, fiber.StatusInternalServerError, "gagal menghapus foto")
+	}
 	if _, err := h.DB.Exec(`DELETE FROM photos WHERE id = ?`, id); err != nil {
 		return errJSON(c, fiber.StatusInternalServerError, "gagal menghapus foto")
 	}
 	if fn != "" {
-		_ = os.Remove(filepath.Join(h.Cfg.UploadDir, fn))
+		_ = os.Remove(filepath.Join(h.Cfg.UploadDir, filepath.Base(fn)))
 	}
-	h.Hub.Broadcast("photo_moderated", fiber.Map{"id": id, "deleted": true})
-	return okJSON(c, "Foto dihapus", nil)
+	return okJSON(c, "Foto dihapus permanen", nil)
 }
 
 // --- F8: Materials, PPT, Documents & Video Importer (Admin) ---

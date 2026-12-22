@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
-import { useRouter, RouterLink } from 'vue-router'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { useRouter, useRoute, RouterLink } from 'vue-router'
 import { useParticipantStore } from '../../stores/participant'
 import { useEventStore } from '../../stores/event'
 import { useTheme } from '../../composables/useTheme'
@@ -20,9 +20,12 @@ import {
   PhHandSwipeLeft,
   PhSun,
   PhMoon,
+  PhQrCode,
+  PhIdentificationCard,
 } from '@phosphor-icons/vue'
 
 const router = useRouter()
+const route = useRoute()
 const participantStore = useParticipantStore()
 const eventStore = useEventStore()
 const { theme, isDark, toggleTheme } = useTheme()
@@ -120,8 +123,76 @@ const activeSessionLabel = computed(() =>
   activeSession.value === 'NIGHT' ? 'Sesi Malam (20.00 WIB)' : 'Sesi Pagi (07.30 WIB)'
 )
 
-function isAlreadyCheckedInActiveSession(p: ParticipantLookupItem) {
-  return activeSession.value === 'NIGHT' ? p.night_checked_in : p.morning_checked_in
+// --- Dynamic attendance QR -------------------------------------------------
+// The QR on the committee screen opens /checkin?k=<code>. Without a valid code
+// the page still shows the 3D venue, but attendance cannot be recorded.
+const checkinCode = ref(String(route.query.k || '').trim())
+const codeState = ref<'none' | 'checking' | 'valid' | 'invalid'>(checkinCode.value ? 'checking' : 'none')
+let codeExpiryTimer: ReturnType<typeof setTimeout> | null = null
+
+async function verifyCheckinCode() {
+  if (!checkinCode.value) {
+    codeState.value = 'none'
+    return
+  }
+  codeState.value = 'checking'
+  try {
+    const res = await apiRequest<{ valid: boolean; valid_until_ms?: number; server_now_ms?: number }>(
+      `/api/public/checkin/code?k=${encodeURIComponent(checkinCode.value)}`
+    )
+    if (!res.data.valid) {
+      codeState.value = 'invalid'
+      return
+    }
+    codeState.value = 'valid'
+    if (codeExpiryTimer) clearTimeout(codeExpiryTimer)
+    const remainingMs = (res.data.valid_until_ms || 0) - (res.data.server_now_ms || 0)
+    if (remainingMs > 0) {
+      codeExpiryTimer = setTimeout(() => {
+        codeState.value = 'invalid'
+      }, remainingMs)
+    }
+  } catch {
+    // Network hiccup: let the server decide on submit.
+    codeState.value = 'valid'
+  }
+}
+
+const canCheckIn = computed(() => checkinEnabled.value && codeState.value === 'valid')
+
+const scanNotice = computed(() => {
+  if (codeState.value === 'invalid') return 'QR sudah kedaluwarsa. Scan ulang QR Absen di lokasi.'
+  if (codeState.value === 'checking') return 'Memeriksa QR Absen...'
+  return 'Scan QR Absen di lokasi acara untuk absen.'
+})
+
+// --- Returning phone (already holds a pass) -----------------------------------
+const myPass = computed(() => participantStore.pass)
+const myActiveSessionDone = computed(() => {
+  if (!myPass.value) return false
+  return activeSession.value === 'NIGHT' ? myPass.value.night_checked_in : myPass.value.morning_checked_in
+})
+const successMsg = ref('')
+
+async function checkInMyPass() {
+  submitting.value = true
+  errMsg.value = ''
+  successMsg.value = ''
+  try {
+    const res = await participantStore.checkInWithToken(checkinCode.value)
+    successMsg.value = res.message
+    setTimeout(() => router.push('/'), 900)
+  } catch (e: any) {
+    errMsg.value = e.message || 'Gagal mencatat presensi'
+  } finally {
+    submitting.value = false
+  }
+}
+
+const BOUND_NAME_MSG = 'Nama ini sudah terdaftar di HP lain. Jika ini nama Anda, hubungi LO untuk pindah perangkat.'
+
+function isNameLocked(p: ParticipantLookupItem) {
+  return Boolean(p.device_bound)
 }
 
 const filteredList = computed(() => {
@@ -151,8 +222,12 @@ async function loadData() {
 }
 
 function selectParticipant(p: ParticipantLookupItem) {
-  if (!checkinEnabled.value) return
-  if (isAlreadyCheckedInActiveSession(p)) return
+  if (!canCheckIn.value) return
+  errMsg.value = ''
+  if (isNameLocked(p)) {
+    errMsg.value = BOUND_NAME_MSG
+    return
+  }
   selectedPerson.value = p
 }
 
@@ -161,12 +236,15 @@ async function confirmCheckIn() {
   submitting.value = true
   errMsg.value = ''
   try {
-    await participantStore.selfCheckIn(selectedPerson.value.id)
+    await participantStore.selfCheckIn(selectedPerson.value.id, checkinCode.value)
     selectedPerson.value = null
     showPicker.value = false
     router.push('/')
   } catch (e: any) {
     errMsg.value = e.message || 'Gagal mencatat presensi'
+    selectedPerson.value = null
+    if (e?.status === 403) verifyCheckinCode()
+    loadData()
   } finally {
     submitting.value = false
   }
@@ -174,10 +252,18 @@ async function confirmCheckIn() {
 
 onMounted(() => {
   loadData()
+  verifyCheckinCode()
+  if (participantStore.token && !participantStore.pass) {
+    participantStore.refreshPass().catch(() => {})
+  }
   eventStore.connectSSE({
     onSettingsUpdated: loadData,
     onAttendanceUpdated: loadData,
   })
+})
+
+onUnmounted(() => {
+  if (codeExpiryTimer) clearTimeout(codeExpiryTimer)
 })
 </script>
 
@@ -394,8 +480,51 @@ onMounted(() => {
             </p>
           </div>
 
+          <span
+            v-if="!checkinEnabled"
+            class="px-3 py-2 rounded-full text-[11px] font-bold flex items-center gap-1 shrink-0"
+            :class="isDark ? 'bg-white/10 text-zinc-300' : 'bg-[#EDEAF5] text-[#6B5B7B]'"
+          >
+            <PhLockKey :size="14" weight="duotone" />
+            Ditutup
+          </span>
           <button
-            v-if="checkinEnabled"
+            v-else-if="myPass && myActiveSessionDone"
+            type="button"
+            class="px-4 py-2.5 rounded-full text-xs font-extrabold tracking-wide shadow-lg flex items-center gap-1.5 shrink-0 active:scale-95 transition-all"
+            :class="isDark ? 'bg-emerald-400 text-[#0A0D14]' : 'bg-emerald-600 text-white'"
+            @click="router.push('/')"
+          >
+            <PhCheckCircle :size="16" weight="bold" />
+            Sudah Hadir
+          </button>
+          <button
+            v-else-if="myPass && canCheckIn"
+            type="button"
+            :disabled="submitting"
+            class="px-4 py-2.5 rounded-full text-xs font-extrabold tracking-wide shadow-lg flex items-center gap-1.5 shrink-0 active:scale-95 transition-all disabled:opacity-60"
+            :class="
+              isDark
+                ? 'bg-white text-[#0A0D14] hover:bg-[#FFCB80]'
+                : 'elok-purple-grad text-white hover:brightness-105'
+            "
+            @click="checkInMyPass"
+          >
+            <PhCheckCircle :size="16" weight="bold" />
+            {{ submitting ? 'Menyimpan...' : 'Absen Sekarang' }}
+          </button>
+          <button
+            v-else-if="myPass"
+            type="button"
+            class="px-4 py-2.5 rounded-full text-xs font-extrabold tracking-wide shadow-lg flex items-center gap-1.5 shrink-0 active:scale-95 transition-all"
+            :class="isDark ? 'kestrel-glass text-white' : 'kestrel-glass-light text-[#2B0942]'"
+            @click="router.push('/')"
+          >
+            <PhIdentificationCard :size="16" weight="bold" />
+            Kartu Saya
+          </button>
+          <button
+            v-else-if="canCheckIn"
             type="button"
             class="px-4 py-2.5 rounded-full text-xs font-extrabold tracking-wide shadow-lg flex items-center gap-1.5 shrink-0 active:scale-95 transition-all"
             :class="
@@ -413,9 +542,40 @@ onMounted(() => {
             class="px-3 py-2 rounded-full text-[11px] font-bold flex items-center gap-1 shrink-0"
             :class="isDark ? 'bg-white/10 text-zinc-300' : 'bg-[#EDEAF5] text-[#6B5B7B]'"
           >
-            <PhLockKey :size="14" weight="duotone" />
-            Ditutup
+            <PhQrCode :size="14" weight="duotone" />
+            Scan QR
           </span>
+        </div>
+
+        <!-- Attendance status: who this phone is / whether the scanned QR is valid -->
+        <div
+          v-if="checkinEnabled && (myPass || !canCheckIn || errMsg || successMsg)"
+          class="pointer-events-auto rounded-2xl px-3.5 py-2.5 text-[11px] font-semibold leading-relaxed shadow-xl"
+          :class="
+            errMsg
+              ? isDark
+                ? 'bg-rose-500/25 border border-rose-400/40 text-rose-100'
+                : 'bg-rose-50 border border-rose-200 text-rose-700'
+              : successMsg
+                ? isDark
+                  ? 'bg-emerald-500/25 border border-emerald-400/40 text-emerald-100'
+                  : 'bg-emerald-50 border border-emerald-200 text-emerald-700'
+                : isDark
+                  ? 'kestrel-glass text-zinc-200'
+                  : 'kestrel-glass-light text-[#2B0942]'
+          "
+        >
+          <template v-if="errMsg">{{ errMsg }}</template>
+          <template v-else-if="successMsg">{{ successMsg }}</template>
+          <template v-else-if="myPass">
+            HP ini terdaftar atas nama <strong>{{ myPass.full_name }}</strong>.
+            <span v-if="myActiveSessionDone">Kehadiran {{ activeSessionLabel }} sudah tercatat.</span>
+            <span v-else-if="canCheckIn">Ketuk <strong>Absen Sekarang</strong> untuk {{ activeSessionLabel }}.</span>
+            <span v-else>{{ scanNotice }}</span>
+          </template>
+          <template v-else>
+            <PhQrCode :size="13" weight="duotone" class="inline -mt-0.5 mr-1" />{{ scanNotice }}
+          </template>
         </div>
       </section>
     </Transition>
@@ -440,7 +600,7 @@ onMounted(() => {
                 Presensi Peserta
               </div>
               <h2 class="text-sm sm:text-base font-extrabold">
-                {{ checkinEnabled ? 'Pilih Nama Anda' : 'Presensi Ditutup' }}
+                {{ canCheckIn ? 'Pilih Nama Anda' : checkinEnabled ? 'Scan QR Absen' : 'Presensi Ditutup' }}
               </h2>
             </div>
             <div class="flex items-center gap-2">
@@ -464,7 +624,7 @@ onMounted(() => {
           </div>
 
           <!-- Search Input -->
-          <div v-if="checkinEnabled" class="relative shrink-0">
+          <div v-if="canCheckIn" class="relative shrink-0">
             <PhMagnifyingGlass
               :size="17"
               weight="duotone"
@@ -492,9 +652,9 @@ onMounted(() => {
             {{ errMsg }}
           </div>
 
-          <!-- Closed Check-in Notice -->
+          <!-- Closed Check-in / QR Expired Notice -->
           <div
-            v-if="!checkinEnabled"
+            v-if="!canCheckIn"
             class="flex-1 flex flex-col items-center justify-center text-center p-5 space-y-2"
           >
             <div
@@ -503,9 +663,9 @@ onMounted(() => {
             >
               <PhLockKey :size="24" weight="duotone" />
             </div>
-            <div class="text-sm font-extrabold">Presensi Sedang Ditutup</div>
+            <div class="text-sm font-extrabold">{{ checkinEnabled ? 'QR Absen Diperlukan' : 'Presensi Sedang Ditutup' }}</div>
             <p class="text-xs" :class="isDark ? 'text-zinc-400' : 'text-[#6B5B7B]'">
-              Silakan hubungi LO di meja registrasi.
+              {{ checkinEnabled ? scanNotice : 'Silakan hubungi LO di meja registrasi.' }}
             </p>
           </div>
 
@@ -528,10 +688,10 @@ onMounted(() => {
                 v-for="p in filteredList"
                 :key="p.id"
                 type="button"
-                :disabled="isAlreadyCheckedInActiveSession(p)"
+                :aria-disabled="isNameLocked(p)"
                 class="w-full text-left px-3.5 py-2.5 rounded-2xl border transition-all flex items-center justify-between gap-2.5"
                 :class="
-                  isAlreadyCheckedInActiveSession(p)
+                  isNameLocked(p)
                     ? isDark
                       ? 'bg-white/4 border-white/8 opacity-55 cursor-not-allowed'
                       : 'bg-white/50 border-[#DCDFF2] opacity-60 cursor-not-allowed'
@@ -563,11 +723,11 @@ onMounted(() => {
                     <PhCheckCircle :size="12" weight="duotone" /> Malam
                   </span>
                   <span
-                    v-if="isAlreadyCheckedInActiveSession(p)"
-                    class="px-2 py-0.5 rounded-full text-[10px] font-bold"
+                    v-if="isNameLocked(p)"
+                    class="px-2 py-0.5 rounded-full text-[10px] font-bold flex items-center gap-1"
                     :class="isDark ? 'bg-white/10 text-zinc-400' : 'bg-[#EDEAF5] text-[#6B5B7B]'"
                   >
-                    Terkunci
+                    <PhLockKey :size="11" weight="duotone" /> Terdaftar
                   </span>
                   <PhArrowRight
                     v-else

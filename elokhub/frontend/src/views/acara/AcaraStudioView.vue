@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRouter, RouterLink } from 'vue-router'
 import QRCode from 'qrcode'
 import { useAdminStore } from '../../stores/admin'
 import { useEventStore } from '../../stores/event'
 import { useTheme } from '../../composables/useTheme'
+import { useCheckinQR } from '../../composables/useCheckinQR'
 import { apiRequest } from '../../api/client'
 import PushNotifyModal from '../../components/PushNotifyModal.vue'
 import {
@@ -83,7 +84,8 @@ function notify(msg: string, isErr = false) {
 }
 
 // QR & Live Settings
-const qrPosterDataUrl = ref('')
+// Dynamic attendance QR preview (full screen at /admin/qr-absen)
+const checkinQR = useCheckinQR(240)
 const qrPreviewParticipant = ref<any>(null)
 const qrPreviewDataUrl = ref('')
 const settingsDraft = ref<Record<string, string>>({})
@@ -162,15 +164,6 @@ async function openParticipantQR(p: any) {
   const url = `${window.location.origin}/p/${p.qr_token}`
   qrPreviewDataUrl.value = await QRCode.toDataURL(url, {
     width: 320,
-    margin: 2,
-    color: { dark: '#2B0942', light: '#FFFFFF' },
-  })
-}
-
-async function generateQRPoster() {
-  const target = `${window.location.origin}/checkin`
-  qrPosterDataUrl.value = await QRCode.toDataURL(target, {
-    width: 560,
     margin: 2,
     color: { dark: '#2B0942', light: '#FFFFFF' },
   })
@@ -780,7 +773,7 @@ onMounted(async () => {
   }
   window.addEventListener('elokhub:unauthorized', handleUnauthorized)
   try {
-    await Promise.all([refreshAllAcara(), generateQRPoster()])
+    await refreshAllAcara()
     eventStore.connectSSE({
       onAttendanceUpdated: () => {
         adminStore.fetchDashboard()
@@ -1496,20 +1489,26 @@ onUnmounted(() => {
         </div>
 
         <div class="flex-1 overflow-y-auto p-2 space-y-2">
-          <!-- Compact QR Poster -->
+          <!-- Compact Dynamic Attendance QR -->
           <div class="p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2] flex items-center gap-2.5">
-            <img v-if="qrPosterDataUrl" :src="qrPosterDataUrl" class="w-20 h-20 rounded-lg border border-[#DCDFF2] p-1 bg-white shrink-0" />
+            <img
+              v-if="checkinQR.qrDataUrl.value"
+              :src="checkinQR.qrDataUrl.value"
+              class="w-20 h-20 rounded-lg border border-[#DCDFF2] p-1 bg-white shrink-0"
+            />
             <div class="min-w-0 flex-1 space-y-1.5">
-              <div class="font-extrabold">QR Presensi</div>
-              <div class="text-[10px] text-[#6B5B7B]">/checkin</div>
-              <a
-                v-if="qrPosterDataUrl"
-                :href="qrPosterDataUrl"
-                download="QR_Presensi_Elok2027.png"
+              <div class="font-extrabold">QR Absen Dinamis</div>
+              <div class="text-[10px] text-[#6B5B7B] tabular-nums">
+                <template v-if="checkinQR.state.value">Berganti dalam {{ checkinQR.remainingLabel.value }}</template>
+                <template v-else>{{ checkinQR.error.value || 'Memuat...' }}</template>
+              </div>
+              <RouterLink
+                to="/admin/qr-absen"
+                target="_blank"
                 class="w-full py-1.5 px-2 rounded-lg elok-purple-grad text-white font-bold flex items-center justify-center gap-1 text-[11px]"
               >
-                <PhDownloadSimple weight="bold" class="w-3.5 h-3.5" /> Unduh QR
-              </a>
+                Buka Layar QR
+              </RouterLink>
             </div>
           </div>
 

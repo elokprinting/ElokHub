@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -128,7 +129,7 @@ func (h *Handler) GetSyncSnapshot(c *fiber.Ctx) error {
 	}
 
 	var photoCount, attendanceCount int
-	_ = h.DB.QueryRow(`SELECT COUNT(*) FROM photos WHERE is_approved = 1`).Scan(&photoCount)
+	_ = h.DB.QueryRow(`SELECT COUNT(*) FROM photos WHERE is_approved = 1 AND deleted_at = ''`).Scan(&photoCount)
 	_ = h.DB.QueryRow(`SELECT COUNT(*) FROM attendances`).Scan(&attendanceCount)
 
 	var announcement, checkinEnabled, activeSess, roomReveal string
@@ -184,7 +185,7 @@ func (h *Handler) GetPublicMaterials(c *fiber.Ctx) error {
 func (h *Handler) LookupParticipants(c *fiber.Ctx) error {
 	q := strings.TrimSpace(c.Query("q"))
 	rows, err := h.DB.Query(`
-		SELECT p.id, p.full_name, p.participant_type, p.arrival_slot, p.division, p.role_title,
+		SELECT p.id, p.full_name, p.participant_type, p.arrival_slot, p.division, p.role_title, p.device_bound_at != '' AS bound,
 			EXISTS(SELECT 1 FROM attendances a WHERE a.participant_id = p.id AND a.session_code = 'MORNING') AS m_in,
 			EXISTS(SELECT 1 FROM attendances a WHERE a.participant_id = p.id AND a.session_code = 'NIGHT') AS n_in
 		FROM participants p
@@ -199,10 +200,11 @@ func (h *Handler) LookupParticipants(c *fiber.Ctx) error {
 	items := make([]models.ParticipantLookupItem, 0)
 	for rows.Next() {
 		var it models.ParticipantLookupItem
-		var mIn, nIn int
-		if err := rows.Scan(&it.ID, &it.FullName, &it.ParticipantType, &it.ArrivalSlot, &it.Division, &it.RoleTitle, &mIn, &nIn); err != nil {
+		var bound, mIn, nIn int
+		if err := rows.Scan(&it.ID, &it.FullName, &it.ParticipantType, &it.ArrivalSlot, &it.Division, &it.RoleTitle, &bound, &mIn, &nIn); err != nil {
 			return errJSON(c, fiber.StatusInternalServerError, "gagal membaca data peserta")
 		}
+		it.DeviceBound = bound == 1
 		it.MorningCheckedIn = mIn == 1
 		it.NightCheckedIn = nIn == 1
 		items = append(items, it)
@@ -214,7 +216,7 @@ func (h *Handler) SelfCheckIn(c *fiber.Ctx) error {
 	var body struct {
 		ParticipantID int64  `json:"participant_id"`
 		QRToken       string `json:"qr_token"`
-		SessionCode   string `json:"session_code"`
+		CheckinCode   string `json:"checkin_code"`
 	}
 	if err := c.BodyParser(&body); err != nil {
 		return errJSON(c, fiber.StatusBadRequest, "format permintaan tidak valid")
@@ -228,42 +230,58 @@ func (h *Handler) SelfCheckIn(c *fiber.Ctx) error {
 		return errJSON(c, fiber.StatusForbidden, "presensi QR sedang ditutup oleh panitia")
 	}
 
-	sess := strings.ToUpper(strings.TrimSpace(body.SessionCode))
-	if sess != "MORNING" && sess != "NIGHT" {
-		sess = settings["active_checkin_session"]
-		if sess != "MORNING" && sess != "NIGHT" {
-			sess = "MORNING"
-		}
+	// Attendance must come from scanning the dynamic QR at the venue.
+	if ok, _ := h.validateCheckinCode(body.CheckinCode); !ok {
+		return errJSON(c, fiber.StatusForbidden, "QR absen sudah kedaluwarsa atau tidak valid. Silakan scan ulang QR Absen di lokasi acara.")
 	}
 
+	// The session always follows the committee's active session setting; a
+	// session sent by the browser is ignored.
+	sess := settings["active_checkin_session"]
+	if sess != "MORNING" && sess != "NIGHT" {
+		sess = "MORNING"
+	}
+
+	token := strings.TrimSpace(body.QRToken)
 	var pID int64
-	var qrToken, pType string
-	if body.QRToken != "" {
-		err = h.DB.QueryRow(`SELECT id, qr_token, participant_type FROM participants WHERE qr_token = ?`, strings.TrimSpace(body.QRToken)).Scan(&pID, &qrToken, &pType)
+	var qrToken, pType, boundAt string
+	if token != "" {
+		err = h.DB.QueryRow(`SELECT id, qr_token, participant_type, device_bound_at FROM participants WHERE qr_token = ?`, token).Scan(&pID, &qrToken, &pType, &boundAt)
 	} else if body.ParticipantID > 0 {
-		err = h.DB.QueryRow(`SELECT id, qr_token, participant_type FROM participants WHERE id = ?`, body.ParticipantID).Scan(&pID, &qrToken, &pType)
+		err = h.DB.QueryRow(`SELECT id, qr_token, participant_type, device_bound_at FROM participants WHERE id = ?`, body.ParticipantID).Scan(&pID, &qrToken, &pType, &boundAt)
 	} else {
 		return errJSON(c, fiber.StatusBadRequest, "pilih nama peserta terlebih dahulu")
 	}
 	if err != nil {
+		if token != "" {
+			return errJSON(c, fiber.StatusNotFound, "sesi HP ini sudah tidak berlaku. Hubungi LO untuk pindah perangkat.")
+		}
 		return errJSON(c, fiber.StatusNotFound, "peserta tidak ditemukan")
 	}
 	if strings.EqualFold(pType, "PENDAMPING") {
 		return errJSON(c, fiber.StatusForbidden, "Peserta berstatus Pendamping/Keluarga tidak perlu melakukan absensi.")
 	}
 
-	var alreadyCount int
-	_ = h.DB.QueryRow(`SELECT COUNT(*) FROM attendances WHERE participant_id = ? AND session_code = ?`, pID, sess).Scan(&alreadyCount)
-	if alreadyCount > 0 && body.QRToken == "" {
-		return errJSON(c, fiber.StatusConflict, "Peserta ini sudah tercatat hadir pada sesi ini. Hubungi LO jika perlu pindah perangkat.")
+	// Name lock: claiming a name from the list binds it to this device for good.
+	// The conditional UPDATE makes two phones racing for one name safe.
+	if token == "" {
+		res, err := h.DB.Exec(`UPDATE participants SET device_bound_at = ? WHERE id = ? AND device_bound_at = ''`, nowWIBString(), pID)
+		if err != nil {
+			return errJSON(c, fiber.StatusInternalServerError, "gagal mencatat presensi")
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return errJSON(c, fiber.StatusConflict, "Nama ini sudah terdaftar di HP lain. Jika ini nama Anda, hubungi LO untuk pindah perangkat.")
+		}
+	} else if boundAt == "" {
+		_, _ = h.DB.Exec(`UPDATE participants SET device_bound_at = ? WHERE id = ? AND device_bound_at = ''`, nowWIBString(), pID)
 	}
 
 	method := "SELF_QR"
-	if body.QRToken != "" {
+	if token != "" {
 		method = "UNIQUE_QR"
 	}
 
-	_, err = h.DB.Exec(`
+	res, err := h.DB.Exec(`
 		INSERT OR IGNORE INTO attendances (participant_id, session_code, checked_in_at, method, checked_by)
 		VALUES (?, ?, ?, ?, 'Self Check-In')`,
 		pID, sess, nowWIBString(), method,
@@ -271,17 +289,25 @@ func (h *Handler) SelfCheckIn(c *fiber.Ctx) error {
 	if err != nil {
 		return errJSON(c, fiber.StatusInternalServerError, "gagal mencatat presensi")
 	}
-
-	h.Hub.Broadcast("attendance_updated", fiber.Map{
-		"participant_id": pID,
-		"session_code":   sess,
-	})
+	newlyRecorded := false
+	if n, _ := res.RowsAffected(); n > 0 {
+		newlyRecorded = true
+		h.Hub.Broadcast("attendance_updated", fiber.Map{
+			"participant_id": pID,
+			"session_code":   sess,
+		})
+	}
 
 	payload, err := h.buildPassPayload(qrToken, settings)
 	if err != nil {
 		return errJSON(c, fiber.StatusInternalServerError, "gagal memuat kartu akses")
 	}
-	return okJSON(c, "Presensi berhasil tercatat", payload)
+	payload["checked_in_session"] = sess
+	msg := "Presensi berhasil tercatat"
+	if !newlyRecorded {
+		msg = "Anda sudah tercatat hadir di sesi ini"
+	}
+	return okJSON(c, msg, payload)
 }
 
 func (h *Handler) GetParticipantPass(c *fiber.Ctx) error {
@@ -300,6 +326,9 @@ func (h *Handler) GetParticipantPass(c *fiber.Ctx) error {
 		}
 		return errJSON(c, fiber.StatusInternalServerError, "gagal memuat kartu akses")
 	}
+	// Opening a personal pass link (/p/<token>) hands the token to a device, so
+	// the name is locked in the public name list from then on.
+	_, _ = h.DB.Exec(`UPDATE participants SET device_bound_at = ? WHERE qr_token = ? AND device_bound_at = ''`, nowWIBString(), token)
 	return okJSON(c, "OK", payload)
 }
 
@@ -415,7 +444,7 @@ func (h *Handler) GetPhotos(c *fiber.Ctx) error {
 	rows, err := h.DB.Query(`
 		SELECT id, file_name, source_type, participant_id, uploader_name, uploader_division, caption, category, is_featured, is_approved, created_at
 		FROM photos
-		WHERE is_approved = 1 AND (? = '' OR ? = 'Semua' OR category = ?)
+		WHERE is_approved = 1 AND deleted_at = '' AND (? = '' OR ? = 'Semua' OR category = ?)
 		ORDER BY is_featured DESC, id DESC`, category, category, category)
 	if err != nil {
 		return errJSON(c, fiber.StatusInternalServerError, "gagal memuat galeri foto")
@@ -582,6 +611,11 @@ func (h *Handler) ReactToPhoto(c *fiber.Ctx) error {
 	if err := h.DB.QueryRow(`SELECT id FROM participants WHERE qr_token = ?`, strings.TrimSpace(body.QRToken)).Scan(&pID); err != nil {
 		return errJSON(c, fiber.StatusUnauthorized, "sesi peserta tidak valid")
 	}
+	var visible int
+	_ = h.DB.QueryRow(`SELECT COUNT(*) FROM photos WHERE id = ? AND is_approved = 1 AND deleted_at = ''`, photoID).Scan(&visible)
+	if visible == 0 {
+		return errJSON(c, fiber.StatusNotFound, "foto tidak ditemukan atau sudah dihapus")
+	}
 
 	_, err := h.DB.Exec(`
 		INSERT INTO photo_reactions (photo_id, participant_id, emoji, created_at)
@@ -611,6 +645,44 @@ func (h *Handler) ReactToPhoto(c *fiber.Ctx) error {
 		"my_reaction": em,
 		"reactions":   counts,
 	})
+}
+
+// TrashOwnPhoto lets a participant delete a photo they uploaded with the Instan
+// camera. The photo moves to the committee's "Sampah" (deleted_at is set): it
+// disappears from the gallery and /wall, but the file stays on the server so
+// the committee can restore it.
+func (h *Handler) TrashOwnPhoto(c *fiber.Ctx) error {
+	photoID, err := strconv.ParseInt(c.Params("id"), 10, 64)
+	if err != nil || photoID <= 0 {
+		return errJSON(c, fiber.StatusBadRequest, "ID foto tidak valid")
+	}
+	var body struct {
+		QRToken string `json:"qr_token"`
+	}
+	if err := c.BodyParser(&body); err != nil {
+		return errJSON(c, fiber.StatusBadRequest, "format tidak valid")
+	}
+
+	var pID int64
+	var pName string
+	if err := h.DB.QueryRow(`SELECT id, full_name FROM participants WHERE qr_token = ?`, strings.TrimSpace(body.QRToken)).Scan(&pID, &pName); err != nil {
+		return errJSON(c, fiber.StatusUnauthorized, "sesi peserta tidak valid")
+	}
+
+	res, err := h.DB.Exec(`
+		UPDATE photos SET deleted_at = ?, deleted_by = ?
+		WHERE id = ? AND participant_id = ? AND source_type = 'INSTAN_CAMERA' AND deleted_at = ''`,
+		nowWIBString(), "Peserta: "+pName, photoID, pID,
+	)
+	if err != nil {
+		return errJSON(c, fiber.StatusInternalServerError, "gagal menghapus foto")
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return errJSON(c, fiber.StatusForbidden, "Anda hanya dapat menghapus foto Instan milik Anda sendiri")
+	}
+
+	h.Hub.Broadcast("photo_moderated", fiber.Map{"id": photoID, "deleted": true})
+	return okJSON(c, "Foto dihapus", fiber.Map{"id": photoID})
 }
 
 func (h *Handler) GetWallData(c *fiber.Ctx) error {
@@ -643,7 +715,7 @@ func (h *Handler) GetWallData(c *fiber.Ctx) error {
 		}
 	}
 
-	whereClause := "WHERE is_approved = 1"
+	whereClause := "WHERE is_approved = 1 AND deleted_at = ''"
 	if sourceMode == "FEATURED" {
 		whereClause += " AND is_featured = 1"
 	} else if sourceMode == "OFFICIAL_FG" {
@@ -744,7 +816,7 @@ func (h *Handler) SpotlightWallPhoto(c *fiber.Ctx) error {
 	var fn, upName, upDiv, capTxt, cat, catAt string
 	err = h.DB.QueryRow(`
 		SELECT file_name, uploader_name, uploader_division, caption, category, created_at
-		FROM photos WHERE id = ? AND is_approved = 1`, body.PhotoID).
+		FROM photos WHERE id = ? AND is_approved = 1 AND deleted_at = ''`, body.PhotoID).
 		Scan(&fn, &upName, &upDiv, &capTxt, &cat, &catAt)
 	if err != nil {
 		return errJSON(c, fiber.StatusNotFound, "foto tidak ditemukan atau sedang disembunyikan")
