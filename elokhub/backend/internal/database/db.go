@@ -235,7 +235,7 @@ func runMigrations(db *sql.DB) error {
 		name TEXT NOT NULL,
 		source_type TEXT NOT NULL DEFAULT 'TEMPLATE',
 		layout_type TEXT NOT NULL DEFAULT 'ushape',
-		seat_capacity INTEGER NOT NULL DEFAULT 37,
+		seat_capacity INTEGER NOT NULL DEFAULT 28,
 		floor_label TEXT NOT NULL DEFAULT 'Lantai 2',
 		model_url TEXT NOT NULL DEFAULT '',
 		photo_url TEXT NOT NULL DEFAULT '',

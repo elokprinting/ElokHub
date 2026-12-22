@@ -453,7 +453,13 @@ func seedDokumentasiChecklists(db *sql.DB) error {
 	return nil
 }
 
+// DefaultBallroomSeats is the participant chair count for the event (about 28 attendees).
+const DefaultBallroomSeats = 28
+
 func seedVenueSpaces(db *sql.DB) error {
+	if err := migrateBallroomSeatDefault(db); err != nil {
+		return err
+	}
 	var alreadySeeded string
 	_ = db.QueryRow(`SELECT value FROM event_settings WHERE key = 'venue_spaces_seeded'`).Scan(&alreadySeeded)
 	if alreadySeeded == "true" {
@@ -491,13 +497,30 @@ func seedVenueSpaces(db *sql.DB) error {
 
 		_, err := db.Exec(`
 			INSERT INTO venue_spaces (name, source_type, layout_type, seat_capacity, floor_label, model_url, photo_url, pins_json, kit_items_json, is_active)
-			VALUES (?, 'PHOTO', 'ushape', 37, 'Lantai 2', '', '/ballroom_aston.jpg', ?, ?, 1)`,
-			"Ballroom ASTON", string(pinsJSON), string(kitJSON),
+			VALUES (?, 'PHOTO', 'ushape', ?, 'Lantai 2', '', '/ballroom_aston.jpg', ?, ?, 1)`,
+			"Ballroom ASTON", DefaultBallroomSeats, string(pinsJSON), string(kitJSON),
 		)
 		if err != nil {
 			return fmt.Errorf("seed venue_spaces: %w", err)
 		}
 	}
 	_, _ = db.Exec(`INSERT OR IGNORE INTO event_settings (key, value) VALUES ('venue_spaces_seeded', 'true')`)
+	return nil
+}
+
+// migrateBallroomSeatDefault runs once: venue spaces still on the old seeded
+// default of 37 chairs move to DefaultBallroomSeats. Spaces the committee set
+// to any other number are left alone.
+func migrateBallroomSeatDefault(db *sql.DB) error {
+	res, err := db.Exec(`INSERT OR IGNORE INTO event_settings (key, value) VALUES ('venue_seat_default_28', 'true')`)
+	if err != nil {
+		return fmt.Errorf("mark seat default migration: %w", err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return nil
+	}
+	if _, err := db.Exec(`UPDATE venue_spaces SET seat_capacity = ? WHERE seat_capacity = 37`, DefaultBallroomSeats); err != nil {
+		return fmt.Errorf("migrate seat default: %w", err)
+	}
 	return nil
 }
