@@ -6,6 +6,7 @@ import { useParticipantStore } from '../../stores/participant'
 import { useEventStore } from '../../stores/event'
 import { useTheme } from '../../composables/useTheme'
 import KestrelWorld3D, {
+  AVATAR_PIN_ID,
   type KestrelMode,
   type KitOutfitKey,
 } from '../../components/KestrelWorld3D.vue'
@@ -269,6 +270,10 @@ function selectFloor(f: number) {
 }
 
 function handleSelectPin(pinId: string) {
+  if (pinId === AVATAR_PIN_ID) {
+    setMode('kit')
+    return
+  }
   selectedPinId.value = pinId
   if (mode.value === 'kamar') {
     roomDoorOpen.value = true
@@ -380,6 +385,7 @@ onMounted(async () => {
       :kit-outfit="kitOutfit"
       :kit-highlight="kitHighlight"
       :wave-trigger="waveTrigger"
+      :avatar-name="pass?.full_name || ''"
       :auto-rotate="mode === 'gedung'"
       :theme="theme"
       @select-pin="handleSelectPin"

@@ -1,7 +1,14 @@
+<script lang="ts">
+/** Pin id of the participant's own avatar in Gedung mode; the parent opens Kit mode for it. */
+export const AVATAR_PIN_ID = 'BLD_ME'
+</script>
+
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { useTheme, type ElokTheme } from '../composables/useTheme'
 import type { PublicVenue3DPayload, VenueHotelRoom, VenueKitPart } from '../types/elok'
 import { PhLockKey, PhStar, PhCube } from '@phosphor-icons/vue'
@@ -42,6 +49,8 @@ const props = withDefaults(
     autoRotate?: boolean
     hidePins?: boolean
     theme?: ElokTheme
+    /** Logged-in participant's name; shows their personal avatar (Gedung entrance + Kit). */
+    avatarName?: string
   }>(),
   {
     floor: 2,
@@ -57,6 +66,7 @@ const props = withDefaults(
     autoRotate: false,
     hidePins: false,
     theme: undefined,
+    avatarName: '',
   }
 )
 
@@ -77,6 +87,31 @@ const hoverPos = ref({ x: 0, y: 0 })
 const glbLoading = ref(false)
 const webglUnsupported = ref(false)
 const hoverImgBroken = ref(false)
+const prefersReducedMotion = ref(false)
+
+const canvasLabel = computed(() => {
+  switch (props.mode) {
+    case 'gedung':
+      return 'Denah 3D gedung hotel: tower kamar, ballroom lantai 2, ruang makan lantai 1, dan parkir basement'
+    case 'ballroom': {
+      const space = props.venueData?.active_space
+      const seats = space?.source_type === 'GLB' && space.model_url ? null : resolveSeatCount()
+      return seats
+        ? `Denah 3D ballroom dengan ${seats} kursi peserta dan 2 layar proyektor`
+        : 'Denah 3D ballroom'
+    }
+    case 'makan':
+      return 'Denah 3D ruang makan dan buffet'
+    case 'parkir':
+      return 'Denah 3D parkir basement'
+    case 'kamar':
+      return 'Denah 3D lantai kamar hotel'
+    default:
+      return props.avatarName
+        ? `Avatar 3D ${props.avatarName} dengan Starting Kit`
+        : 'Avatar 3D dengan Starting Kit'
+  }
+})
 
 const OUTFIT_THEMES: Record<
   KitOutfitKey,
@@ -140,7 +175,7 @@ function getPitchBounds(m: KestrelMode): [number, number] {
 }
 
 function getDistBounds(m: KestrelMode): [number, number] {
-  if (m === 'kit') return [4.2, 10.5]
+  if (m === 'kit') return [4.2, 14.0]
   if (m === 'gedung') return [17.0, 56.0]
   if (m === 'ballroom' || m === 'makan' || m === 'parkir') return [10.5, 34.0]
   return [9.5, 30.0]
@@ -212,9 +247,10 @@ function resetCameraToFront() {
     Object.assign(camTarget, {
       yaw: 0.0,
       pitch: 0.15,
-      dist: isPortrait ? 7.0 : 5.9,
+      // Portrait: pull back and aim low so avatar + starter pack sit above the kit panel.
+      dist: isPortrait ? 12.5 : 7.0,
       tx: 0,
-      ty: 1.48,
+      ty: isPortrait ? 1.05 : 1.62,
       tz: 0,
     })
   }
@@ -461,6 +497,144 @@ interface RobloxBuildOpts {
   alwaysWave?: boolean
   registerHighlight?: boolean
   phase?: number
+  /** Participant name: printed on the ID card and shown as a floating name tag. */
+  name?: string
+  nameTag?: boolean
+}
+
+const HAIR_PALETTE = [0x261815, 0x3b2314, 0x111827, 0x5b3a29, 0x1f1b2e]
+
+function hashName(name: string): number {
+  let h = 0
+  for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) >>> 0
+  return h
+}
+
+function shortDisplayName(name: string, maxLen = 18): string {
+  const words = name.trim().split(/\s+/).filter(Boolean)
+  let out = ''
+  for (const w of words) {
+    const next = out ? `${out} ${w}` : w
+    if (next.length > maxLen) break
+    out = next
+  }
+  return out || name.trim().slice(0, maxLen)
+}
+
+function firstName(name: string): string {
+  const words = name
+    .trim()
+    .split(/\s+/)
+    .filter((w) => w.replace(/[^A-Za-z]/g, '').length > 2)
+  return (words[0] || name.trim().split(/\s+/)[0] || 'Saya').slice(0, 12)
+}
+
+function createAvatarFaceTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas')
+  c.width = 128
+  c.height = 128
+  const ctx = c.getContext('2d')
+  if (ctx) {
+    ctx.fillStyle = '#111827'
+    for (const ex of [40, 88]) {
+      ctx.beginPath()
+      ctx.ellipse(ex, 52, 9, 13, 0, 0, Math.PI * 2)
+      ctx.fill()
+    }
+    ctx.fillStyle = '#ffffff'
+    for (const ex of [43, 91]) {
+      ctx.beginPath()
+      ctx.arc(ex, 47, 3.4, 0, Math.PI * 2)
+      ctx.fill()
+    }
+    ctx.strokeStyle = '#111827'
+    ctx.lineWidth = 6
+    ctx.lineCap = 'round'
+    ctx.beginPath()
+    ctx.arc(64, 74, 22, 0.18 * Math.PI, 0.82 * Math.PI)
+    ctx.stroke()
+    ctx.fillStyle = 'rgba(244, 114, 182, 0.35)'
+    for (const cx of [24, 104]) {
+      ctx.beginPath()
+      ctx.ellipse(cx, 78, 10, 6, 0, 0, Math.PI * 2)
+      ctx.fill()
+    }
+  }
+  const tex = new THREE.CanvasTexture(c)
+  tex.colorSpace = THREE.SRGBColorSpace
+  return tex
+}
+
+function createIdCardTexture(name: string): THREE.CanvasTexture {
+  const c = document.createElement('canvas')
+  c.width = 256
+  c.height = 320
+  const ctx = c.getContext('2d')
+  if (ctx) {
+    ctx.fillStyle = '#ffffff'
+    ctx.fillRect(0, 0, c.width, c.height)
+    ctx.fillStyle = '#661190'
+    ctx.fillRect(0, 0, c.width, 92)
+    ctx.fillStyle = '#FFCB80'
+    ctx.fillRect(0, 92, c.width, 10)
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.fillStyle = '#ffffff'
+    ctx.font = '900 40px Inter, system-ui, sans-serif'
+    ctx.fillText('ELOK 2027', c.width / 2, 48)
+
+    ctx.fillStyle = '#ede9fe'
+    ctx.beginPath()
+    ctx.arc(c.width / 2, 160, 40, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.fillStyle = '#661190'
+    ctx.font = '900 40px Inter, system-ui, sans-serif'
+    ctx.fillText(firstName(name).charAt(0).toUpperCase(), c.width / 2, 162)
+
+    ctx.fillStyle = '#111827'
+    let size = 34
+    const label = shortDisplayName(name, 16)
+    do {
+      ctx.font = `900 ${size}px Inter, system-ui, sans-serif`
+      size -= 2
+    } while (ctx.measureText(label).width > c.width - 24 && size > 16)
+    ctx.fillText(label, c.width / 2, 238)
+    ctx.fillStyle = '#661190'
+    ctx.font = '800 22px Inter, system-ui, sans-serif'
+    ctx.fillText('PESERTA', c.width / 2, 282)
+  }
+  const tex = new THREE.CanvasTexture(c)
+  tex.colorSpace = THREE.SRGBColorSpace
+  return tex
+}
+
+function createNameTagSprite(name: string): THREE.Sprite {
+  const c = document.createElement('canvas')
+  c.width = 512
+  c.height = 112
+  const ctx = c.getContext('2d')
+  const label = shortDisplayName(name, 20)
+  if (ctx) {
+    ctx.font = '800 52px Inter, system-ui, sans-serif'
+    const textW = Math.min(c.width - 16, ctx.measureText(label).width + 56)
+    const x = (c.width - textW) / 2
+    ctx.fillStyle = 'rgba(10, 13, 20, 0.62)'
+    ctx.beginPath()
+    ctx.roundRect(x, 10, textW, 92, 46)
+    ctx.fill()
+    ctx.fillStyle = '#ffffff'
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.fillText(label, c.width / 2, 58, c.width - 40)
+  }
+  const tex = new THREE.CanvasTexture(c)
+  tex.colorSpace = THREE.SRGBColorSpace
+  const sprite = new THREE.Sprite(
+    new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, toneMapped: false })
+  )
+  sprite.scale.set(2.3, 0.5, 1)
+  sprite.renderOrder = 5
+  return sprite
 }
 
 function createRobloxCharacter(opts: RobloxBuildOpts): THREE.Group {
@@ -468,9 +642,10 @@ function createRobloxCharacter(opts: RobloxBuildOpts): THREE.Group {
   const root = new THREE.Group()
   root.scale.setScalar(s)
 
+  const hairHex = opts.hair ?? (opts.name ? HAIR_PALETTE[hashName(opts.name) % HAIR_PALETTE.length] : 0x261815)
   const skinMat = new THREE.MeshStandardMaterial({ color: opts.skin ?? 0xf4c79b, roughness: 0.55 })
   const hairMat = new THREE.MeshStandardMaterial({
-    color: opts.hasCap ? 0x661190 : (opts.hair ?? 0x261815),
+    color: opts.hasCap ? 0x661190 : hairHex,
     roughness: 0.6,
   })
   const shirtMat = new THREE.MeshStandardMaterial({ color: opts.shirt, roughness: 0.5 })
@@ -488,8 +663,11 @@ function createRobloxCharacter(opts: RobloxBuildOpts): THREE.Group {
     emissive: 0xffcb80,
     emissiveIntensity: 0.25,
   })
+  const cardTex = opts.name ? createIdCardTexture(opts.name) : null
   const idCardMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
+    map: cardTex,
+    emissiveMap: cardTex,
     roughness: 0.25,
     emissive: 0xffffff,
     emissiveIntensity: 0.22,
@@ -504,21 +682,24 @@ function createRobloxCharacter(opts: RobloxBuildOpts): THREE.Group {
     kitHighlightMeshes.bag.push(bagMat)
   }
 
+  // Soft-edged blocks give the toy-figure look.
+  const block = (w: number, h: number, d: number, r = 0.06) => new RoundedBoxGeometry(w, h, d, 2, r)
+
   // Legs & Shoes
   for (const side of [-0.23, 0.23]) {
-    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.84, 0.4), pantsMat)
+    const leg = new THREE.Mesh(block(0.42, 0.86, 0.42), pantsMat)
     leg.position.set(side, 0.56, 0)
     leg.castShadow = true
     root.add(leg)
 
-    const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.22, 0.52), shoesMat)
+    const shoe = new THREE.Mesh(block(0.44, 0.22, 0.54, 0.07), shoesMat)
     shoe.position.set(side, 0.11, 0.05)
     shoe.castShadow = true
     root.add(shoe)
   }
 
   // Blocky Torso
-  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.94, 1.04, 0.48), shirtMat)
+  const torso = new THREE.Mesh(block(0.96, 1.06, 0.5, 0.08), shirtMat)
   torso.position.set(0, 1.5, 0)
   torso.castShadow = true
   root.add(torso)
@@ -530,79 +711,94 @@ function createRobloxCharacter(opts: RobloxBuildOpts): THREE.Group {
 
   // Lanyard & ID Card Badge
   const strapL = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.52, 0.03), lanyardStrapMat)
-  strapL.position.set(-0.1, 1.72, 0.255)
+  strapL.position.set(-0.1, 1.72, 0.265)
   strapL.rotation.z = 0.16
   root.add(strapL)
 
   const strapR = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.52, 0.03), lanyardStrapMat)
-  strapR.position.set(0.1, 1.72, 0.255)
+  strapR.position.set(0.1, 1.72, 0.265)
   strapR.rotation.z = -0.16
   root.add(strapR)
 
-  const badge = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.3, 0.04), idCardMat)
-  badge.position.set(0, 1.32, 0.265)
+  const badge = new THREE.Mesh(
+    opts.name ? new THREE.BoxGeometry(0.32, 0.4, 0.03) : new THREE.BoxGeometry(0.25, 0.3, 0.04),
+    idCardMat
+  )
+  badge.position.set(0, opts.name ? 1.28 : 1.32, 0.275)
   root.add(badge)
 
   // Backpack / Kit Bag
   if (opts.hasBag) {
-    const bag = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.78, 0.28), bagMat)
-    bag.position.set(0, 1.5, -0.37)
+    const bag = new THREE.Mesh(block(0.68, 0.78, 0.28, 0.07), bagMat)
+    bag.position.set(0, 1.5, -0.38)
     bag.castShadow = true
     root.add(bag)
+    const bagFlap = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.06, 0.02), trimMat)
+    bagFlap.position.set(0, 1.62, -0.53)
+    root.add(bagFlap)
   }
 
   // Left Arm
-  const leftArm = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.94, 0.38), shirtMat)
-  leftArm.position.set(-0.68, 1.48, 0)
+  const leftArm = new THREE.Mesh(block(0.38, 0.94, 0.4), shirtMat)
+  leftArm.position.set(-0.69, 1.48, 0)
   leftArm.castShadow = true
   root.add(leftArm)
 
-  const leftHand = new THREE.Mesh(new THREE.BoxGeometry(0.33, 0.22, 0.35), skinMat)
-  leftHand.position.set(-0.68, 0.93, 0)
+  const leftHand = new THREE.Mesh(block(0.34, 0.22, 0.36, 0.07), skinMat)
+  leftHand.position.set(-0.69, 0.93, 0)
   root.add(leftHand)
 
   // Right Arm pivoted at shoulder
   const rightShoulder = new THREE.Group()
-  rightShoulder.position.set(0.68, 1.92, 0)
-  const rightArm = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.94, 0.38), shirtMat)
+  rightShoulder.position.set(0.69, 1.92, 0)
+  const rightArm = new THREE.Mesh(block(0.38, 0.94, 0.4), shirtMat)
   rightArm.position.set(0, -0.44, 0)
   rightArm.castShadow = true
   rightShoulder.add(rightArm)
 
-  const rightHand = new THREE.Mesh(new THREE.BoxGeometry(0.33, 0.22, 0.35), skinMat)
+  const rightHand = new THREE.Mesh(block(0.34, 0.22, 0.36, 0.07), skinMat)
   rightHand.position.set(0, -0.99, 0)
   rightShoulder.add(rightHand)
   root.add(rightShoulder)
 
   wavingArms.push({ pivot: rightShoulder, alwaysWave: Boolean(opts.alwaysWave) })
 
-  // Head + Friendly Face + Hair / Baseball Cap
-  const head = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.66, 0.66), skinMat)
-  head.position.set(0, 2.38, 0)
+  // Rounded head with a printed face decal, like a classic block avatar.
+  const head = new THREE.Mesh(block(0.72, 0.7, 0.7, 0.16), skinMat)
+  head.position.set(0, 2.39, 0)
   head.castShadow = true
   root.add(head)
 
-  const eyeMat = new THREE.MeshBasicMaterial({ color: 0x111827 })
-  for (const ex of [-0.15, 0.15]) {
-    const eye = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.12, 0.03), eyeMat)
-    eye.position.set(ex, 2.42, 0.335)
-    root.add(eye)
-  }
-  const smile = new THREE.Mesh(
-    new THREE.BoxGeometry(0.22, 0.05, 0.03),
-    new THREE.MeshBasicMaterial({ color: 0x7c2d12 })
+  const face = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.56, 0.56),
+    new THREE.MeshBasicMaterial({ map: createAvatarFaceTexture(), transparent: true, depthWrite: false })
   )
-  smile.position.set(0, 2.23, 0.335)
-  root.add(smile)
+  face.position.set(0, 2.36, 0.356)
+  root.add(face)
 
-  const hairTop = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.23, 0.72), hairMat)
-  hairTop.position.set(0, 2.74, -0.02)
+  const hairTop = new THREE.Mesh(block(0.78, 0.22, 0.76, 0.08), hairMat)
+  hairTop.position.set(0, 2.78, -0.02)
   root.add(hairTop)
 
   if (opts.hasCap) {
-    const visor = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.07, 0.3), trimMat)
-    visor.position.set(0, 2.65, 0.42)
+    const visor = new THREE.Mesh(block(0.68, 0.07, 0.32, 0.03), trimMat)
+    visor.position.set(0, 2.7, 0.44)
     root.add(visor)
+  } else {
+    const fringe = new THREE.Mesh(block(0.78, 0.16, 0.14, 0.05), hairMat)
+    fringe.position.set(-0.04, 2.66, 0.32)
+    fringe.rotation.z = 0.06
+    root.add(fringe)
+    const back = new THREE.Mesh(block(0.78, 0.42, 0.14, 0.05), hairMat)
+    back.position.set(0, 2.52, -0.34)
+    root.add(back)
+  }
+
+  if (opts.name && opts.nameTag) {
+    const tag = createNameTagSprite(opts.name)
+    tag.position.set(0, 3.3, 0)
+    tag.scale.multiplyScalar(1 / s)
+    root.add(tag)
   }
 
   return root
@@ -1174,6 +1370,30 @@ function buildGedungScene(group: THREE.Group) {
   car2Group.position.set(11, 0.05, 15.8)
   group.add(car2Group)
 
+  // Logged-in participant waves from the podium roof terrace, in front of the tower.
+  const myName = props.avatarName.trim()
+  if (myName) {
+    const meAvatar = createRobloxCharacter({
+      ...OUTFIT_THEMES[props.kitOutfit],
+      scale: 0.95,
+      alwaysWave: true,
+      name: myName,
+      phase: 0.6,
+    })
+    meAvatar.position.set(-2.4, 4.5, 4.9)
+    meAvatar.rotation.y = 0.3
+    group.add(meAvatar)
+    bobbingAvatars.push({ group: meAvatar, baseY: 4.5, phase: 0.6 })
+
+    const meRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.62, 0.78, 40),
+      new THREE.MeshBasicMaterial({ color: 0xffcb80, transparent: true, opacity: 0.85, depthWrite: false })
+    )
+    meRing.rotation.x = -Math.PI / 2
+    meRing.position.set(-2.4, 4.52, 4.9)
+    group.add(meRing)
+  }
+
   // Building Interactive Anchors: B1 Parkir, L1 Makan, L2 Ballroom, Putra (L4), Putri (L5)
   if (!props.hidePins) {
     const spaceName = props.venueData?.active_space?.name || 'Ballroom Meeting'
@@ -1244,6 +1464,21 @@ function buildGedungScene(group: THREE.Group) {
         wz: 4.1,
       },
     ]
+    if (myName) {
+      activeAnchors.push({
+        id: AVATAR_PIN_ID,
+        code: firstName(myName),
+        title: `${shortDisplayName(myName, 24)} (Anda)`,
+        sub: 'Lihat avatar & Starting Kit',
+        tag: 'AVATAR SAYA',
+        photoUrl: '',
+        isMine: true,
+        isLocked: false,
+        wx: -2.4,
+        wy: 7.75,
+        wz: 4.9,
+      })
+    }
   }
 }
 
@@ -1769,8 +2004,15 @@ function populateBallroomAnchorsAndAvatar(group: THREE.Group) {
         roughness: 0.25,
       })
     )
-    const offsetX = mineAnchor.wx >= 0 ? Math.min(5.2, mineAnchor.wx + 0.85) : Math.max(-5.2, mineAnchor.wx - 0.85)
-    ring.position.set(offsetX, 0.05, mineAnchor.wz)
+    // Stand beside the seat line: outside the arm for side tables, behind the head/back table otherwise.
+    const isCenterTable = Math.abs(mineAnchor.wx) < 2
+    const offsetX = isCenterTable
+      ? mineAnchor.wx
+      : mineAnchor.wx >= 0
+        ? Math.min(5.2, mineAnchor.wx + 0.85)
+        : Math.max(-5.2, mineAnchor.wx - 0.85)
+    const offsetZ = isCenterTable ? (mineAnchor.wz < 0 ? mineAnchor.wz - 1.75 : mineAnchor.wz + 1.4) : mineAnchor.wz
+    ring.position.set(offsetX, 0.05, offsetZ)
     group.add(ring)
 
     const outfit = OUTFIT_THEMES[props.kitOutfit]
@@ -1779,17 +2021,419 @@ function populateBallroomAnchorsAndAvatar(group: THREE.Group) {
       scale: 0.54,
       alwaysWave: true,
     })
-    miniAvatar.position.set(offsetX, 0.08, mineAnchor.wz)
-    miniAvatar.rotation.y = Math.atan2(-offsetX, -6 - mineAnchor.wz)
+    miniAvatar.position.set(offsetX, 0.08, offsetZ)
+    miniAvatar.rotation.y = Math.atan2(-offsetX, -offsetZ)
     group.add(miniAvatar)
     bobbingAvatars.push({ group: miniAvatar, baseY: 0.08, phase: 0 })
   }
+}
+
+// Ballroom seat plan: one slot per participant chair, driven by venue seat_capacity.
+interface SeatSlot {
+  x: number
+  z: number
+  /** Y rotation so the chair's front (local -Z) faces its table. */
+  rot: number
+  /** Distance from the chair to the notepad laid on the table in front of it. */
+  pad: number
+}
+
+const BALLROOM_DEFAULT_SEATS = 28
+const BALLROOM_MAX_SEATS = 48
+const USHAPE_MAX_SEATS = 41
+
+function resolveSeatCount(): number {
+  const raw = Number(props.venueData?.active_space?.seat_capacity)
+  if (!Number.isFinite(raw) || raw <= 0) return BALLROOM_DEFAULT_SEATS
+  return Math.min(BALLROOM_MAX_SEATS, Math.max(4, Math.round(raw)))
+}
+
+function faceToward(x: number, z: number, tx: number, tz: number): number {
+  return Math.atan2(-(tx - x), -(tz - z))
+}
+
+function spread(count: number, from: number, to: number): number[] {
+  if (count <= 0) return []
+  return Array.from({ length: count }, (_, i) => from + ((to - from) * (i + 0.5)) / count)
+}
+
+// U-shape: 3 seats behind the head table, the rest split along both arms, a few at the back table.
+function planUShapeSeats(total: number): SeatSlot[] {
+  const n = Math.min(total, USHAPE_MAX_SEATS)
+  const head = Math.min(3, n)
+  const rest = n - head
+  let back = rest >= 8 ? (rest % 2 === 0 ? 4 : 3) : 0
+  let sides = rest - back
+  if (sides > 32) {
+    back += sides - 32
+    sides = 32
+  }
+  const left = Math.ceil(sides / 2)
+  const right = sides - left
+  const seats: SeatSlot[] = []
+
+  const headXs = head === 1 ? [0] : spread(head, -1.58, 1.58)
+  headXs.forEach((x) => seats.push({ x, z: -5.25, rot: faceToward(x, -5.25, x, -4.35), pad: 0.62 }))
+
+  for (const [side, count] of [
+    [-1, left],
+    [1, right],
+  ] as const) {
+    spread(count, -4.6, 5.0).forEach((z) => {
+      const x = side * 3.12
+      seats.push({ x, z, rot: faceToward(x, z, side * 2.15, z), pad: 0.8 })
+    })
+  }
+
+  const backXs = back === 1 ? [0] : spread(back, -1.62, 1.62)
+  backXs.forEach((x) => seats.push({ x, z: 5.72, rot: faceToward(x, 5.72, x, 4.75), pad: 0.75 }))
+  return seats
+}
+
+const ROUND_TABLE_CENTERS: [number, number][] = [
+  [-2.8, -3.2],
+  [2.8, -3.2],
+  [-2.8, 0.9],
+  [2.8, 0.9],
+  [-2.8, 5.0],
+  [2.8, 5.0],
+]
+
+function planRoundTables(total: number): { cx: number; cz: number; seats: number }[] {
+  const tableCount = Math.min(ROUND_TABLE_CENTERS.length, Math.max(1, Math.ceil(total / 6)))
+  const base = Math.floor(total / tableCount)
+  const extra = total % tableCount
+  return ROUND_TABLE_CENTERS.slice(0, tableCount).map(([cx, cz], i) => {
+    // An odd last table sits centred instead of hugging one side.
+    const lone = tableCount % 2 === 1 && i === tableCount - 1
+    return { cx: lone ? 0 : cx, cz, seats: base + (i < extra ? 1 : 0) }
+  })
+}
+
+function planClassRows(total: number): { rz: number; left: number; right: number }[] {
+  const perRow = total > 40 ? 10 : 8
+  const rows = Math.min(6, Math.ceil(total / perRow))
+  const out: { rz: number; left: number; right: number }[] = []
+  let remaining = total
+  for (let r = 0; r < rows; r++) {
+    const k = Math.min(perRow, remaining)
+    remaining -= k
+    out.push({ rz: -3.4 + r * 2.0, left: Math.ceil(k / 2), right: Math.floor(k / 2) })
+  }
+  return out
+}
+
+// One draw call per chair part, however many seats the room has.
+function addInstancedChairs(group: THREE.Group, seats: SeatSlot[], isDay: boolean) {
+  if (seats.length === 0) return
+
+  const box = (w: number, h: number, d: number, x: number, y: number, z: number) =>
+    new THREE.BoxGeometry(w, h, d).translate(x, y, z)
+
+  const frameParts = [
+    box(0.46, 0.05, 0.46, 0, 0.46, 0),
+    box(0.46, 0.05, 0.04, 0, 1.02, 0.21),
+    box(0.46, 0.035, 0.03, 0, 0.62, 0.21),
+  ]
+  for (const lx of [-0.2, 0.2]) {
+    frameParts.push(box(0.04, 0.46, 0.04, lx, 0.23, -0.2))
+    frameParts.push(box(0.04, 1.02, 0.04, lx, 0.51, 0.21))
+  }
+  const frameGeo = mergeGeometries(frameParts)
+  frameParts.forEach((g) => g.dispose())
+
+  const cushionParts = [box(0.43, 0.07, 0.42, 0, 0.52, -0.01), box(0.38, 0.32, 0.035, 0, 0.8, 0.19)]
+  const cushionGeo = mergeGeometries(cushionParts)
+  cushionParts.forEach((g) => g.dispose())
+
+  const frameMat = new THREE.MeshStandardMaterial({
+    color: 0xd4a94f,
+    roughness: 0.38,
+    metalness: 0.28,
+  })
+  const cushionMat = new THREE.MeshStandardMaterial({
+    color: isDay ? 0x6d28a8 : 0x5b1a8a,
+    roughness: 0.72,
+  })
+  const padMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.6 })
+
+  const frames = new THREE.InstancedMesh(frameGeo, frameMat, seats.length)
+  const cushions = new THREE.InstancedMesh(cushionGeo, cushionMat, seats.length)
+  const pads = new THREE.InstancedMesh(new THREE.BoxGeometry(0.3, 0.02, 0.4), padMat, seats.length)
+
+  const m = new THREE.Matrix4()
+  const q = new THREE.Quaternion()
+  const up = new THREE.Vector3(0, 1, 0)
+  const pos = new THREE.Vector3()
+  const one = new THREE.Vector3(1, 1, 1)
+  seats.forEach((s, i) => {
+    q.setFromAxisAngle(up, s.rot)
+    m.compose(pos.set(s.x, 0, s.z), q, one)
+    frames.setMatrixAt(i, m)
+    cushions.setMatrixAt(i, m)
+    m.compose(pos.set(s.x - Math.sin(s.rot) * s.pad, 0.855, s.z - Math.cos(s.rot) * s.pad), q, one)
+    pads.setMatrixAt(i, m)
+  })
+  for (const mesh of [frames, cushions, pads]) {
+    mesh.instanceMatrix.needsUpdate = true
+    mesh.computeBoundingSphere()
+    group.add(mesh)
+  }
+  frames.castShadow = true
+  cushions.castShadow = true
+}
+
+function addBanquetTable(
+  group: THREE.Group,
+  w: number,
+  d: number,
+  x: number,
+  z: number,
+  clothMat: THREE.Material,
+  skirtMat: THREE.Material
+) {
+  const skirt = new THREE.Mesh(new THREE.BoxGeometry(w, 0.8, d), skirtMat)
+  skirt.position.set(x, 0.4, z)
+  skirt.castShadow = true
+  skirt.receiveShadow = true
+  group.add(skirt)
+
+  const cloth = new THREE.Mesh(new THREE.BoxGeometry(w + 0.04, 0.05, d + 0.04), clothMat)
+  cloth.position.set(x, 0.82, z)
+  cloth.receiveShadow = true
+  group.add(cloth)
+}
+
+function createBallroomCarpetTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas')
+  c.width = 512
+  c.height = 672
+  const ctx = c.getContext('2d')
+  if (ctx) {
+    ctx.fillStyle = '#2a2744'
+    ctx.fillRect(0, 0, c.width, c.height)
+    const cell = 64
+    for (let y = 0; y < c.height; y += cell) {
+      for (let x = 0; x < c.width; x += cell) {
+        const cx = x + cell / 2
+        const cy = y + cell / 2
+        ctx.fillStyle = (x / cell + y / cell) % 2 === 0 ? '#312d52' : '#2d2a4b'
+        ctx.fillRect(x, y, cell, cell)
+        ctx.strokeStyle = '#4a4380'
+        ctx.lineWidth = 2
+        ctx.beginPath()
+        ctx.moveTo(cx, y + 8)
+        ctx.lineTo(x + cell - 8, cy)
+        ctx.lineTo(cx, y + cell - 8)
+        ctx.lineTo(x + 8, cy)
+        ctx.closePath()
+        ctx.stroke()
+        ctx.fillStyle = '#a8843f'
+        ctx.beginPath()
+        ctx.arc(cx, cy, 3.2, 0, Math.PI * 2)
+        ctx.fill()
+      }
+    }
+    // Woven border band around the whole room.
+    ctx.strokeStyle = '#5b1a8a'
+    ctx.lineWidth = 22
+    ctx.strokeRect(11, 11, c.width - 22, c.height - 22)
+    ctx.strokeStyle = '#a8843f'
+    ctx.lineWidth = 3
+    ctx.strokeRect(26, 26, c.width - 52, c.height - 52)
+  }
+  const tex = new THREE.CanvasTexture(c)
+  tex.colorSpace = THREE.SRGBColorSpace
+  tex.anisotropy = Math.min(8, renderer?.capabilities.getMaxAnisotropy() ?? 1)
+  return tex
+}
+
+function createProjectorSlideTexture(eyebrow: string, title: string, sub: string): THREE.CanvasTexture {
+  const c = document.createElement('canvas')
+  c.width = 1024
+  c.height = 576
+  const ctx = c.getContext('2d')
+  if (ctx) {
+    const bg = ctx.createLinearGradient(0, 0, c.width, c.height)
+    bg.addColorStop(0, '#2B0942')
+    bg.addColorStop(0.6, '#4a0f6e')
+    bg.addColorStop(1, '#661190')
+    ctx.fillStyle = bg
+    ctx.fillRect(0, 0, c.width, c.height)
+
+    ctx.fillStyle = 'rgba(255, 203, 128, 0.12)'
+    ctx.beginPath()
+    ctx.arc(c.width - 120, 110, 220, 0, Math.PI * 2)
+    ctx.fill()
+
+    ctx.fillStyle = '#FFCB80'
+    ctx.fillRect(84, 150, 120, 8)
+
+    ctx.textAlign = 'left'
+    ctx.textBaseline = 'alphabetic'
+    ctx.fillStyle = '#FFCB80'
+    ctx.font = '800 34px Inter, system-ui, sans-serif'
+    ctx.fillText(eyebrow, 84, 128)
+
+    ctx.fillStyle = '#FFFFFF'
+    ctx.font = '900 132px Inter, system-ui, sans-serif'
+    ctx.fillText(title, 78, 300)
+
+    ctx.fillStyle = '#FFCB80'
+    ctx.font = '900 64px Inter, system-ui, sans-serif'
+    ctx.fillText(sub, 84, 392)
+
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.7)'
+    ctx.font = '600 28px Inter, system-ui, sans-serif'
+    ctx.fillText('Ballroom ASTON · Lantai 2', 84, 500)
+  }
+  const tex = new THREE.CanvasTexture(c)
+  tex.colorSpace = THREE.SRGBColorSpace
+  return tex
+}
+
+// Two fast-fold projector screens either side of the stage, each lit by a ceiling projector.
+function addTwinProjectorScreens(group: THREE.Group, RD: number, WH: number) {
+  const slideMat = new THREE.MeshBasicMaterial({
+    map: createProjectorSlideTexture('ANNUAL MEETING', 'ELOK 2027', 'XPANSION'),
+    toneMapped: false,
+  })
+  const frameMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.6 })
+  const projectorMat = new THREE.MeshStandardMaterial({ color: 0xe5e7eb, roughness: 0.45 })
+  const lensMat = new THREE.MeshBasicMaterial({ color: 0xfff7e0 })
+  const beamMat = new THREE.MeshBasicMaterial({
+    color: 0xfff1cf,
+    transparent: true,
+    opacity: 0.07,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  })
+
+  const SW = 3.6
+  const SH = 2.03
+  const SY = 2.22
+  const SZ = -RD / 2 + 1.05
+
+  for (const side of [-1, 1]) {
+    const sx = side * 3.85
+    const yaw = -side * 0.22
+    const screen = new THREE.Group()
+    screen.position.set(sx, 0, SZ)
+    screen.rotation.y = yaw
+
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(SW + 0.18, SH + 0.18, 0.06), frameMat)
+    frame.position.set(0, SY, -0.04)
+    frame.castShadow = true
+    screen.add(frame)
+
+    const surface = new THREE.Mesh(new THREE.PlaneGeometry(SW, SH), slideMat)
+    surface.position.set(0, SY, 0)
+    screen.add(surface)
+
+    for (const lx of [-(SW / 2 + 0.04), SW / 2 + 0.04]) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.06, SY + SH / 2 + 0.1, 0.06), frameMat)
+      leg.position.set(lx, (SY + SH / 2 + 0.1) / 2, -0.08)
+      screen.add(leg)
+      const foot = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.05, 0.7), frameMat)
+      foot.position.set(lx, 0.025, -0.08)
+      screen.add(foot)
+    }
+    group.add(screen)
+
+    // Ceiling projector aimed at the screen centre.
+    const lens = new THREE.Vector3(side * 2.4, WH - 0.42, -0.6)
+    const proj = new THREE.Group()
+    proj.position.copy(lens)
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.16, 0.4), projectorMat)
+    body.position.z = 0.2
+    proj.add(body)
+    const rod = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.34, 0.05), frameMat)
+    rod.position.set(0, 0.25, 0.2)
+    proj.add(rod)
+    const lensMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.05, 12), lensMat)
+    lensMesh.rotation.x = Math.PI / 2
+    lensMesh.position.z = -0.01
+    proj.add(lensMesh)
+    const target = new THREE.Vector3(sx, SY, SZ)
+    proj.lookAt(target)
+    proj.rotateY(Math.PI)
+    group.add(proj)
+
+    // Light beam: a pyramid from the lens to the four screen corners.
+    const right = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw)).multiplyScalar(SW / 2)
+    const upV = new THREE.Vector3(0, SH / 2, 0)
+    const centre = new THREE.Vector3(sx, SY, SZ).addScaledVector(
+      new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)),
+      0.02
+    )
+    const corners = [
+      centre.clone().sub(right).add(upV),
+      centre.clone().add(right).add(upV),
+      centre.clone().add(right).sub(upV),
+      centre.clone().sub(right).sub(upV),
+    ]
+    const verts: number[] = []
+    for (let i = 0; i < 4; i++) {
+      const a = corners[i]
+      const b = corners[(i + 1) % 4]
+      verts.push(lens.x, lens.y, lens.z, a.x, a.y, a.z, b.x, b.y, b.z)
+    }
+    const beamGeo = new THREE.BufferGeometry()
+    beamGeo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3))
+    const beam = new THREE.Mesh(beamGeo, beamMat)
+    beam.renderOrder = 2
+    group.add(beam)
+  }
+
+  // Stage riser + lectern between the screens, branded backdrop on the wall behind.
+  const riser = new THREE.Mesh(
+    new THREE.BoxGeometry(3.5, 0.22, 1.6),
+    new THREE.MeshStandardMaterial({ color: 0x3b1768, roughness: 0.7 })
+  )
+  riser.position.set(0, 0.11, -RD / 2 + 1.0)
+  riser.receiveShadow = true
+  riser.castShadow = true
+  group.add(riser)
+
+  const riserEdge = new THREE.Mesh(
+    new THREE.BoxGeometry(3.52, 0.03, 0.04),
+    new THREE.MeshBasicMaterial({ color: 0xffcb80 })
+  )
+  riserEdge.position.set(0, 0.2, -RD / 2 + 1.81)
+  group.add(riserEdge)
+
+  const lectern = new THREE.Mesh(
+    new THREE.BoxGeometry(0.62, 1.12, 0.46),
+    new THREE.MeshStandardMaterial({ color: 0x5a3720, roughness: 0.55 })
+  )
+  lectern.position.set(1.05, 0.22 + 0.56, -RD / 2 + 1.0)
+  lectern.castShadow = true
+  group.add(lectern)
+
+  const lecternLogo = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.5, 0.18),
+    new THREE.MeshBasicMaterial({ color: 0xffcb80 })
+  )
+  lecternLogo.position.set(1.05, 1.02, -RD / 2 + 1.24)
+  group.add(lecternLogo)
+
+  const backdrop = new THREE.Mesh(
+    new THREE.PlaneGeometry(3.2, 0.8),
+    new THREE.MeshBasicMaterial({
+      map: createSignBannerTexture('ELOK 2027', 'ANNUAL MEETING · XPANSION', '#2B0942', '#FFCB80'),
+      toneMapped: false,
+    })
+  )
+  backdrop.position.set(0, 2.75, -RD / 2 + 0.15)
+  group.add(backdrop)
 }
 
 function buildProceduralBallroom(group: THREE.Group, layout: 'ushape' | 'round' | 'class') {
   const RW = 12.8
   const RD = 16.8
   const WH = 3.9
+  const isDay = isLightMode.value
 
   const plinth = new THREE.Mesh(
     new THREE.BoxGeometry(RW + 0.7, 0.32, RD + 0.7),
@@ -1799,25 +2443,15 @@ function buildProceduralBallroom(group: THREE.Group, layout: 'ushape' | 'round' 
   plinth.receiveShadow = true
   group.add(plinth)
 
-  // Patterned ASTON Ballroom Carpet
-  const cols = 8
-  const rows = 10
-  const dx = RW / cols
-  const dz = RD / rows
-  const matBase = new THREE.MeshStandardMaterial({ color: 0x3b4254, roughness: 0.9 })
-  const matSlate = new THREE.MeshStandardMaterial({ color: 0x555e72, roughness: 0.88 })
-  const matCream = new THREE.MeshStandardMaterial({ color: 0x8b8680, roughness: 0.86 })
-
-  for (let ix = 0; ix < cols; ix++) {
-    for (let iz = 0; iz < rows; iz++) {
-      const pat = (ix * 3 + iz * 2) % 7
-      const m = pat === 0 ? matCream : pat === 3 ? matSlate : matBase
-      const tile = new THREE.Mesh(new THREE.BoxGeometry(dx - 0.02, 0.04, dz - 0.02), m)
-      tile.position.set(-RW / 2 + dx * (ix + 0.5), 0.02, -RD / 2 + dz * (iz + 0.5))
-      tile.receiveShadow = true
-      group.add(tile)
-    }
-  }
+  // Patterned ballroom carpet: one textured plane instead of dozens of tile meshes.
+  const carpet = new THREE.Mesh(
+    new THREE.PlaneGeometry(RW, RD),
+    new THREE.MeshStandardMaterial({ map: createBallroomCarpetTexture(), roughness: 0.92 })
+  )
+  carpet.rotation.x = -Math.PI / 2
+  carpet.position.y = 0.02
+  carpet.receiveShadow = true
+  group.add(carpet)
 
   // Front Walnut Wood Panel Wall (-Z)
   const woodA = new THREE.MeshStandardMaterial({ color: 0x7c4d2b, roughness: 0.62 })
@@ -1835,49 +2469,14 @@ function buildProceduralBallroom(group: THREE.Group, layout: 'ushape' | 'round' 
   frontCove.position.set(0, WH - 0.08, -RD / 2 + 0.2)
   group.add(frontCove)
 
-  // Large White Presentation Projector Screen
-  const screenFrame = new THREE.Mesh(
-    new THREE.BoxGeometry(4.5, 2.42, 0.08),
-    new THREE.MeshStandardMaterial({ color: 0x1e2433, roughness: 0.5 })
-  )
-  screenFrame.position.set(0, 2.25, -RD / 2 + 0.18)
-  group.add(screenFrame)
-
-  const screenWhite = new THREE.Mesh(
-    new THREE.BoxGeometry(4.24, 2.18, 0.06),
-    new THREE.MeshStandardMaterial({
-      color: 0xf8fafc,
-      emissive: 0xf8fafc,
-      emissiveIntensity: 0.38,
-      roughness: 0.25,
-    })
-  )
-  screenWhite.position.set(0, 2.25, -RD / 2 + 0.23)
-  group.add(screenWhite)
-
-  const slideBanner = new THREE.Mesh(
-    new THREE.BoxGeometry(3.45, 0.38, 0.03),
-    new THREE.MeshBasicMaterial({ color: 0x661190 })
-  )
-  slideBanner.position.set(0, 2.86, -RD / 2 + 0.27)
-  group.add(slideBanner)
-
-  const slideAccent = new THREE.Mesh(
-    new THREE.BoxGeometry(2.35, 0.16, 0.03),
-    new THREE.MeshBasicMaterial({ color: 0xffcb80 })
-  )
-  slideAccent.position.set(0, 2.32, -RD / 2 + 0.27)
-  group.add(slideAccent)
+  addTwinProjectorScreens(group, RD, WH)
 
   // Right Wall (+X): Cream Geometric Acoustic Panels + Lattice Columns + 2 Dark Wood Double Doors
   const creamPanelMat = new THREE.MeshStandardMaterial({ color: 0xc6a782, roughness: 0.65 })
   const latticeMat = new THREE.MeshStandardMaterial({ color: 0xdfd1bc, roughness: 0.55 })
   for (let j = 0; j < 8; j++) {
     const isLattice = j === 1 || j === 4 || j === 7
-    const rPanel = new THREE.Mesh(
-      new THREE.BoxGeometry(0.26, WH, 2.08),
-      isLattice ? latticeMat : creamPanelMat
-    )
+    const rPanel = new THREE.Mesh(new THREE.BoxGeometry(0.26, WH, 2.08), isLattice ? latticeMat : creamPanelMat)
     rPanel.position.set(RW / 2, WH / 2, -RD / 2 + 1.05 + j * 2.1)
     rPanel.castShadow = true
     group.add(rPanel)
@@ -1903,112 +2502,83 @@ function buildProceduralBallroom(group: THREE.Group, layout: 'ushape' | 'round' 
   frontRim.position.set(0, 0.18, RD / 2)
   group.add(frontRim)
 
-  const tableMat = new THREE.MeshStandardMaterial({ color: 0x191c25, roughness: 0.78 })
-  const chairMat = new THREE.MeshStandardMaterial({ color: 0x262b38, roughness: 0.72 })
-  const padMat = new THREE.MeshBasicMaterial({ color: 0xf1f5f9 })
+  // Operator desk with laptop next to the left screen.
+  const deskMat = new THREE.MeshStandardMaterial({ color: 0x191c25, roughness: 0.78 })
+  const opDesk = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.8, 0.62), deskMat)
+  opDesk.position.set(-4.6, 0.4, -5.6)
+  opDesk.castShadow = true
+  group.add(opDesk)
+  const laptop = new THREE.Mesh(
+    new THREE.BoxGeometry(0.42, 0.26, 0.03),
+    new THREE.MeshBasicMaterial({ color: 0x93c5fd })
+  )
+  laptop.position.set(-4.6, 0.95, -5.72)
+  laptop.rotation.x = -0.25
+  group.add(laptop)
+
+  const clothMat = new THREE.MeshStandardMaterial({ color: 0xf3efe6, roughness: 0.82 })
+  const skirtMat = new THREE.MeshStandardMaterial({ color: isDay ? 0x4c1d95 : 0x2b1145, roughness: 0.8 })
+  const seatCount = resolveSeatCount()
+  let seats: SeatSlot[] = []
 
   if (layout === 'ushape') {
+    // Head table (3 segments), two long arms, and a closing back table.
+    for (const bx of [-1.06, 0, 1.06]) {
+      addBanquetTable(group, 1.06, 1.05, bx, -4.35, clothMat, skirtMat)
+      addBanquetTable(group, 1.06, 1.05, bx, 4.75, clothMat, skirtMat)
+    }
     for (let s = 0; s < 5; s++) {
       const tz = -3.8 + s * 2.0
       for (const tx of [-2.15, 2.15]) {
-        const tbl = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.84, 1.96), tableMat)
-        tbl.position.set(tx, 0.42, tz)
-        tbl.castShadow = true
-        tbl.receiveShadow = true
-        group.add(tbl)
-
-        for (const pz of [-0.46, 0.46]) {
-          const pad = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.02, 0.4), padMat)
-          pad.position.set(tx + (tx < 0 ? -0.18 : 0.18), 0.85, tz + pz)
-          group.add(pad)
-        }
+        addBanquetTable(group, 1.06, 1.96, tx, tz, clothMat, skirtMat)
       }
     }
-    for (const bx of [-1.05, 0, 1.05]) {
-      const fTbl = new THREE.Mesh(new THREE.BoxGeometry(1.08, 0.84, 1.05), tableMat)
-      fTbl.position.set(bx, 0.42, -4.35)
-      fTbl.castShadow = true
-      group.add(fTbl)
-
-      const bTbl = fTbl.clone()
-      bTbl.position.z = 4.75
-      group.add(bTbl)
-    }
-
     const foliage = new THREE.Mesh(
       new THREE.BoxGeometry(0.62, 0.24, 0.52),
       new THREE.MeshStandardMaterial({ color: 0x2e6f40, roughness: 0.7 })
     )
     foliage.position.set(0, 0.96, -4.35)
     group.add(foliage)
-
-    for (let i = 0; i < 10; i++) {
-      const cz = -3.8 + i * 0.92
-      for (const side of [-1, 1]) {
-        const seat = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.5, 0.5), chairMat)
-        seat.position.set(side * 3.12, 0.25, cz)
-        seat.castShadow = true
-        group.add(seat)
-
-        const back = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.56, 0.5), chairMat)
-        back.position.set(side * 3.35, 0.68, cz)
-        back.castShadow = true
-        group.add(back)
-      }
-    }
-    for (let k = 0; k < 4; k++) {
-      const cx = -1.5 + k * 1.0
-      const seat = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 0.52), chairMat)
-      seat.position.set(cx, 0.25, 5.72)
-      group.add(seat)
-
-      const back = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.56, 0.1), chairMat)
-      back.position.set(cx, 0.68, 5.95)
-      group.add(back)
-    }
+    seats = planUShapeSeats(seatCount)
   } else if (layout === 'round') {
-    const centers: [number, number][] = [
-      [-2.8, -3.2],
-      [2.8, -3.2],
-      [-2.8, 0.9],
-      [2.8, 0.9],
-      [-2.8, 5.0],
-      [2.8, 5.0],
-    ]
-    centers.forEach(([cx, cz]) => {
-      const rTbl = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.15, 0.84, 24), tableMat)
-      rTbl.position.set(cx, 0.42, cz)
-      rTbl.castShadow = true
-      group.add(rTbl)
-
-      for (let a = 0; a < 6; a++) {
-        const ang = (a / 6) * Math.PI * 2
-        const ch = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.58, 0.48), chairMat)
-        ch.position.set(cx + Math.cos(ang) * 1.62, 0.29, cz + Math.sin(ang) * 1.62)
-        ch.rotation.y = -ang
-        ch.castShadow = true
-        group.add(ch)
+    for (const t of planRoundTables(seatCount)) {
+      const skirt = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.15, 0.8, 32), skirtMat)
+      skirt.position.set(t.cx, 0.4, t.cz)
+      skirt.castShadow = true
+      group.add(skirt)
+      const cloth = new THREE.Mesh(new THREE.CylinderGeometry(1.18, 1.18, 0.05, 32), clothMat)
+      cloth.position.set(t.cx, 0.82, t.cz)
+      group.add(cloth)
+      const centerpiece = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.12, 0.16, 0.34, 12),
+        new THREE.MeshStandardMaterial({ color: 0xffcb80, roughness: 0.35 })
+      )
+      centerpiece.position.set(t.cx, 1.02, t.cz)
+      group.add(centerpiece)
+      for (let a = 0; a < t.seats; a++) {
+        const ang = (a / t.seats) * Math.PI * 2 + Math.PI / 2
+        const x = t.cx + Math.cos(ang) * 1.62
+        const z = t.cz + Math.sin(ang) * 1.62
+        seats.push({ x, z, rot: faceToward(x, z, t.cx, t.cz), pad: 0.78 })
       }
-    })
+    }
   } else {
-    for (let r = 0; r < 4; r++) {
-      const rz = -3.4 + r * 2.5
-      for (const tx of [-2.6, 2.6]) {
-        const cTbl = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.84, 0.86), tableMat)
-        cTbl.position.set(tx, 0.42, rz)
-        cTbl.castShadow = true
-        group.add(cTbl)
-      }
-      for (let c = 0; c < 4; c++) {
-        for (const base of [-4.0, 1.2]) {
-          const ch = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.56, 0.48), chairMat)
-          ch.position.set(base + c * 0.95, 0.28, rz + 0.84)
-          ch.castShadow = true
-          group.add(ch)
-        }
+    for (const row of planClassRows(seatCount)) {
+      for (const [cx, count] of [
+        [-2.6, row.left],
+        [2.6, row.right],
+      ] as const) {
+        if (count === 0) continue
+        addBanquetTable(group, 3.8, 0.86, cx, row.rz, clothMat, skirtMat)
+        spread(count, cx - 1.9, cx + 1.9).forEach((x) => {
+          const z = row.rz + 0.84
+          seats.push({ x, z, rot: faceToward(x, z, x, row.rz), pad: 0.7 })
+        })
       }
     }
   }
+
+  addInstancedChairs(group, seats, isDay)
 }
 
 function buildBallroomScene(group: THREE.Group) {
@@ -2612,13 +3182,105 @@ function buildKamarScene(group: THREE.Group) {
   })
 }
 
+function createToteLogoTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas')
+  c.width = 256
+  c.height = 256
+  const ctx = c.getContext('2d')
+  if (ctx) {
+    ctx.fillStyle = '#FFCB80'
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.font = '900 76px Inter, system-ui, sans-serif'
+    ctx.fillText('ELOK', 128, 104)
+    ctx.font = '800 38px Inter, system-ui, sans-serif'
+    ctx.fillText('2027', 128, 168)
+    ctx.strokeStyle = '#FFCB80'
+    ctx.lineWidth = 6
+    ctx.strokeRect(22, 22, 212, 212)
+  }
+  const tex = new THREE.CanvasTexture(c)
+  tex.colorSpace = THREE.SRGBColorSpace
+  return tex
+}
+
+// Starter pack shown on the pedestal next to the avatar: tote bag, notebook + pen, tumbler.
+function addStarterPackProps(group: THREE.Group) {
+  const toteMat = new THREE.MeshStandardMaterial({ color: 0x4c1d95, roughness: 0.62 })
+  kitHighlightMeshes.bag.push(toteMat)
+
+  const tote = new THREE.Group()
+  const toteBody = new THREE.Mesh(new RoundedBoxGeometry(0.7, 0.74, 0.2, 2, 0.05), toteMat)
+  toteBody.position.y = 0.37
+  toteBody.castShadow = true
+  tote.add(toteBody)
+  const toteLogo = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.46, 0.46),
+    new THREE.MeshBasicMaterial({ map: createToteLogoTexture(), transparent: true, toneMapped: false })
+  )
+  toteLogo.position.set(0, 0.38, 0.104)
+  tote.add(toteLogo)
+  const handleMat = new THREE.MeshStandardMaterial({ color: 0xffcb80, roughness: 0.4 })
+  for (const hz of [-0.06, 0.06]) {
+    const handle = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.022, 8, 20, Math.PI), handleMat)
+    handle.position.set(0, 0.74, hz)
+    tote.add(handle)
+  }
+  tote.position.set(-1.28, 0.29, 0.42)
+  tote.rotation.y = 0.42
+  group.add(tote)
+  bobbingAvatars.push({ group: tote, baseY: 0.29, phase: 1.3 })
+
+  const stack = new THREE.Group()
+  const notebook = new THREE.Mesh(
+    new RoundedBoxGeometry(0.46, 0.62, 0.07, 2, 0.02),
+    new THREE.MeshStandardMaterial({ color: 0x661190, roughness: 0.5 })
+  )
+  notebook.position.set(-0.08, 0.32, 0)
+  notebook.rotation.x = -0.12
+  notebook.castShadow = true
+  stack.add(notebook)
+  const notebookBand = new THREE.Mesh(
+    new THREE.BoxGeometry(0.47, 0.06, 0.075),
+    new THREE.MeshStandardMaterial({ color: 0xffcb80, roughness: 0.35 })
+  )
+  notebookBand.position.set(-0.08, 0.46, 0.002)
+  notebookBand.rotation.x = -0.12
+  stack.add(notebookBand)
+
+  const pen = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.018, 0.018, 0.5, 8),
+    new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.3, metalness: 0.2 })
+  )
+  pen.position.set(0.2, 0.3, 0.05)
+  pen.rotation.z = -0.22
+  stack.add(pen)
+
+  const tumblerMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.32, metalness: 0.15 })
+  const tumbler = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.1, 0.46, 20), tumblerMat)
+  tumbler.position.set(0.36, 0.23, -0.16)
+  tumbler.castShadow = true
+  stack.add(tumbler)
+  const tumblerLid = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.125, 0.125, 0.07, 20),
+    new THREE.MeshStandardMaterial({ color: 0x661190, roughness: 0.4 })
+  )
+  tumblerLid.position.set(0.36, 0.49, -0.16)
+  stack.add(tumblerLid)
+
+  stack.position.set(1.22, 0.29, 0.42)
+  stack.rotation.y = -0.4
+  group.add(stack)
+  bobbingAvatars.push({ group: stack, baseY: 0.29, phase: 2.6 })
+}
+
 function buildKitScene(group: THREE.Group) {
   floorPickMeshes = []
   activeAnchors = []
   kitHighlightMeshes = { shirt: [], pants: [], lanyard: [], shoes: [], bag: [] }
 
   const outerBase = new THREE.Mesh(
-    new THREE.CylinderGeometry(2.35, 2.55, 0.22, 40),
+    new THREE.CylinderGeometry(2.35, 2.55, 0.22, 48),
     new THREE.MeshStandardMaterial({ color: 0x151c2e, roughness: 0.6, metalness: 0.2 })
   )
   outerBase.position.y = 0.11
@@ -2626,7 +3288,7 @@ function buildKitScene(group: THREE.Group) {
   group.add(outerBase)
 
   const goldRing = new THREE.Mesh(
-    new THREE.CylinderGeometry(1.88, 1.92, 0.25, 40),
+    new THREE.CylinderGeometry(1.88, 1.92, 0.25, 48),
     new THREE.MeshStandardMaterial({
       color: 0xffcb80,
       emissive: 0xffcb80,
@@ -2638,34 +3300,42 @@ function buildKitScene(group: THREE.Group) {
   group.add(goldRing)
 
   const stageTop = new THREE.Mesh(
-    new THREE.CylinderGeometry(1.78, 1.78, 0.28, 40),
+    new THREE.CylinderGeometry(1.78, 1.78, 0.28, 48),
     new THREE.MeshStandardMaterial({ color: 0x221a36, roughness: 0.5 })
   )
   stageTop.position.y = 0.15
   stageTop.receiveShadow = true
   group.add(stageTop)
 
+  // Soft halo behind the avatar so it reads clearly against the sky.
+  const halo = new THREE.Mesh(
+    new THREE.RingGeometry(1.5, 2.25, 64),
+    new THREE.MeshBasicMaterial({
+      color: 0x911ccb,
+      transparent: true,
+      opacity: isLightMode.value ? 0.12 : 0.2,
+      depthWrite: false,
+    })
+  )
+  halo.position.set(0, 1.75, -1.6)
+  group.add(halo)
+
   const outfit = OUTFIT_THEMES[props.kitOutfit]
+  const name = props.avatarName.trim()
   const heroAvatar = createRobloxCharacter({
     ...outfit,
     scale: 1.05,
     alwaysWave: false,
     registerHighlight: true,
+    name: name || undefined,
+    nameTag: Boolean(name),
   })
   heroAvatar.position.set(0, 0.29, 0)
   heroAvatar.rotation.y = 0
   group.add(heroAvatar)
   bobbingAvatars.push({ group: heroAvatar, baseY: 0.29, phase: 0 })
 
-  if (!outfit.hasBag) {
-    const sideBagMat = new THREE.MeshStandardMaterial({ color: 0x4c1d95, roughness: 0.55 })
-    kitHighlightMeshes.bag.push(sideBagMat)
-    const sideBag = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.48, 0.44), sideBagMat)
-    sideBag.position.set(-1.15, 0.53, 0.25)
-    sideBag.rotation.y = 0.35
-    sideBag.castShadow = true
-    group.add(sideBag)
-  }
+  addStarterPackProps(group)
 }
 
 function rebuildActiveScene() {
@@ -2896,7 +3566,9 @@ function animate(nowMs: number) {
 
   const t = (nowMs - clockStart) * 0.001
 
-  if (props.autoRotate && !isDragging && !hoveredPin.value && props.mode === 'gedung') {
+  const still = prefersReducedMotion.value
+
+  if (props.autoRotate && !still && !isDragging && !hoveredPin.value && props.mode === 'gedung') {
     camTarget.yaw += 0.0015
   }
 
@@ -2921,15 +3593,15 @@ function animate(nowMs: number) {
   emit('compass-yaw', camCur.yaw)
 
   // Streetcars motion along Jalan Sultan Agung
-  if (car1Group) {
+  if (car1Group && !still) {
     car1Group.position.x = ((t * 4.2 + 28) % 56) - 28
   }
-  if (car2Group) {
+  if (car2Group && !still) {
     car2Group.position.x = 28 - ((t * 3.4 + 11) % 56)
   }
 
   // Gentle outdoor swimming pool shimmer
-  if (poolMesh) {
+  if (poolMesh && !still) {
     const pm = poolMesh.material as THREE.MeshStandardMaterial
     pm.emissiveIntensity = 0.55 + Math.sin(t * 2.2) * 0.14
   }
@@ -2937,10 +3609,11 @@ function animate(nowMs: number) {
   // Roblox avatar breathing/bobbing & cheerful arm waving
   const waveActive = nowMs < waveUntilMs
   for (const av of bobbingAvatars) {
-    av.group.position.y = av.baseY + Math.sin(t * 2.8 + av.phase) * 0.025
+    av.group.position.y = still ? av.baseY : av.baseY + Math.sin(t * 2.8 + av.phase) * 0.025
   }
   for (const arm of wavingArms) {
-    const shouldWave = arm.alwaysWave || waveActive
+    // Reduced motion: no endless waving, only the short wave the user asks for ("Sapa").
+    const shouldWave = (arm.alwaysWave && !still) || waveActive
     const targetRotX = shouldWave ? -2.45 : 0
     const targetRotZ = shouldWave ? 0.35 + Math.sin(t * 9.5) * 0.34 : 0
     arm.pivot.rotation.x += (targetRotX - arm.pivot.rotation.x) * 0.16
@@ -2955,7 +3628,7 @@ function animate(nowMs: number) {
 
   // Kit Highlight Pulse
   if (props.mode === 'kit') {
-    const pulse = 0.45 + 0.35 * Math.sin(t * 6.5)
+    const pulse = still ? 0.6 : 0.45 + 0.35 * Math.sin(t * 6.5)
     ;(['shirt', 'pants', 'lanyard', 'shoes', 'bag'] as VenueKitPart[]).forEach((part) => {
       const isHl = props.kitHighlight === part
       for (const mat of kitHighlightMeshes[part]) {
@@ -3027,6 +3700,8 @@ watch(
     props.myRoomNumber,
     props.kitOutfit,
     props.hidePins,
+    props.avatarName,
+    props.venueData?.active_space?.seat_capacity,
     props.venueData?.active_space?.id,
     props.venueData?.active_space?.updated_at,
     props.venueData?.active_space?.layout_type,
@@ -3059,6 +3734,22 @@ watch(
     triggerWave(2800)
   }
 )
+
+let reducedMotionQuery: MediaQueryList | null = null
+
+function onReducedMotionChange(e: MediaQueryListEvent) {
+  prefersReducedMotion.value = e.matches
+}
+
+// Stop rendering while the tab is in the background; resume when it returns.
+function onVisibilityChange() {
+  if (document.hidden) {
+    cancelAnimationFrame(rafId)
+    rafId = 0
+  } else if (!rafId && renderer) {
+    rafId = requestAnimationFrame(animate)
+  }
+}
 
 onMounted(() => {
   if (!canvasRef.value || !containerRef.value) return
@@ -3134,12 +3825,19 @@ onMounted(() => {
   if (props.selectedPinId) focusAnchorIfSelected(props.selectedPinId)
 
   window.addEventListener('resize', handleResize)
+  reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
+  prefersReducedMotion.value = reducedMotionQuery.matches
+  reducedMotionQuery.addEventListener('change', onReducedMotionChange)
+  document.addEventListener('visibilitychange', onVisibilityChange)
   rafId = requestAnimationFrame(animate)
 })
 
 onBeforeUnmount(() => {
   cancelAnimationFrame(rafId)
+  rafId = 0
   window.removeEventListener('resize', handleResize)
+  reducedMotionQuery?.removeEventListener('change', onReducedMotionChange)
+  document.removeEventListener('visibilitychange', onVisibilityChange)
   glbLoadToken++
   if (worldRoot && scene) {
     scene.remove(worldRoot)
@@ -3173,6 +3871,8 @@ onBeforeUnmount(() => {
     <canvas
       v-if="!webglUnsupported"
       ref="canvasRef"
+      role="img"
+      :aria-label="canvasLabel"
       class="block w-full h-full cursor-grab active:cursor-grabbing touch-none"
       @pointerdown="onPointerDown"
       @pointermove="onPointerMove"
