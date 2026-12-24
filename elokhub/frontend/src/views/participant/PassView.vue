@@ -668,7 +668,7 @@ onMounted(async () => {
                 ? pass.roommates?.length
                   ? pass.roommates.join(', ')
                   : pass.bed_type || 'Terbuka'
-                : 'Dibuka 16.50 WIB'
+                : 'Dibuka 17.05 WIB'
             }}
           </div>
         </button>
@@ -939,7 +939,7 @@ onMounted(async () => {
             <PhLockKey :size="18" weight="duotone" class="text-[#FFCB80] shrink-0" />
             <div class="min-w-0">
               <div class="text-xs font-extrabold text-white">Kamar Terkunci</div>
-              <div class="text-[11px] text-zinc-400">Dibuka pukul 16.50 WIB</div>
+              <div class="text-[11px] text-zinc-400">Dibuka pukul 17.05 WIB</div>
             </div>
           </div>
           <div v-else class="flex items-baseline gap-2 mt-0.5">
@@ -1021,7 +1021,7 @@ onMounted(async () => {
         </div>
 
         <div v-if="!roomRevealed" class="p-3 rounded-2xl bg-white/6 border border-white/10 text-zinc-300 leading-relaxed">
-          Pembagian kamar dan teman sekamar dibuka pukul <strong class="text-[#FFCB80]">16.50 WIB</strong>.
+          Pembagian kamar dan teman sekamar dibuka pukul <strong class="text-[#FFCB80]">17.05 WIB</strong>.
         </div>
 
         <div v-else class="space-y-2.5 pt-1 border-t border-white/10">

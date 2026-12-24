@@ -1335,8 +1335,8 @@ func TestAudioTracksCRUDUploadValidationAndCue(t *testing.T) {
 		t.Fatalf("list audio tracks failed: %d", code)
 	}
 	tracks := listRes["data"].([]interface{})
-	if len(tracks) != 1 {
-		t.Fatalf("expected 1 audio track, got %d", len(tracks))
+	if len(tracks) != 7 {
+		t.Fatalf("expected 7 audio tracks (6 seeded + 1 uploaded), got %d", len(tracks))
 	}
 	tr := tracks[0].(map[string]interface{})
 	if tr["title"] != "Awarding Reff Cut" || tr["trim_start_sec"].(float64) != 30.0 || tr["trim_end_sec"].(float64) != 75.0 {
@@ -1518,5 +1518,187 @@ func TestSharedHostingModeSyncAndStreamShortCircuit(t *testing.T) {
 	alert, ok := syncData["latest_push_alert"].(map[string]interface{})
 	if !ok || alert["title"] != "Waktunya Makan" {
 		t.Fatalf("expected latest_push_alert in /api/public/sync, got %v", syncData["latest_push_alert"])
+	}
+}
+
+func TestPhotoboothTemplateCRUD(t *testing.T) {
+	fiberApp, cleanup := setupTestApp(t)
+	defer cleanup()
+
+	// 1. Public endpoint starts with the 3 official Xpansion PNG templates (Strip 3, Strip 4 & Grid 2x2)
+	code, pubResp := doJSONReq(t, fiberApp, "GET", "/api/public/photobooth/templates", "", nil)
+	if code != http.StatusOK {
+		t.Fatalf("public photobooth templates status=%d", code)
+	}
+	pubList := pubResp["data"].([]interface{})
+	if len(pubList) != 3 {
+		t.Fatalf("expected 3 seeded official photobooth templates, got %d", len(pubList))
+	}
+	first := pubList[0].(map[string]interface{})
+	second := pubList[1].(map[string]interface{})
+	third := pubList[2].(map[string]interface{})
+	if first["slug"] != "xpansion_strip3" || first["is_default"] != true || first["image_url"] != "/photobooth/xpansion-strip3.png" {
+		t.Fatalf("unexpected first template: %v", first)
+	}
+	if second["slug"] != "xpansion_strip4" || second["image_url"] != "/photobooth/xpansion-strip4.png" {
+		t.Fatalf("unexpected second template: %v", second)
+	}
+	if third["slug"] != "xpansion_grid2x2" || third["image_url"] != "/photobooth/xpansion-grid2x2.png" {
+		t.Fatalf("unexpected third template: %v", third)
+	}
+
+	// 2. Admin login
+	code, loginResp := doJSONReq(t, fiberApp, "POST", "/api/admin/login", "", map[string]string{"passcode": "ELOK2027"})
+	if code != http.StatusOK {
+		t.Fatalf("admin login status=%d", code)
+	}
+	adminJWT := loginResp["data"].(map[string]interface{})["token"].(string)
+
+	// 3. Upload a custom PNG photobooth template and set as default
+	var pngBuf bytes.Buffer
+	img := image.NewNRGBA(image.Rect(0, 0, 16, 16))
+	if err := png.Encode(&pngBuf, img); err != nil {
+		t.Fatalf("encode png: %v", err)
+	}
+	var mpBuf bytes.Buffer
+	w := multipart.NewWriter(&mpBuf)
+	_ = w.WriteField("name", "Bingkai Gala Malam")
+	_ = w.WriteField("subtitle", "Edisi Wisuda LDP")
+	_ = w.WriteField("kind", "CUSTOM_OVERLAY")
+	_ = w.WriteField("layout_scope", "strip3")
+	_ = w.WriteField("is_default", "true")
+	fw, _ := w.CreateFormFile("image", "gala.png")
+	_, _ = fw.Write(pngBuf.Bytes())
+	_ = w.Close()
+
+	req := httptest.NewRequest("POST", "/api/admin/photobooth/templates", &mpBuf)
+	req.Header.Set("Content-Type", w.FormDataContentType())
+	req.Header.Set("Authorization", "Bearer "+adminJWT)
+	resp, err := fiberApp.Test(req, -1)
+	if err != nil {
+		t.Fatalf("create template req failed: %v", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		raw, _ := io.ReadAll(resp.Body)
+		t.Fatalf("create template status=%d body=%s", resp.StatusCode, string(raw))
+	}
+	var createOut map[string]interface{}
+	_ = json.NewDecoder(resp.Body).Decode(&createOut)
+	created := createOut["data"].(map[string]interface{})
+	customID := int64(created["id"].(float64))
+	if created["is_default"] != true || !strings.HasPrefix(created["image_url"].(string), "/uploads/photobooth/") {
+		t.Fatalf("unexpected created template: %v", created)
+	}
+
+	// 4. Public now returns 4 templates with custom template first (default)
+	code, pubResp2 := doJSONReq(t, fiberApp, "GET", "/api/public/photobooth/templates", "", nil)
+	if code != http.StatusOK {
+		t.Fatalf("public list after create status=%d", code)
+	}
+	pubList2 := pubResp2["data"].([]interface{})
+	if len(pubList2) != 4 || int64(pubList2[0].(map[string]interface{})["id"].(float64)) != customID {
+		t.Fatalf("expected custom template to be default first, got %v", pubList2)
+	}
+
+	// 5. Delete custom template -> official strip3 restored as default
+	code, _ = doJSONReq(t, fiberApp, "DELETE", fmt.Sprintf("/api/admin/photobooth/templates/%d", customID), adminJWT, nil)
+	if code != http.StatusOK {
+		t.Fatalf("delete custom template status=%d", code)
+	}
+	code, pubResp3 := doJSONReq(t, fiberApp, "GET", "/api/public/photobooth/templates", "", nil)
+	if code != http.StatusOK {
+		t.Fatalf("public list after delete status=%d", code)
+	}
+	pubList3 := pubResp3["data"].([]interface{})
+	if len(pubList3) != 3 || pubList3[0].(map[string]interface{})["is_default"] != true {
+		t.Fatalf("expected 3 official templates with first restored as default, got %v", pubList3)
+	}
+}
+
+func TestMultiProjectorStageControl(t *testing.T) {
+	fiberApp, cleanup := setupTestApp(t)
+	defer cleanup()
+
+	// 1. Default screens 1..4 have independent preset modes
+	code, s2Resp := doJSONReq(t, fiberApp, "GET", "/api/public/stage?screen=2", "", nil)
+	if code != http.StatusOK {
+		t.Fatalf("get stage screen=2 status=%d", code)
+	}
+	s2 := s2Resp["data"].(map[string]interface{})["stage"].(map[string]interface{})
+	if s2["mode"] != "TIMER_FOCUS" || int(s2["screen_id"].(float64)) != 2 {
+		t.Fatalf("expected screen 2 default TIMER_FOCUS, got %v", s2)
+	}
+
+	code, s3Resp := doJSONReq(t, fiberApp, "GET", "/api/public/stage?screen=3", "", nil)
+	if code != http.StatusOK {
+		t.Fatalf("get stage screen=3 status=%d", code)
+	}
+	s3 := s3Resp["data"].(map[string]interface{})["stage"].(map[string]interface{})
+	if s3["mode"] != "PHOTO_WALL" {
+		t.Fatalf("expected screen 3 default PHOTO_WALL, got %v", s3)
+	}
+
+	// 2. Admin login
+	code, loginResp := doJSONReq(t, fiberApp, "POST", "/api/admin/login", "", map[string]string{"passcode": "ELOK2027"})
+	if code != http.StatusOK {
+		t.Fatalf("admin login status=%d", code)
+	}
+	adminJWT := loginResp["data"].(map[string]interface{})["token"].(string)
+
+	// 3. Update P2 independently (rename + mode + blackout) without affecting P1
+	code, _ = doJSONReq(t, fiberApp, "POST", "/api/admin/stage/control", adminJWT, map[string]interface{}{
+		"screen_id":    2,
+		"screen_label": "Samping Kanan",
+		"mode":         "QUIZ_LIVE",
+		"blackout":     true,
+	})
+	if code != http.StatusOK {
+		t.Fatalf("update P2 status=%d", code)
+	}
+
+	code, s2After := doJSONReq(t, fiberApp, "GET", "/api/public/stage?screen=2", "", nil)
+	if code != http.StatusOK {
+		t.Fatalf("get P2 after update status=%d", code)
+	}
+	st2 := s2After["data"].(map[string]interface{})["stage"].(map[string]interface{})
+	if st2["mode"] != "QUIZ_LIVE" || st2["screen_label"] != "Samping Kanan" || st2["blackout"] != true {
+		t.Fatalf("unexpected P2 state: %v", st2)
+	}
+
+	code, s1After := doJSONReq(t, fiberApp, "GET", "/api/public/stage?screen=1", "", nil)
+	if code != http.StatusOK {
+		t.Fatalf("get P1 status=%d", code)
+	}
+	st1 := s1After["data"].(map[string]interface{})["stage"].(map[string]interface{})
+	if st1["mode"] == "QUIZ_LIVE" || st1["blackout"] == true {
+		t.Fatalf("P1 should remain isolated from P2 changes: %v", st1)
+	}
+
+	// 4. Apply All (P1-P4) for synchronized Grand Launching while keeping custom labels
+	code, _ = doJSONReq(t, fiberApp, "POST", "/api/admin/stage/control", adminJWT, map[string]interface{}{
+		"screen_id":   1,
+		"apply_all":   true,
+		"mode":        "LAUNCHING",
+		"launch_step": 3,
+		"blackout":    false,
+	})
+	if code != http.StatusOK {
+		t.Fatalf("apply_all launching status=%d", code)
+	}
+
+	code, s4After := doJSONReq(t, fiberApp, "GET", "/api/public/stage?screen=4", "", nil)
+	if code != http.StatusOK {
+		t.Fatalf("get P4 after apply_all status=%d", code)
+	}
+	screensMap := s4After["data"].(map[string]interface{})["screens"].(map[string]interface{})
+	for _, k := range []string{"1", "2", "3", "4"} {
+		sc := screensMap[k].(map[string]interface{})
+		if sc["mode"] != "LAUNCHING" || sc["blackout"] == true {
+			t.Fatalf("expected screen %s to be LAUNCHING & un-blacked-out, got %v", k, sc)
+		}
+	}
+	if screensMap["2"].(map[string]interface{})["screen_label"] != "Samping Kanan" {
+		t.Fatalf("apply_all overwrote P2 custom screen_label: %v", screensMap["2"])
 	}
 }

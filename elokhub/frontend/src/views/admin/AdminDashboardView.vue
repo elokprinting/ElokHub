@@ -1006,7 +1006,7 @@ onUnmounted(() => {
               class="p-3.5 rounded-2xl border text-left transition-all"
               :class="adminStore.dashboard.settings.room_reveal_enabled === 'true' ? 'bg-emerald-50 border-emerald-300' : 'bg-[#F4F2FA] border-[#DCDFF2]'"
             >
-              <div class="font-bold">Pasangan Kamar (17.00)</div>
+              <div class="font-bold">Pasangan Kamar (17.05)</div>
               <div class="mt-1 font-extrabold text-[#661190]">
                 {{ adminStore.dashboard.settings.room_reveal_enabled === 'true' ? 'TERBUKA' : 'TERKUNCI' }}
               </div>
@@ -1327,7 +1327,7 @@ onUnmounted(() => {
 
           <div class="flex gap-2">
             <button @click="saveRoom(rm, 'HANDED_OVER')" class="flex-1 py-2 rounded-xl bg-emerald-600 text-white font-bold">
-              Serahkan Kunci (17.00)
+              Serahkan Kunci (17.05)
             </button>
             <button @click="saveRoom(rm, 'RETURNED')" class="flex-1 py-2 rounded-xl bg-[#661190] text-white font-bold">
               Kembali (Check-Out)

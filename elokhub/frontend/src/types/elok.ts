@@ -54,6 +54,9 @@ export interface TimerState {
 }
 
 export interface StageState {
+  screen_id?: number
+  screen_label?: string
+  blackout?: boolean
   mode:
     | 'WELCOME'
     | 'RUNDOWN_DAY1'
@@ -138,6 +141,7 @@ export interface EventInfo {
   rundown: RundownItem[]
   timer: TimerState
   stage?: StageState
+  stage_screens?: Record<string, StageState>
 }
 
 export interface ParticipantLookupItem {
@@ -216,6 +220,23 @@ export interface PhotoItem {
   /** Set only for photos in the committee "Sampah" list. */
   deleted_at?: string
   deleted_by?: string
+}
+
+export interface PhotoboothTemplateItem {
+  id: number
+  slug: string
+  name: string
+  subtitle: string
+  kind: 'BUILTIN_XPANSION' | 'CUSTOM_OVERLAY' | 'CUSTOM_BG'
+  layout_scope: 'ALL' | 'strip3' | 'strip4' | 'grid2x2'
+  image_url: string
+  border_start: string
+  border_end: string
+  is_active: boolean
+  is_default: boolean
+  sort_order: number
+  created_at?: string
+  updated_at?: string
 }
 
 /** Committee QR screen payload: the code currently valid for /checkin?k=. */

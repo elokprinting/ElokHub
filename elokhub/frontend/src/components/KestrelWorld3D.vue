@@ -1894,7 +1894,7 @@ function buildGedungScene(group: THREE.Group) {
         id: 'BLD_KAMAR_PUTRA',
         code: 'Putra',
         title: 'Lantai Kamar Laki-Laki',
-        sub: props.roomRevealed ? 'Denah Kamar Putra (Kamar 09–16)' : 'Denah Lantai Kamar Putra · Kunci 16.50',
+        sub: props.roomRevealed ? 'Denah Kamar Putra (Kamar 09–16)' : 'Denah Lantai Kamar Putra · Kunci 17.05',
         tag: 'KAMAR LAKI-LAKI',
         photoUrl: '',
         isMine: Boolean(props.roomRevealed && props.myRoomNumber && Number(props.myRoomNumber) >= 9 && Number(props.myRoomNumber) <= 16),
@@ -1907,7 +1907,7 @@ function buildGedungScene(group: THREE.Group) {
         id: 'BLD_KAMAR_PUTRI',
         code: 'Putri',
         title: 'Lantai Kamar Perempuan',
-        sub: props.roomRevealed ? 'Denah Kamar Putri (Kamar 01–08)' : 'Denah Lantai Kamar Putri · Kunci 16.50',
+        sub: props.roomRevealed ? 'Denah Kamar Putri (Kamar 01–08)' : 'Denah Lantai Kamar Putri · Kunci 17.05',
         tag: 'KAMAR PEREMPUAN',
         photoUrl: '',
         isMine: Boolean(props.roomRevealed && props.myRoomNumber && Number(props.myRoomNumber) <= 8),
@@ -3342,7 +3342,7 @@ function buildKamarScene(group: THREE.Group) {
     })
 
     if (isLocked) {
-      // Frosted privacy cover while locked before 16.50 WIB
+      // Frosted privacy cover while locked before 17.05 WIB
       const privacyRoof = new THREE.Mesh(
         new THREE.BoxGeometry(rw - 0.08, 0.08, rd - 0.08),
         new THREE.MeshStandardMaterial({
@@ -3603,7 +3603,7 @@ function buildKamarScene(group: THREE.Group) {
     }
 
     const occSummary = isLocked
-      ? 'Terkunci · Dibuka 16.50 WIB'
+      ? 'Terkunci · Dibuka 17.05 WIB'
       : rm.occupants && rm.occupants.length > 0
         ? rm.occupants.join(' & ')
         : rm.bed_type || 'Superior Twin'

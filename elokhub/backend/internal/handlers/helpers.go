@@ -3,6 +3,7 @@ package handlers
 import (
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"sync"
 	"time"
@@ -142,13 +143,36 @@ func (h *Handler) saveQuizState(st models.QuizLiveState) error {
 	return h.setSetting("quiz_state_json", string(b))
 }
 
-func (h *Handler) getStageState() models.StageState {
-	var raw string
-	_ = h.DB.QueryRow(`SELECT value FROM event_settings WHERE key = 'stage_state_json'`).Scan(&raw)
-	var st models.StageState
-	_ = json.Unmarshal([]byte(raw), &st)
+const MaxProjectorScreens = 4
+
+func normalizeScreenID(id int) int {
+	if id < 1 || id > MaxProjectorScreens {
+		return 1
+	}
+	return id
+}
+
+func defaultScreenMeta(screenID int) (label string, mode string) {
+	switch screenID {
+	case 2:
+		return "Timer & Sesi", "TIMER_FOCUS"
+	case 3:
+		return "Photo Wall", "PHOTO_WALL"
+	case 4:
+		return "Rundown", "RUNDOWN_DAY1"
+	default:
+		return "Utama · Slide", "WELCOME"
+	}
+}
+
+func normalizeStageStateDefaults(st models.StageState, screenID int) models.StageState {
+	defLabel, defMode := defaultScreenMeta(screenID)
+	st.ScreenID = screenID
+	if strings.TrimSpace(st.ScreenLabel) == "" {
+		st.ScreenLabel = defLabel
+	}
 	if st.Mode == "" {
-		st.Mode = "WELCOME"
+		st.Mode = defMode
 	}
 	if st.BgPreset == "" {
 		st.BgPreset = "ROYAL_PURPLE"
@@ -168,25 +192,104 @@ func (h *Handler) getStageState() models.StageState {
 	if st.LaunchCountdownFrom <= 0 {
 		st.LaunchCountdownFrom = 3
 	}
-	if st.PPTDeckID > 0 {
-		var exists int64
-		if err := h.DB.QueryRow(`SELECT id FROM ppt_decks WHERE id = ?`, st.PPTDeckID).Scan(&exists); err != nil {
-			st.PPTDeckID = 0
-			st.PPTSlideNumber = 1
-			if st.Mode == "PPT_SLIDE" {
-				st.Mode = "WELCOME"
-			}
-			_ = h.saveStageState(st)
-		}
-	}
 	return st
 }
 
-func (h *Handler) saveStageState(st models.StageState) error {
-	st.UpdatedAtMs = time.Now().UnixMilli()
-	b, err := json.Marshal(st)
+func (h *Handler) getStageScreens() map[string]models.StageState {
+	var legacyRaw string
+	_ = h.DB.QueryRow(`SELECT value FROM event_settings WHERE key = 'stage_state_json'`).Scan(&legacyRaw)
+	var legacy models.StageState
+	_ = json.Unmarshal([]byte(legacyRaw), &legacy)
+
+	var screensRaw string
+	_ = h.DB.QueryRow(`SELECT value FROM event_settings WHERE key = 'stage_screens_json'`).Scan(&screensRaw)
+	stored := make(map[string]models.StageState)
+	if strings.TrimSpace(screensRaw) != "" {
+		_ = json.Unmarshal([]byte(screensRaw), &stored)
+	}
+
+	result := make(map[string]models.StageState, MaxProjectorScreens)
+	healed := false
+	for i := 1; i <= MaxProjectorScreens; i++ {
+		key := fmt.Sprintf("%d", i)
+		st, ok := stored[key]
+		if !ok && i == 1 && legacy.Mode != "" {
+			st = legacy
+		}
+		// Keep screen 1 aligned with legacy stage_state_json if legacy is newer
+		if i == 1 && legacy.UpdatedAtMs > st.UpdatedAtMs && legacy.Mode != "" {
+			st = legacy
+		}
+		st = normalizeStageStateDefaults(st, i)
+		if st.PPTDeckID > 0 {
+			var exists int64
+			if err := h.DB.QueryRow(`SELECT id FROM ppt_decks WHERE id = ?`, st.PPTDeckID).Scan(&exists); err != nil {
+				st.PPTDeckID = 0
+				st.PPTSlideNumber = 1
+				if st.Mode == "PPT_SLIDE" {
+					st.Mode = "WELCOME"
+				}
+				healed = true
+			}
+		}
+		result[key] = st
+	}
+	if healed {
+		_ = h.saveStageScreens(result)
+	}
+	return result
+}
+
+func (h *Handler) saveStageScreens(screens map[string]models.StageState) error {
+	nowMs := time.Now().UnixMilli()
+	cleaned := make(map[string]models.StageState, MaxProjectorScreens)
+	for i := 1; i <= MaxProjectorScreens; i++ {
+		key := fmt.Sprintf("%d", i)
+		st := normalizeStageStateDefaults(screens[key], i)
+		if st.UpdatedAtMs == 0 {
+			st.UpdatedAtMs = nowMs
+		}
+		cleaned[key] = st
+	}
+	b, err := json.Marshal(cleaned)
 	if err != nil {
 		return err
 	}
-	return h.setSetting("stage_state_json", string(b))
+	if err := h.setSetting("stage_screens_json", string(b)); err != nil {
+		return err
+	}
+	// Mirror Screen 1 to legacy stage_state_json for backward compatibility
+	s1 := cleaned["1"]
+	b1, err := json.Marshal(s1)
+	if err != nil {
+		return err
+	}
+	return h.setSetting("stage_state_json", string(b1))
+}
+
+func (h *Handler) getStageStateForScreen(screenID int) models.StageState {
+	id := normalizeScreenID(screenID)
+	screens := h.getStageScreens()
+	return screens[fmt.Sprintf("%d", id)]
+}
+
+func (h *Handler) getStageState() models.StageState {
+	return h.getStageStateForScreen(1)
+}
+
+func (h *Handler) saveStageStateForScreen(screenID int, st models.StageState) (models.StageState, map[string]models.StageState, error) {
+	id := normalizeScreenID(screenID)
+	screens := h.getStageScreens()
+	st.UpdatedAtMs = time.Now().UnixMilli()
+	st = normalizeStageStateDefaults(st, id)
+	screens[fmt.Sprintf("%d", id)] = st
+	if err := h.saveStageScreens(screens); err != nil {
+		return st, screens, err
+	}
+	return st, screens, nil
+}
+
+func (h *Handler) saveStageState(st models.StageState) error {
+	_, _, err := h.saveStageStateForScreen(1, st)
+	return err
 }

@@ -7,20 +7,19 @@ import { useTheme } from '../../composables/useTheme'
 import { apiRequest } from '../../api/client'
 import {
   renderPhotoboothCanvas,
-  PHOTOBOOTH_THEMES,
+  DEFAULT_STRIP3_TEMPLATE,
+  DEFAULT_STRIP4_TEMPLATE,
+  DEFAULT_GRID_TEMPLATE,
   type PhotoboothLayout,
-  type PhotoboothTheme,
 } from '../../composables/usePhotobooth'
-import type { PhotoItem, ReactionCode } from '../../types/elok'
+import type { PhotoItem, PhotoboothTemplateItem, ReactionCode } from '../../types/elok'
 import {
   PhArrowSquareOut,
   PhBookmarkSimple,
   PhCalendarBlank,
   PhCamera,
-  PhCheckCircle,
   PhDownloadSimple,
   PhFilmStrip,
-  PhFlame,
   PhHeart,
   PhImages,
   PhMagnifyingGlass,
@@ -30,7 +29,6 @@ import {
   PhSquaresFour,
   PhStar,
   PhTelevisionSimple,
-  PhThumbsUp,
   PhUser,
   PhX,
   PhSun,
@@ -77,44 +75,74 @@ let wallToastTimer: number | null = null
 // Photobooth State
 const selectedUrls = ref<string[]>([])
 const pbLayout = ref<PhotoboothLayout>('strip3')
-const pbTheme = ref<PhotoboothTheme>('elok_purple')
-const pbLabel = ref('ELOK 2027 · XPANSION')
+const pbTemplateSlug = ref<string>(DEFAULT_STRIP3_TEMPLATE.slug)
+const pbLabel = ref('')
 const pbCanvas = ref<HTMLCanvasElement | null>(null)
 const pbRendering = ref(false)
 const pbError = ref('')
 
 const neededCount = computed(() => (pbLayout.value === 'strip3' ? 3 : 4))
 
-// Date & Avatar Helpers
+const availableBoothTemplates = computed<PhotoboothTemplateItem[]>(() => {
+  const raw =
+    eventStore.photoboothTemplates.length > 0
+      ? eventStore.photoboothTemplates
+      : [DEFAULT_STRIP3_TEMPLATE, DEFAULT_STRIP4_TEMPLATE, DEFAULT_GRID_TEMPLATE]
+  const active = raw.filter((t) => t.is_active)
+  const matching = active.filter((t) => t.layout_scope === 'ALL' || t.layout_scope === pbLayout.value)
+  if (matching.length > 0) return matching
+  if (pbLayout.value === 'grid2x2') return [DEFAULT_GRID_TEMPLATE]
+  if (pbLayout.value === 'strip4') return [DEFAULT_STRIP4_TEMPLATE]
+  return [DEFAULT_STRIP3_TEMPLATE]
+})
+
+const selectedBoothTemplate = computed<PhotoboothTemplateItem>(() => {
+  const list = availableBoothTemplates.value
+  return (
+    list.find((t) => t.slug === pbTemplateSlug.value) ||
+    list.find((t) => t.is_default) ||
+    list[0] ||
+    DEFAULT_STRIP3_TEMPLATE
+  )
+})
+
+watch(
+  availableBoothTemplates,
+  (list) => {
+    if (!list.some((t) => t.slug === pbTemplateSlug.value)) {
+      const def = list.find((t) => t.is_default) || list[0]
+      if (def) pbTemplateSlug.value = def.slug
+    }
+  },
+  { immediate: true }
+)
+
+// Date & Avatar Helpers (handles both "YYYY-MM-DD HH:MM:SS" and ISO-8601 "YYYY-MM-DDTHH:MM:SSZ")
 const MONTH_ID = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des']
 
+function parsePhotoTimestamp(raw?: string): { yr: string; mo: string; day: number; hh: string; mm: string } | null {
+  if (!raw) return null
+  const m = raw.trim().match(/^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2}))?/)
+  if (!m) return null
+  const yr = m[1]
+  const moIdx = Math.max(0, Math.min(11, Number(m[2]) - 1))
+  const day = Number(m[3])
+  if (Number.isNaN(day)) return null
+  return { yr, mo: MONTH_ID[moIdx], day, hh: m[4] || '', mm: m[5] || '' }
+}
+
 function formatPhotoDate(raw?: string): string {
-  if (!raw) return 'Hari Acara'
-  const parts = raw.trim().split(' ')
-  const dParts = (parts[0] || '').split('-')
-  const tParts = (parts[1] || '').split(':')
-  if (dParts.length === 3) {
-    const yr = dParts[0]
-    const moIdx = Math.max(0, Math.min(11, Number(dParts[1]) - 1))
-    const day = Number(dParts[2])
-    const timeStr = tParts.length >= 2 ? ` · ${tParts[0]}.${tParts[1]} WIB` : ''
-    return `${day} ${MONTH_ID[moIdx]} ${yr}${timeStr}`
-  }
-  return raw
+  const p = parsePhotoTimestamp(raw)
+  if (!p) return raw?.trim() || 'Hari Acara'
+  const timeStr = p.hh && p.mm ? ` · ${p.hh}.${p.mm} WIB` : ''
+  return `${p.day} ${p.mo} ${p.yr}${timeStr}`
 }
 
 function formatShortDate(raw?: string): string {
-  if (!raw) return ''
-  const parts = raw.trim().split(' ')
-  const dParts = (parts[0] || '').split('-')
-  const tParts = (parts[1] || '').split(':')
-  if (dParts.length === 3) {
-    const moIdx = Math.max(0, Math.min(11, Number(dParts[1]) - 1))
-    const day = Number(dParts[2])
-    const timeStr = tParts.length >= 2 ? ` ${tParts[0]}.${tParts[1]}` : ''
-    return `${day} ${MONTH_ID[moIdx]}${timeStr}`
-  }
-  return raw
+  const p = parsePhotoTimestamp(raw)
+  if (!p) return raw?.trim() || ''
+  const timeStr = p.hh && p.mm ? ` ${p.hh}.${p.mm}` : ''
+  return `${p.day} ${p.mo}${timeStr}`
 }
 
 function getInitials(name?: string): string {
@@ -290,14 +318,14 @@ function addLocalPhonePhoto(e: Event) {
 }
 
 async function generatePhotobooth() {
-  if (!pbCanvas.value || selectedUrls.value.length < neededCount.value) return
+  if (!pbCanvas.value) return
   pbRendering.value = true
   pbError.value = ''
   try {
     await renderPhotoboothCanvas(pbCanvas.value, {
       imageUrls: selectedUrls.value,
       layout: pbLayout.value,
-      theme: pbTheme.value,
+      template: selectedBoothTemplate.value,
       customLabel: pbLabel.value,
       // Never fall back to the real hotel name: it stays hidden until revealed.
       venueLabel: eventStore.info?.venue_name || 'Jambi',
@@ -312,7 +340,7 @@ async function generatePhotobooth() {
 function downloadPhotoboothPNG() {
   if (!pbCanvas.value) return
   const link = document.createElement('a')
-  link.download = `Elok2027_Photobooth_${pbTheme.value}_${Date.now()}.png`
+  link.download = `Elok2027_Photobooth_${selectedBoothTemplate.value.slug}_${Date.now()}.png`
   link.href = pbCanvas.value.toDataURL('image/png')
   link.click()
 }
@@ -336,14 +364,14 @@ async function sharePhotoboothPNG() {
   downloadPhotoboothPNG()
 }
 
-watch([selectedUrls, pbLayout, pbTheme, pbLabel], () => {
-  if (viewMode.value === 'photobooth' && selectedUrls.value.length >= neededCount.value) {
+watch([selectedUrls, pbLayout, selectedBoothTemplate, pbLabel], () => {
+  if (viewMode.value === 'photobooth') {
     generatePhotobooth()
   }
 }, { deep: true })
 
 watch(viewMode, (m) => {
-  if (m === 'photobooth' && selectedUrls.value.length >= neededCount.value) {
+  if (m === 'photobooth') {
     setTimeout(generatePhotobooth, 80)
   }
 })
@@ -352,18 +380,23 @@ onMounted(async () => {
   await Promise.all([
     eventStore.fetchEventInfo(),
     eventStore.fetchPhotos('Semua', participantStore.token),
+    eventStore.fetchPhotoboothTemplates(),
     // Needed to know which photos are the participant's own (delete button).
     participantStore.token && !participantStore.pass ? participantStore.refreshPass().catch(() => null) : null,
   ])
+  if (viewMode.value === 'photobooth') {
+    setTimeout(generatePhotobooth, 80)
+  }
   eventStore.connectSSE({
     onWallUpdated: () => eventStore.fetchPhotos('Semua', participantStore.token),
+    onSettingsUpdated: () => eventStore.fetchPhotoboothTemplates(),
   })
 })
 </script>
 
 <template>
   <div
-    class="min-h-[100dvh] px-3.5 sm:px-6 lg:px-8 pt-4 sm:pt-7 pb-safe-dock transition-colors duration-300"
+    class="min-h-[100dvh] px-3.5 sm:px-6 lg:px-8 pt-[max(1rem,env(safe-area-inset-top))] sm:pt-7 pb-safe-dock transition-colors duration-300"
     :class="isDark ? 'elok-studio-dark' : 'elok-grid-bg text-[#2B0942]'"
   >
     <div class="max-w-6xl mx-auto space-y-4">
@@ -570,80 +603,62 @@ onMounted(async () => {
             </div>
           </div>
 
-          <!-- IG Action Bar & Caption -->
-          <div class="p-3.5 space-y-2">
+          <!-- IG Action Bar & Caption (Clean Single-Row General Icon Style) -->
+          <div class="px-3.5 py-3 space-y-2">
             <div class="flex items-center justify-between gap-2">
-              <div class="flex items-center gap-1.5 flex-wrap">
+              <div class="flex items-center gap-2 min-w-0">
                 <button
                   @click="sendReaction(ph.id, 'HEART')"
-                  class="px-2.5 py-1.5 rounded-full border text-xs font-bold flex items-center gap-1"
-                  :class="ph.my_reaction === 'HEART' ? 'bg-rose-500 text-white border-rose-500 shadow-xs' : 'bg-[#F4F2FA] text-[#661190] border-[#DCDFF2]'"
+                  class="px-3 py-1.5 rounded-xl border text-xs font-extrabold flex items-center gap-1.5 transition-colors shrink-0"
+                  :class="
+                    ph.my_reaction === 'HEART'
+                      ? 'bg-rose-500 text-white border-rose-500 shadow-xs'
+                      : 'bg-[#F4F2FA] text-[#2B0942] border-[#DCDFF2] hover:bg-[#E9D5FF]/60'
+                  "
+                  title="Suka"
                 >
-                  <PhHeart :weight="ph.my_reaction === 'HEART' ? 'fill' : 'duotone'" class="w-3.5 h-3.5" />
-                  {{ ph.reactions?.HEART || 0 }}
+                  <PhHeart :weight="ph.my_reaction === 'HEART' ? 'fill' : 'regular'" class="w-4 h-4" />
+                  <span class="tabular-nums">{{ totalReactions(ph) }}</span>
                 </button>
-                <button
-                  @click="sendReaction(ph.id, 'FIRE')"
-                  class="px-2.5 py-1.5 rounded-full border text-xs font-bold flex items-center gap-1"
-                  :class="ph.my_reaction === 'FIRE' ? 'bg-[#661190] text-white border-[#661190]' : 'bg-[#F4F2FA] text-[#661190] border-[#DCDFF2]'"
-                >
-                  <PhFlame weight="duotone" class="w-3.5 h-3.5" /> {{ ph.reactions?.FIRE || 0 }}
-                </button>
-                <button
-                  @click="sendReaction(ph.id, 'CLAP')"
-                  class="px-2.5 py-1.5 rounded-full border text-xs font-bold flex items-center gap-1"
-                  :class="ph.my_reaction === 'CLAP' ? 'bg-[#661190] text-white border-[#661190]' : 'bg-[#F4F2FA] text-[#661190] border-[#DCDFF2]'"
-                >
-                  <PhThumbsUp weight="duotone" class="w-3.5 h-3.5" /> {{ ph.reactions?.CLAP || 0 }}
-                </button>
-                <button
-                  @click="sendReaction(ph.id, 'SPARKLE')"
-                  class="px-2.5 py-1.5 rounded-full border text-xs font-bold flex items-center gap-1"
-                  :class="ph.my_reaction === 'SPARKLE' ? 'bg-[#661190] text-white border-[#661190]' : 'bg-[#F4F2FA] text-[#661190] border-[#DCDFF2]'"
-                >
-                  <PhSparkle weight="duotone" class="w-3.5 h-3.5" /> {{ ph.reactions?.SPARKLE || 0 }}
-                </button>
+                <span class="text-[11px] font-bold text-[#6B5B7B] truncate">
+                  {{ totalReactions(ph) }} suka
+                </span>
               </div>
 
               <div class="flex items-center gap-1.5 shrink-0">
                 <button
-                  v-if="isMyPhoto(ph)"
-                  :disabled="trashingPhotoId === ph.id"
-                  @click="deleteMyPhoto(ph)"
-                  class="px-2 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[11px] font-extrabold flex items-center gap-1 disabled:opacity-60"
-                  title="Hapus foto saya"
-                >
-                  <PhTrash weight="duotone" class="w-3.5 h-3.5" /> Hapus
-                </button>
-                <button
                   v-if="eventStore.info?.allow_audience_wall_spotlight !== false"
                   @click="spotlightToWall(ph)"
-                  class="px-2 py-1.5 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 text-[11px] font-extrabold flex items-center gap-1"
-                  title="Tayangkan Spotlight di Layar Photo Wall"
+                  class="px-2.5 py-1.5 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 text-[11px] font-extrabold flex items-center gap-1"
+                  title="Tayangkan di Photo Wall"
                 >
-                  <PhTelevisionSimple weight="duotone" class="w-3.5 h-3.5" /> Wall
+                  <PhTelevisionSimple weight="regular" class="w-3.5 h-3.5" /> Wall
                 </button>
                 <button
                   @click="downloadSinglePhoto(ph)"
-                  class="p-2 rounded-xl bg-[#F4F2FA] text-[#661190] hover:bg-[#E9D5FF]"
-                  title="Unduh Foto Asli"
+                  class="p-1.5 rounded-xl bg-[#F4F2FA] text-[#661190] hover:bg-[#E9D5FF]"
+                  title="Unduh Foto"
                 >
-                  <PhDownloadSimple weight="bold" class="w-4 h-4" />
+                  <PhDownloadSimple weight="regular" class="w-4 h-4" />
                 </button>
                 <button
                   @click="togglePhotoSelection(ph.url); viewMode = 'photobooth'"
                   class="px-2.5 py-1.5 rounded-xl bg-[#F3E8FF] text-[#661190] text-[11px] font-extrabold flex items-center gap-1"
-                  title="Masukkan ke Photobooth Strip"
+                  title="Masukkan ke Photobooth"
                 >
-                  <PhBookmarkSimple weight="fill" v-if="selectedUrls.includes(ph.url)" class="w-3.5 h-3.5" />
-                  <PhBookmarkSimple weight="duotone" v-else class="w-3.5 h-3.5" />
+                  <PhBookmarkSimple :weight="selectedUrls.includes(ph.url) ? 'fill' : 'regular'" class="w-3.5 h-3.5" />
                   Strip
                 </button>
+                <button
+                  v-if="isMyPhoto(ph)"
+                  :disabled="trashingPhotoId === ph.id"
+                  @click="deleteMyPhoto(ph)"
+                  class="p-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 disabled:opacity-60"
+                  title="Hapus foto saya"
+                >
+                  <PhTrash weight="regular" class="w-4 h-4" />
+                </button>
               </div>
-            </div>
-
-            <div class="text-[11px] font-extrabold text-[#2B0942]">
-              {{ totalReactions(ph) }} suka
             </div>
 
             <p v-if="ph.caption" class="text-xs text-[#2B0942] leading-snug">
@@ -823,7 +838,9 @@ onMounted(async () => {
                 v-if="selectedUrls.includes(ph.url)"
                 class="absolute inset-0 bg-[#661190]/45 flex items-center justify-center text-white"
               >
-                <PhCheckCircle weight="duotone" class="w-6 h-6" />
+                <span class="w-6 h-6 rounded-full bg-[#911CCB] border border-white/80 text-white text-xs font-black flex items-center justify-center shadow-md">
+                  {{ selectedUrls.indexOf(ph.url) + 1 }}
+                </span>
               </div>
             </button>
           </div>
@@ -848,24 +865,29 @@ onMounted(async () => {
           </div>
 
           <div class="pt-2 border-t border-[#DCDFF2] space-y-2">
-            <label class="font-bold text-[#2B0942] block">Tema</label>
-            <div class="grid grid-cols-2 gap-2">
+            <label class="font-bold text-[#2B0942] block">Bingkai Booth</label>
+            <div class="grid gap-2" :class="availableBoothTemplates.length > 1 ? 'grid-cols-2' : 'grid-cols-1'">
               <button
-                v-for="tm in PHOTOBOOTH_THEMES"
-                :key="tm.id"
-                @click="pbTheme = tm.id"
+                v-for="tm in availableBoothTemplates"
+                :key="tm.slug"
+                @click="pbTemplateSlug = tm.slug"
                 class="p-2.5 rounded-2xl border-2 text-left transition-all flex items-center gap-2.5"
-                :class="pbTheme === tm.id ? 'border-[#911CCB] bg-[#F3E8FF]/40' : 'border-[#DCDFF2] bg-white'"
+                :class="selectedBoothTemplate.slug === tm.slug ? 'border-[#911CCB] bg-[#F3E8FF]/40' : 'border-[#DCDFF2] bg-white'"
               >
                 <div
-                  class="w-9 h-12 rounded-lg shrink-0 border flex items-center justify-center text-[9px] font-extrabold"
-                  :style="{ background: tm.previewBg, borderColor: tm.previewAccent, color: tm.previewAccent }"
+                  class="w-9 h-12 rounded-lg shrink-0 border overflow-hidden flex items-center justify-center text-[9px] font-extrabold"
+                  :style="{
+                    background: tm.image_url ? '#F7FAFF' : 'linear-gradient(145deg, #F0DEFF 0%, #F7FAFF 48%, #CBE5FF 100%)',
+                    borderColor: tm.border_start || '#9D1FD6',
+                    color: tm.border_start || '#9D1FD6',
+                  }"
                 >
-                  27
+                  <img v-if="tm.image_url" :src="tm.image_url" class="w-full h-full object-cover" />
+                  <span v-else>27</span>
                 </div>
                 <div class="min-w-0">
                   <div class="font-extrabold text-[#2B0942] truncate">{{ tm.name }}</div>
-                  <div class="text-[11px] text-[#6B5B7B] truncate">{{ tm.subtitle }}</div>
+                  <div class="text-[11px] text-[#6B5B7B] truncate">{{ tm.subtitle || (tm.kind === 'CUSTOM_OVERLAY' ? 'Bingkai PNG' : 'Latar Bingkai') }}</div>
                 </div>
               </button>
             </div>
@@ -877,36 +899,40 @@ onMounted(async () => {
               v-model="pbLabel"
               maxlength="36"
               type="text"
+              placeholder="Opsional: nama / ucapan..."
               class="w-full p-2.5 rounded-xl border border-[#DCDFF2] bg-[#F4F2FA] font-semibold"
             />
           </div>
         </div>
 
         <div style="--d: 110ms" class="elok-card-in md:col-span-5 md:sticky md:top-6 p-4 sm:p-5 rounded-3xl bg-white border border-[#DCDFF2] flex flex-col items-center space-y-3 shadow-xs">
-          <div v-if="selectedUrls.length < neededCount" class="py-8 text-center text-xs text-[#6B5B7B] leading-relaxed">
-            Pilih <strong>{{ neededCount - selectedUrls.length }} foto lagi</strong> untuk membuat strip.
+          <div
+            v-if="selectedUrls.length < neededCount"
+            class="w-full px-3 py-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2] text-center text-[11px] text-[#6B5B7B] leading-snug"
+          >
+            Pilih <strong class="text-[#661190]">{{ neededCount - selectedUrls.length }} foto lagi</strong> untuk melengkapi seluruh slot ({{ selectedUrls.length }}/{{ neededCount }}).
           </div>
           <canvas
-            v-show="selectedUrls.length >= neededCount"
             ref="pbCanvas"
-            class="w-full max-w-[260px] rounded-2xl shadow-lg border border-[#DCDFF2]"
+            class="w-full rounded-2xl shadow-lg border border-[#DCDFF2] bg-white"
+            :class="pbLayout === 'grid2x2' ? 'max-w-[320px]' : 'max-w-[260px]'"
           ></canvas>
 
           <p v-if="pbError" class="text-xs text-rose-600 font-semibold">{{ pbError }}</p>
 
-          <div v-if="selectedUrls.length >= neededCount" class="w-full grid grid-cols-2 gap-2">
+          <div v-if="selectedUrls.length >= 1" class="w-full grid grid-cols-2 gap-2">
             <button
               @click="downloadPhotoboothPNG"
-              :disabled="pbRendering"
-              class="py-3 px-3 rounded-xl elok-purple-grad text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-md"
+              :disabled="pbRendering || selectedUrls.length < neededCount"
+              class="py-3 px-3 rounded-xl elok-purple-grad text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-md disabled:opacity-50"
             >
               <PhDownloadSimple weight="bold" class="w-4 h-4" />
               Unduh
             </button>
             <button
               @click="sharePhotoboothPNG"
-              :disabled="pbRendering"
-              class="py-3 px-3 rounded-xl bg-[#F3E8FF] text-[#661190] text-xs font-bold flex items-center justify-center gap-1.5"
+              :disabled="pbRendering || selectedUrls.length < neededCount"
+              class="py-3 px-3 rounded-xl bg-[#F3E8FF] text-[#661190] text-xs font-bold flex items-center justify-center gap-1.5 disabled:opacity-50"
             >
               <PhShareNetwork weight="duotone" class="w-4 h-4" />
               Bagikan
@@ -968,34 +994,18 @@ onMounted(async () => {
               <strong class="mr-1">{{ activeLightboxPhoto.uploader_name }}:</strong>{{ activeLightboxPhoto.caption }}
             </p>
 
-            <div class="flex items-center gap-1.5">
+            <div class="flex items-center gap-2">
               <button
                 @click="sendReaction(activeLightboxPhoto.id, 'HEART')"
-                class="px-2.5 py-1.5 rounded-full border font-bold flex items-center gap-1"
-                :class="activeLightboxPhoto.my_reaction === 'HEART' ? 'bg-rose-500 text-white border-rose-500' : 'bg-[#F4F2FA] text-[#661190] border-[#DCDFF2]'"
+                class="px-3.5 py-1.5 rounded-xl border font-extrabold flex items-center gap-1.5 transition-colors"
+                :class="
+                  activeLightboxPhoto.my_reaction === 'HEART'
+                    ? 'bg-rose-500 text-white border-rose-500'
+                    : 'bg-[#F4F2FA] text-[#2B0942] border-[#DCDFF2]'
+                "
               >
-                <PhHeart weight="duotone" class="w-3.5 h-3.5" /> {{ activeLightboxPhoto.reactions?.HEART || 0 }}
-              </button>
-              <button
-                @click="sendReaction(activeLightboxPhoto.id, 'FIRE')"
-                class="px-2.5 py-1.5 rounded-full border font-bold flex items-center gap-1"
-                :class="activeLightboxPhoto.my_reaction === 'FIRE' ? 'bg-[#661190] text-white border-[#661190]' : 'bg-[#F4F2FA] text-[#661190] border-[#DCDFF2]'"
-              >
-                <PhFlame weight="duotone" class="w-3.5 h-3.5" /> {{ activeLightboxPhoto.reactions?.FIRE || 0 }}
-              </button>
-              <button
-                @click="sendReaction(activeLightboxPhoto.id, 'CLAP')"
-                class="px-2.5 py-1.5 rounded-full border font-bold flex items-center gap-1"
-                :class="activeLightboxPhoto.my_reaction === 'CLAP' ? 'bg-[#661190] text-white border-[#661190]' : 'bg-[#F4F2FA] text-[#661190] border-[#DCDFF2]'"
-              >
-                <PhThumbsUp weight="duotone" class="w-3.5 h-3.5" /> {{ activeLightboxPhoto.reactions?.CLAP || 0 }}
-              </button>
-              <button
-                @click="sendReaction(activeLightboxPhoto.id, 'SPARKLE')"
-                class="px-2.5 py-1.5 rounded-full border font-bold flex items-center gap-1"
-                :class="activeLightboxPhoto.my_reaction === 'SPARKLE' ? 'bg-[#661190] text-white border-[#661190]' : 'bg-[#F4F2FA] text-[#661190] border-[#DCDFF2]'"
-              >
-                <PhSparkle weight="duotone" class="w-3.5 h-3.5" /> {{ activeLightboxPhoto.reactions?.SPARKLE || 0 }}
+                <PhHeart :weight="activeLightboxPhoto.my_reaction === 'HEART' ? 'fill' : 'regular'" class="w-4 h-4" />
+                {{ totalReactions(activeLightboxPhoto) }} Suka
               </button>
             </div>
 

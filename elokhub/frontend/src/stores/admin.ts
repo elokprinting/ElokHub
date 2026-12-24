@@ -2,7 +2,7 @@ import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import { apiRequest } from '../api/client'
 import { useEventStore } from './event'
-import type { AudioCuePayload, AudioTrack, VenueSpace } from '../types/elok'
+import type { AudioCuePayload, AudioTrack, PhotoboothTemplateItem, VenueSpace } from '../types/elok'
 
 const ADMIN_TOKEN_KEY = 'elokhub_admin_token'
 
@@ -23,6 +23,7 @@ export const useAdminStore = defineStore('admin', () => {
   const resolutions = ref<any[]>([])
   const venueSpaces = ref<VenueSpace[]>([])
   const audioTracks = ref<AudioTrack[]>([])
+  const photoboothTemplates = ref<PhotoboothTemplateItem[]>([])
 
   const isAuthenticated = computed(() => Boolean(token.value))
 
@@ -154,12 +155,31 @@ export const useAdminStore = defineStore('admin', () => {
     )
     const eventStore = useEventStore()
     if (res.data) {
-      eventStore.stage = res.data
+      const sid = String(res.data.screen_id || payload.screen_id || 1)
+      if (payload.apply_all) {
+        const nextScreens: Record<string, any> = { ...eventStore.stageScreens }
+        for (const k of ['1', '2', '3', '4']) {
+          const prev = nextScreens[k] || {}
+          nextScreens[k] = {
+            ...res.data,
+            screen_id: Number(k),
+            screen_label: prev.screen_label || res.data.screen_label,
+          }
+        }
+        eventStore.stageScreens = nextScreens
+        eventStore.stage = nextScreens['1']
+        eventStore.broadcastLocalSync('stage_updated', { screen_id: Number(sid), apply_all: true, stage: res.data, screens: nextScreens })
+      } else {
+        const nextScreens = { ...eventStore.stageScreens, [sid]: res.data }
+        eventStore.stageScreens = nextScreens
+        if (sid === '1') eventStore.stage = res.data
+        eventStore.broadcastLocalSync('stage_updated', { screen_id: Number(sid), apply_all: false, stage: res.data, screens: nextScreens })
+      }
     }
     if (dashboard.value) {
-      dashboard.value.stage = res.data
+      dashboard.value.stage = eventStore.stage
+      dashboard.value.stage_screens = eventStore.stageScreens
     }
-    eventStore.broadcastLocalSync('stage_updated', res.data)
     return res.data
   }
 
@@ -401,9 +421,11 @@ export const useAdminStore = defineStore('admin', () => {
     return res.data
   }
 
-  async function uploadStageBackground(file: File) {
+  async function uploadStageBackground(file: File, screenId = 1, applyAll = false) {
     const fd = new FormData()
     fd.append('file', file)
+    fd.append('screen_id', String(screenId))
+    if (applyAll) fd.append('apply_all', 'true')
     const res = await apiRequest<any>(
       '/api/admin/stage/background',
       { method: 'POST', body: fd },
@@ -411,12 +433,32 @@ export const useAdminStore = defineStore('admin', () => {
     )
     const eventStore = useEventStore()
     if (res.data) {
-      eventStore.stage = res.data
+      const sid = String(res.data.screen_id || screenId || 1)
+      if (applyAll) {
+        const nextScreens: Record<string, any> = { ...eventStore.stageScreens }
+        for (const k of ['1', '2', '3', '4']) {
+          nextScreens[k] = {
+            ...(nextScreens[k] || {}),
+            bg_preset: res.data.bg_preset,
+            bg_image_url: res.data.bg_image_url,
+            bg_overlay_alpha: res.data.bg_overlay_alpha,
+            updated_at_ms: res.data.updated_at_ms,
+          }
+        }
+        eventStore.stageScreens = nextScreens
+        eventStore.stage = nextScreens['1']
+        eventStore.broadcastLocalSync('stage_updated', { screen_id: Number(sid), apply_all: true, stage: res.data, screens: nextScreens })
+      } else {
+        const nextScreens = { ...eventStore.stageScreens, [sid]: res.data }
+        eventStore.stageScreens = nextScreens
+        if (sid === '1') eventStore.stage = res.data
+        eventStore.broadcastLocalSync('stage_updated', { screen_id: Number(sid), apply_all: false, stage: res.data, screens: nextScreens })
+      }
     }
     if (dashboard.value) {
-      dashboard.value.stage = res.data
+      dashboard.value.stage = eventStore.stage
+      dashboard.value.stage_screens = eventStore.stageScreens
     }
-    eventStore.broadcastLocalSync('stage_updated', res.data)
     return res.data
   }
 
@@ -668,6 +710,50 @@ export const useAdminStore = defineStore('admin', () => {
     return res
   }
 
+  async function fetchAdminPhotoboothTemplates() {
+    const res = await apiRequest<PhotoboothTemplateItem[]>('/api/admin/photobooth/templates', {}, token.value)
+    photoboothTemplates.value = res.data || []
+    return photoboothTemplates.value
+  }
+
+  async function createPhotoboothTemplate(fd: FormData) {
+    const res = await apiRequest<PhotoboothTemplateItem>(
+      '/api/admin/photobooth/templates',
+      { method: 'POST', body: fd },
+      token.value
+    )
+    await fetchAdminPhotoboothTemplates()
+    const eventStore = useEventStore()
+    await eventStore.fetchPhotoboothTemplates()
+    eventStore.broadcastLocalSync('settings_updated')
+    return res.data
+  }
+
+  async function updatePhotoboothTemplate(id: number, payload: Record<string, any> | FormData) {
+    const isFD = payload instanceof FormData
+    const res = await apiRequest<PhotoboothTemplateItem>(
+      `/api/admin/photobooth/templates/${id}`,
+      {
+        method: 'PUT',
+        body: isFD ? payload : JSON.stringify(payload),
+      },
+      token.value
+    )
+    await fetchAdminPhotoboothTemplates()
+    const eventStore = useEventStore()
+    await eventStore.fetchPhotoboothTemplates()
+    eventStore.broadcastLocalSync('settings_updated')
+    return res.data
+  }
+
+  async function deletePhotoboothTemplate(id: number) {
+    await apiRequest(`/api/admin/photobooth/templates/${id}`, { method: 'DELETE' }, token.value)
+    await fetchAdminPhotoboothTemplates()
+    const eventStore = useEventStore()
+    await eventStore.fetchPhotoboothTemplates()
+    eventStore.broadcastLocalSync('settings_updated')
+  }
+
   return {
     token,
     dashboard,
@@ -685,6 +771,7 @@ export const useAdminStore = defineStore('admin', () => {
     resolutions,
     venueSpaces,
     audioTracks,
+    photoboothTemplates,
     isAuthenticated,
     login,
     logout,
@@ -739,6 +826,10 @@ export const useAdminStore = defineStore('admin', () => {
     sendAudioCue,
     fetchPushStatus,
     sendPushNotification,
+    fetchAdminPhotoboothTemplates,
+    createPhotoboothTemplate,
+    updatePhotoboothTemplate,
+    deletePhotoboothTemplate,
     toggleAttendance,
     updateSettings,
     updateRoomHandover,

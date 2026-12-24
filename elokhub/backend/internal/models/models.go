@@ -156,8 +156,11 @@ type QuizLiveState struct {
 }
 
 type StageState struct {
-	Mode                string `json:"mode"`        // "WELCOME" | "RUNDOWN_DAY1" | "RUNDOWN_DAY2" | "LIVE_AGENDA" | "LAUNCHING" | "TIMER_FOCUS" | "PHOTO_WALL" | "QUIZ_LIVE" | "CUSTOM_SLIDE" | "PPT_SLIDE"
-	LaunchStep          int    `json:"launch_step"` // N .. 1, 0 (0 = Reveal!)
+	ScreenID            int    `json:"screen_id,omitempty"`    // 1..4 (Projector slot)
+	ScreenLabel         string `json:"screen_label,omitempty"` // Custom operator label, e.g. "Utama · Slide"
+	Blackout            bool   `json:"blackout,omitempty"`     // Temporarily darken projector screen
+	Mode                string `json:"mode"`                   // "WELCOME" | "RUNDOWN_DAY1" | "RUNDOWN_DAY2" | "LIVE_AGENDA" | "LAUNCHING" | "TIMER_FOCUS" | "PHOTO_WALL" | "QUIZ_LIVE" | "CUSTOM_SLIDE" | "PPT_SLIDE"
+	LaunchStep          int    `json:"launch_step"`            // N .. 1, 0 (0 = Reveal!)
 	LaunchKicker        string `json:"launch_kicker"`
 	LaunchPreTitle      string `json:"launch_pre_title"`
 	LaunchTitle         string `json:"launch_title"`
@@ -292,4 +295,21 @@ type PushLog struct {
 	PushDelivered int    `json:"push_delivered"`
 	PushFailed    int    `json:"push_failed"`
 	CreatedAt     string `json:"created_at"`
+}
+
+type PhotoboothTemplate struct {
+	ID          int64  `json:"id"`
+	Slug        string `json:"slug"`
+	Name        string `json:"name"`
+	Subtitle    string `json:"subtitle"`
+	Kind        string `json:"kind"`         // "BUILTIN_XPANSION" | "CUSTOM_OVERLAY" | "CUSTOM_BG"
+	LayoutScope string `json:"layout_scope"` // "ALL" | "strip3" | "strip4" | "grid2x2"
+	ImageURL    string `json:"image_url"`
+	BorderStart string `json:"border_start"`
+	BorderEnd   string `json:"border_end"`
+	IsActive    bool   `json:"is_active"`
+	IsDefault   bool   `json:"is_default"`
+	SortOrder   int    `json:"sort_order"`
+	CreatedAt   string `json:"created_at,omitempty"`
+	UpdatedAt   string `json:"updated_at,omitempty"`
 }

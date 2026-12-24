@@ -3,6 +3,7 @@ package handlers
 import (
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -95,6 +96,7 @@ func (h *Handler) GetEventInfo(c *fiber.Ctx) error {
 		"rundown":                        rundown,
 		"timer":                          h.getTimerState(),
 		"stage":                          h.getStageState(),
+		"stage_screens":                  h.getStageScreens(),
 	})
 }
 
@@ -105,11 +107,15 @@ func (h *Handler) GetStageState(c *fiber.Ctx) error {
 	_ = h.DB.QueryRow(`SELECT COUNT(*) FROM attendances WHERE session_code = 'MORNING'`).Scan(&morningP)
 	_ = h.DB.QueryRow(`SELECT COUNT(*) FROM attendances WHERE session_code = 'NIGHT'`).Scan(&nightP)
 
-	st := h.getStageState()
+	screenID := normalizeScreenID(c.QueryInt("screen", 1))
+	screens := h.getStageScreens()
+	st := screens[fmt.Sprintf("%d", screenID)]
 	pptDeck, pptSlide := h.getActivePPTSlidePayload(st.PPTDeckID, st.PPTSlideNumber)
 
 	return okJSON(c, "OK", fiber.Map{
+		"screen_id":        screenID,
 		"stage":            st,
+		"screens":          screens,
 		"timer":            h.getTimerState(),
 		"total_pax":        totalP,
 		"tim_elok_count":   timElokP,
@@ -138,9 +144,11 @@ func (h *Handler) GetSyncSnapshot(c *fiber.Ctx) error {
 	_ = h.DB.QueryRow(`SELECT value FROM event_settings WHERE key = 'active_checkin_session'`).Scan(&activeSess)
 	_ = h.DB.QueryRow(`SELECT value FROM event_settings WHERE key = 'room_reveal_enabled'`).Scan(&roomReveal)
 
+	screens := h.getStageScreens()
 	return okJSON(c, "OK", fiber.Map{
 		"realtime_mode":          realtimeMode,
-		"stage":                  h.getStageState(),
+		"stage":                  screens["1"],
+		"stage_screens":          screens,
 		"timer":                  h.getTimerState(),
 		"photo_count":            photoCount,
 		"attendance_count":       attendanceCount,

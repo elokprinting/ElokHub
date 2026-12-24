@@ -12,6 +12,9 @@ backend/storage/data/*.db-wal
 backend/storage/uploads/photos/*
 !backend/storage/uploads/photos/.gitkeep
 
+# Local raw sound drop folder (official tracks live in frontend/public/audio/)
+Sound/
+
 # Build Artifacts & Dependencies
 backend/*.exe
 backend/tmp/
