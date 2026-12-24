@@ -5,36 +5,84 @@ export function useInstanCamera() {
   const facingMode = ref<'user' | 'environment'>('environment')
   const streamActive = ref(false)
   const cameraError = ref('')
+  const needsHttps = ref(false)
+  const starting = ref(false)
   const countdownSec = ref(0)
   const timerEnabled = ref(false)
   let currentStream: MediaStream | null = null
 
+  async function requestStreamWithFallback(): Promise<MediaStream> {
+    const attempts: MediaStreamConstraints[] = [
+      {
+        video: {
+          facingMode: { ideal: facingMode.value },
+          width: { ideal: 1280 },
+          height: { ideal: 1280 },
+        },
+        audio: false,
+      },
+      {
+        video: { facingMode: facingMode.value },
+        audio: false,
+      },
+      {
+        video: true,
+        audio: false,
+      },
+    ]
+
+    let lastErr: unknown = null
+    for (const constraints of attempts) {
+      try {
+        return await navigator.mediaDevices.getUserMedia(constraints)
+      } catch (err: any) {
+        lastErr = err
+        // Permission denied will fail all attempts — stop early
+        if (err?.name === 'NotAllowedError' || err?.name === 'SecurityError') {
+          throw err
+        }
+      }
+    }
+    throw lastErr || new Error('Kamera tidak tersedia')
+  }
+
   async function startCamera() {
     stopCamera()
     cameraError.value = ''
-    if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
+    needsHttps.value = false
+
+    const isSecure = typeof window === 'undefined' ? true : window.isSecureContext
+    if (!isSecure || !navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
+      needsHttps.value = !isSecure
       streamActive.value = false
-      cameraError.value = 'Ketuk tombol kamera di bawah untuk langsung memotret lewat kamera HP Anda.'
+      cameraError.value = !isSecure
+        ? 'Live kamera langsung di halaman butuh koneksi HTTPS (otomatis aktif saat online di hub.elokprinting.com atau pakai https:// di lokal).'
+        : 'Browser ini tidak mendukung live kamera.'
       return
     }
+
+    starting.value = true
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: {
-          facingMode: facingMode.value,
-          width: { ideal: 1440 },
-          height: { ideal: 1440 },
-        },
-        audio: false,
-      })
+      const stream = await requestStreamWithFallback()
       currentStream = stream
-      if (videoEl.value) {
-        videoEl.value.srcObject = stream
-        await videoEl.value.play()
+      const v = videoEl.value
+      if (v) {
+        v.setAttribute('playsinline', '')
+        v.setAttribute('webkit-playsinline', '')
+        v.muted = true
+        v.srcObject = stream
+        await v.play().catch(() => {})
       }
       streamActive.value = true
-    } catch {
+    } catch (err: any) {
       streamActive.value = false
-      cameraError.value = 'Ketuk tombol kamera di bawah untuk langsung memotret lewat kamera HP Anda.'
+      if (err?.name === 'NotAllowedError') {
+        cameraError.value = 'Akses kamera ditolak. Izinkan kamera di browser lalu ketuk Aktifkan Kamera.'
+      } else {
+        cameraError.value = 'Kamera belum aktif. Ketuk Aktifkan Kamera untuk memulai pratinjau langsung.'
+      }
+    } finally {
+      starting.value = false
     }
   }
 
@@ -136,6 +184,8 @@ export function useInstanCamera() {
     facingMode,
     streamActive,
     cameraError,
+    needsHttps,
+    starting,
     countdownSec,
     timerEnabled,
     startCamera,

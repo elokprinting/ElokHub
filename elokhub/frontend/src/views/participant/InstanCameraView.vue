@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { ref, nextTick, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useParticipantStore } from '../../stores/participant'
 import { useEventStore } from '../../stores/event'
@@ -43,9 +43,16 @@ const categories = [
 
 async function handleShutter() {
   errMsg.value = ''
-  // If browser live WebRTC stream isn't active (e.g. mobile HTTP LAN or permission blocked),
-  // immediately launch the phone's native camera app just like Instagram!
   if (!cam.streamActive.value || !cam.videoEl.value || cam.videoEl.value.videoWidth === 0) {
+    // On HTTPS, try activating the live in-page camera first
+    if (!cam.needsHttps.value) {
+      await cam.startCamera()
+      if (!cam.streamActive.value) {
+        errMsg.value = 'Izinkan akses kamera pada browser untuk langsung memotret di sini.'
+      }
+      return
+    }
+    // Only on insecure HTTP LAN (browser blocks live WebRTC), fall back to native camera
     cameraInputEl.value?.click()
     return
   }
@@ -58,9 +65,8 @@ async function handleShutter() {
     })
     capturedBlob.value = res.blob
     capturedUrl.value = res.previewUrl
-  } catch {
-    // Graceful fallback to native mobile camera
-    cameraInputEl.value?.click()
+  } catch (e: any) {
+    errMsg.value = e?.message || 'Gagal mengambil foto'
   }
 }
 
@@ -126,6 +132,7 @@ onMounted(async () => {
     return
   }
   eventStore.connectSSE()
+  await nextTick()
   await Promise.all([
     eventStore.fetchPhotos('Semua', participantStore.token).catch(() => {}),
     cam.startCamera(),
@@ -215,7 +222,7 @@ onMounted(async () => {
           <span :key="cam.countdownSec.value" class="elok-pop-in">{{ cam.countdownSec.value }}</span>
         </div>
 
-        <!-- Native Camera Fallback if WebRTC live stream unavailable (e.g. HTTP LAN on iPhone/Android) -->
+        <!-- Live camera retry / HTTPS notice if stream not yet active -->
         <div
           v-if="!capturedUrl && cam.cameraError.value"
           class="absolute inset-0 z-20 p-6 flex flex-col items-center justify-center text-center bg-[#171222]/95 space-y-3"
@@ -223,14 +230,25 @@ onMounted(async () => {
           <div class="w-12 h-12 rounded-2xl bg-[#911CCB]/25 border border-[#AF6CDA]/40 flex items-center justify-center">
             <PhCamera weight="duotone" class="w-7 h-7 text-[#E9D5FF]" />
           </div>
-          <p class="text-xs text-[#E9D5FF] leading-relaxed max-w-[220px]">{{ cam.cameraError.value }}</p>
+          <p class="text-xs text-[#E9D5FF] leading-relaxed max-w-[235px]">{{ cam.cameraError.value }}</p>
           <div class="flex flex-wrap items-center justify-center gap-2 pt-1">
             <button
+              v-if="!cam.needsHttps.value"
+              type="button"
+              :disabled="cam.starting.value"
+              @click="cam.startCamera()"
+              class="px-4 py-2.5 rounded-xl elok-purple-grad text-xs font-extrabold text-white flex items-center gap-1.5 shadow-md disabled:opacity-60"
+            >
+              <PhCamera weight="duotone" class="w-4 h-4" />
+              {{ cam.starting.value ? 'Membuka...' : 'Aktifkan Kamera' }}
+            </button>
+            <button
+              v-else
               type="button"
               @click="cameraInputEl?.click()"
               class="px-4 py-2.5 rounded-xl elok-purple-grad text-xs font-extrabold text-white flex items-center gap-1.5 shadow-md"
             >
-              <PhCamera weight="duotone" class="w-4 h-4" /> Buka Kamera HP
+              <PhCamera weight="duotone" class="w-4 h-4" /> Kamera HP
             </button>
             <button
               type="button"
