@@ -1525,20 +1525,23 @@ func TestPhotoboothTemplateCRUD(t *testing.T) {
 	fiberApp, cleanup := setupTestApp(t)
 	defer cleanup()
 
-	// 1. Public endpoint starts with only the official Xpansion template
+	// 1. Public endpoint starts with the 2 official Xpansion PNG templates (Strip 3 & Strip 4)
 	code, pubResp := doJSONReq(t, fiberApp, "GET", "/api/public/photobooth/templates", "", nil)
 	if code != http.StatusOK {
 		t.Fatalf("public photobooth templates status=%d", code)
 	}
 	pubList := pubResp["data"].([]interface{})
-	if len(pubList) != 1 {
-		t.Fatalf("expected exactly 1 seeded photobooth template, got %d", len(pubList))
+	if len(pubList) != 2 {
+		t.Fatalf("expected 2 seeded official photobooth templates, got %d", len(pubList))
 	}
 	first := pubList[0].(map[string]interface{})
-	if first["slug"] != "xpansion_official" || first["is_default"] != true {
-		t.Fatalf("unexpected default template: %v", first)
+	second := pubList[1].(map[string]interface{})
+	if first["slug"] != "xpansion_strip3" || first["is_default"] != true || first["image_url"] != "/photobooth/xpansion-strip3.png" {
+		t.Fatalf("unexpected first template: %v", first)
 	}
-	builtinID := int64(first["id"].(float64))
+	if second["slug"] != "xpansion_strip4" || second["image_url"] != "/photobooth/xpansion-strip4.png" {
+		t.Fatalf("unexpected second template: %v", second)
+	}
 
 	// 2. Admin login
 	code, loginResp := doJSONReq(t, fiberApp, "POST", "/api/admin/login", "", map[string]string{"passcode": "ELOK2027"})
@@ -1547,13 +1550,7 @@ func TestPhotoboothTemplateCRUD(t *testing.T) {
 	}
 	adminJWT := loginResp["data"].(map[string]interface{})["token"].(string)
 
-	// 3. Built-in template cannot be deleted
-	code, _ = doJSONReq(t, fiberApp, "DELETE", fmt.Sprintf("/api/admin/photobooth/templates/%d", builtinID), adminJWT, nil)
-	if code != http.StatusBadRequest {
-		t.Fatalf("expected 400 when deleting builtin template, got %d", code)
-	}
-
-	// 4. Upload a custom PNG photobooth template and set as default
+	// 3. Upload a custom PNG photobooth template and set as default
 	var pngBuf bytes.Buffer
 	img := image.NewNRGBA(image.Rect(0, 0, 16, 16))
 	if err := png.Encode(&pngBuf, img); err != nil {
@@ -1590,17 +1587,17 @@ func TestPhotoboothTemplateCRUD(t *testing.T) {
 		t.Fatalf("unexpected created template: %v", created)
 	}
 
-	// 5. Public now returns 2 templates with custom template first (default)
+	// 4. Public now returns 3 templates with custom template first (default)
 	code, pubResp2 := doJSONReq(t, fiberApp, "GET", "/api/public/photobooth/templates", "", nil)
 	if code != http.StatusOK {
 		t.Fatalf("public list after create status=%d", code)
 	}
 	pubList2 := pubResp2["data"].([]interface{})
-	if len(pubList2) != 2 || int64(pubList2[0].(map[string]interface{})["id"].(float64)) != customID {
+	if len(pubList2) != 3 || int64(pubList2[0].(map[string]interface{})["id"].(float64)) != customID {
 		t.Fatalf("expected custom template to be default first, got %v", pubList2)
 	}
 
-	// 6. Delete custom template -> builtin becomes default again
+	// 5. Delete custom template -> official strip3 restored as default
 	code, _ = doJSONReq(t, fiberApp, "DELETE", fmt.Sprintf("/api/admin/photobooth/templates/%d", customID), adminJWT, nil)
 	if code != http.StatusOK {
 		t.Fatalf("delete custom template status=%d", code)
@@ -1610,7 +1607,7 @@ func TestPhotoboothTemplateCRUD(t *testing.T) {
 		t.Fatalf("public list after delete status=%d", code)
 	}
 	pubList3 := pubResp3["data"].([]interface{})
-	if len(pubList3) != 1 || pubList3[0].(map[string]interface{})["is_default"] != true {
-		t.Fatalf("expected builtin restored as default after delete, got %v", pubList3)
+	if len(pubList3) != 2 || pubList3[0].(map[string]interface{})["is_default"] != true {
+		t.Fatalf("expected 2 official templates with first restored as default, got %v", pubList3)
 	}
 }

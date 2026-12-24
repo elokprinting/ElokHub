@@ -57,8 +57,10 @@ func (h *Handler) ensureBuiltinBoothTemplate() {
 	var cnt int
 	if err := h.DB.QueryRow(`SELECT COUNT(*) FROM photobooth_templates`).Scan(&cnt); err == nil && cnt == 0 {
 		_, _ = h.DB.Exec(`
-			INSERT INTO photobooth_templates (slug, name, subtitle, kind, layout_scope, image_url, border_start, border_end, is_active, is_default, sort_order)
-			VALUES ('xpansion_official', 'Xpansion Resmi 2027', 'Bingkai Resmi ASTON Jambi', 'BUILTIN_XPANSION', 'ALL', '', '#B51ED8', '#38BDF8', 1, 1, 1)`)
+			INSERT OR IGNORE INTO photobooth_templates (slug, name, subtitle, kind, layout_scope, image_url, border_start, border_end, is_active, is_default, sort_order)
+			VALUES
+				('xpansion_strip3', 'Xpansion 2027 — Strip 3', 'Bingkai Resmi ASTON Jambi (3 Foto)', 'CUSTOM_OVERLAY', 'strip3', '/photobooth/xpansion-strip3.png', '#B51ED8', '#38BDF8', 1, 1, 1),
+				('xpansion_strip4', 'Xpansion 2027 — Strip 4', 'Bingkai Resmi ASTON Jambi (4 Foto)', 'CUSTOM_OVERLAY', 'strip4', '/photobooth/xpansion-strip4.png', '#B51ED8', '#38BDF8', 1, 0, 2)`)
 	}
 }
 
@@ -352,12 +354,14 @@ func (h *Handler) AdminDeletePhotoboothTemplate(c *fiber.Ctx) error {
 		return errJSON(c, fiber.StatusBadRequest, "ID template tidak valid")
 	}
 
-	var kind, imgURL string
-	if err := h.DB.QueryRow(`SELECT kind, image_url FROM photobooth_templates WHERE id = ?`, id).Scan(&kind, &imgURL); err != nil {
+	var imgURL string
+	if err := h.DB.QueryRow(`SELECT image_url FROM photobooth_templates WHERE id = ?`, id).Scan(&imgURL); err != nil {
 		return errJSON(c, fiber.StatusNotFound, "template photobooth tidak ditemukan")
 	}
-	if kind == "BUILTIN_XPANSION" {
-		return errJSON(c, fiber.StatusBadRequest, "template resmi bawaan tidak dapat dihapus (gunakan tombol Sembunyikan jika ingin menonaktifkan)")
+	var totalCount int
+	_ = h.DB.QueryRow(`SELECT COUNT(*) FROM photobooth_templates`).Scan(&totalCount)
+	if totalCount <= 1 {
+		return errJSON(c, fiber.StatusBadRequest, "minimal harus tersisa 1 template photobooth")
 	}
 
 	if _, err := h.DB.Exec(`DELETE FROM photobooth_templates WHERE id = ?`, id); err != nil {

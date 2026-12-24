@@ -1050,7 +1050,7 @@ onUnmounted(() => {
                     <PhPencilSimple weight="duotone" class="w-3.5 h-3.5" />
                   </button>
                   <button
-                    v-if="tpl.kind !== 'BUILTIN_XPANSION'"
+                    v-if="adminStore.photoboothTemplates.length > 1"
                     type="button"
                     class="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600"
                     title="Hapus Template"
@@ -1370,8 +1370,8 @@ onUnmounted(() => {
               <label class="block text-[10px] font-bold text-[#6B5B7B] mb-1">Layout Target</label>
               <select v-model="boothForm.layout_scope" class="w-full p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2] font-semibold">
                 <option value="ALL">Semua (Strip 3, Strip 4 &amp; Grid 2×2)</option>
-                <option value="strip3">Khusus Strip 3 Foto (720×2060)</option>
-                <option value="strip4">Khusus Strip 4 Foto (720×2520)</option>
+                <option value="strip3">Khusus Strip 3 Foto (666×2000)</option>
+                <option value="strip4">Khusus Strip 4 Foto (666×2000)</option>
                 <option value="grid2x2">Khusus Grid 2×2 (1200×1500)</option>
               </select>
             </div>

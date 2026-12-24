@@ -567,18 +567,57 @@ func migrateBallroomSeatDefault(db *sql.DB) error {
 }
 
 func seedPhotoboothTemplates(db *sql.DB) error {
+	// One-time upgrade: replace legacy vector-only xpansion_official row with the 2 official PNG templates.
+	_, _ = db.Exec(`DELETE FROM photobooth_templates WHERE slug = 'xpansion_official'`)
+
 	var count int
 	if err := db.QueryRow(`SELECT COUNT(*) FROM photobooth_templates`).Scan(&count); err != nil {
 		return err
 	}
 	if count > 0 {
-		return nil
+		// Ensure both official PNG templates exist if table only had custom entries or partial seed
+		var hasStrip3, hasStrip4 int
+		_ = db.QueryRow(`SELECT COUNT(*) FROM photobooth_templates WHERE slug = 'xpansion_strip3'`).Scan(&hasStrip3)
+		_ = db.QueryRow(`SELECT COUNT(*) FROM photobooth_templates WHERE slug = 'xpansion_strip4'`).Scan(&hasStrip4)
+		if hasStrip3 > 0 || hasStrip4 > 0 {
+			return nil
+		}
 	}
-	_, err := db.Exec(`
-		INSERT INTO photobooth_templates (slug, name, subtitle, kind, layout_scope, image_url, border_start, border_end, is_active, is_default, sort_order)
-		VALUES ('xpansion_official', 'Xpansion Resmi 2027', 'Bingkai Resmi ASTON Jambi', 'BUILTIN_XPANSION', 'ALL', '', '#B51ED8', '#38BDF8', 1, 1, 1)`)
-	if err != nil {
-		return fmt.Errorf("seed photobooth template: %w", err)
+
+	templates := []struct {
+		slug, name, subtitle, kind, scope, imgURL string
+		isDef, sortOrder                          int
+	}{
+		{
+			slug:      "xpansion_strip3",
+			name:      "Xpansion 2027 — Strip 3",
+			subtitle:  "Bingkai Resmi ASTON Jambi (3 Foto)",
+			kind:      "CUSTOM_OVERLAY",
+			scope:     "strip3",
+			imgURL:    "/photobooth/xpansion-strip3.png",
+			isDef:     1,
+			sortOrder: 1,
+		},
+		{
+			slug:      "xpansion_strip4",
+			name:      "Xpansion 2027 — Strip 4",
+			subtitle:  "Bingkai Resmi ASTON Jambi (4 Foto)",
+			kind:      "CUSTOM_OVERLAY",
+			scope:     "strip4",
+			imgURL:    "/photobooth/xpansion-strip4.png",
+			isDef:     0,
+			sortOrder: 2,
+		},
+	}
+
+	for _, t := range templates {
+		if _, err := db.Exec(`
+			INSERT OR IGNORE INTO photobooth_templates (slug, name, subtitle, kind, layout_scope, image_url, border_start, border_end, is_active, is_default, sort_order)
+			VALUES (?, ?, ?, ?, ?, ?, '#B51ED8', '#38BDF8', 1, ?, ?)`,
+			t.slug, t.name, t.subtitle, t.kind, t.scope, t.imgURL, t.isDef, t.sortOrder,
+		); err != nil {
+			return fmt.Errorf("seed photobooth template %s: %w", t.slug, err)
+		}
 	}
 	return nil
 }

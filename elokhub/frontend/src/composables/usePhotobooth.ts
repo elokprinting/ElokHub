@@ -10,20 +10,55 @@ export interface PhotoboothOptions {
   venueLabel?: string
 }
 
-export const DEFAULT_PHOTOBOOTH_TEMPLATE: PhotoboothTemplateItem = {
+export const OFFICIAL_STRIP3_URL = '/photobooth/xpansion-strip3.png'
+export const OFFICIAL_STRIP4_URL = '/photobooth/xpansion-strip4.png'
+
+export const DEFAULT_STRIP3_TEMPLATE: PhotoboothTemplateItem = {
   id: 0,
-  slug: 'xpansion_official',
-  name: 'Xpansion Resmi 2027',
-  subtitle: 'Bingkai Resmi ASTON Jambi',
-  kind: 'BUILTIN_XPANSION',
-  layout_scope: 'ALL',
-  image_url: '',
+  slug: 'xpansion_strip3',
+  name: 'Xpansion 2027 — Strip 3',
+  subtitle: 'Bingkai Resmi ASTON Jambi (3 Foto)',
+  kind: 'CUSTOM_OVERLAY',
+  layout_scope: 'strip3',
+  image_url: OFFICIAL_STRIP3_URL,
   border_start: '#B51ED8',
   border_end: '#38BDF8',
   is_active: true,
   is_default: true,
   sort_order: 1,
 }
+
+export const DEFAULT_STRIP4_TEMPLATE: PhotoboothTemplateItem = {
+  id: 0,
+  slug: 'xpansion_strip4',
+  name: 'Xpansion 2027 — Strip 4',
+  subtitle: 'Bingkai Resmi ASTON Jambi (4 Foto)',
+  kind: 'CUSTOM_OVERLAY',
+  layout_scope: 'strip4',
+  image_url: OFFICIAL_STRIP4_URL,
+  border_start: '#B51ED8',
+  border_end: '#38BDF8',
+  is_active: true,
+  is_default: false,
+  sort_order: 2,
+}
+
+export const DEFAULT_GRID_TEMPLATE: PhotoboothTemplateItem = {
+  id: 0,
+  slug: 'xpansion_grid2x2',
+  name: 'Xpansion 2027 — Grid 2×2',
+  subtitle: 'Bingkai Resmi ASTON Jambi (Grid 4 Foto)',
+  kind: 'BUILTIN_XPANSION',
+  layout_scope: 'grid2x2',
+  image_url: OFFICIAL_STRIP3_URL,
+  border_start: '#B51ED8',
+  border_end: '#38BDF8',
+  is_active: true,
+  is_default: false,
+  sort_order: 3,
+}
+
+export const DEFAULT_PHOTOBOOTH_TEMPLATE = DEFAULT_STRIP3_TEMPLATE
 
 function loadImageCORS(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
@@ -88,255 +123,140 @@ function drawCoverImage(
   ctx.restore()
 }
 
-function drawDiamondBrandMark(
-  ctx: CanvasRenderingContext2D,
-  cx: number,
-  cy: number,
-  size: number,
-  colorA: string,
-  colorB: string,
-  variant: 'creative' | 'printing'
-) {
-  ctx.save()
-  ctx.translate(cx, cy)
-  ctx.rotate(Math.PI / 4)
-  const half = size / 2
-  const g = ctx.createLinearGradient(-half, -half, half, half)
-  g.addColorStop(0, colorA)
-  g.addColorStop(1, colorB)
-  ctx.fillStyle = g
-  drawRoundedRect(ctx, -half, -half, size, size, size * 0.2)
-  ctx.fill()
-
-  ctx.strokeStyle = '#FFFFFF'
-  ctx.lineWidth = Math.max(2.5, size * 0.13)
-  ctx.lineCap = 'round'
-  if (variant === 'creative') {
-    ctx.beginPath()
-    ctx.moveTo(-half * 0.48, -half * 0.42)
-    ctx.lineTo(half * 0.48, -half * 0.42)
-    ctx.moveTo(-half * 0.48, 0)
-    ctx.lineTo(half * 0.26, 0)
-    ctx.moveTo(-half * 0.48, half * 0.42)
-    ctx.lineTo(half * 0.48, half * 0.42)
-    ctx.moveTo(-half * 0.48, -half * 0.42)
-    ctx.lineTo(-half * 0.48, half * 0.42)
-    ctx.stroke()
-  } else {
-    ctx.beginPath()
-    ctx.moveTo(-half * 0.46, -half * 0.44)
-    ctx.lineTo(half * 0.44, -half * 0.44)
-    ctx.lineTo(half * 0.44, half * 0.04)
-    ctx.lineTo(-half * 0.46, half * 0.04)
-    ctx.moveTo(-half * 0.46, -half * 0.44)
-    ctx.lineTo(-half * 0.46, half * 0.46)
-    ctx.moveTo(0, half * 0.44)
-    ctx.lineTo(half * 0.44, half * 0.44)
-    ctx.stroke()
-  }
-  ctx.restore()
-}
-
-function drawTrackedText(
-  ctx: CanvasRenderingContext2D,
-  text: string,
-  cx: number,
-  y: number,
-  spacing: number
-) {
-  const chars = Array.from(text)
-  const widths = chars.map((ch) => ctx.measureText(ch).width)
-  const totalW = widths.reduce((a, b) => a + b, 0) + Math.max(0, chars.length - 1) * spacing
-  let x = cx - totalW / 2
-  ctx.save()
-  ctx.textAlign = 'left'
-  chars.forEach((ch, idx) => {
-    ctx.fillText(ch, x, y)
-    x += widths[idx] + spacing
-  })
-  ctx.restore()
-}
-
+// Exact pixel geometry calibrated to the 666×2000 official Strip 3 & Strip 4 PNGs
+// and 1200×1500 Grid 2×2 layout.
 function getCanvasGeometry(layout: PhotoboothLayout) {
-  const isGrid = layout === 'grid2x2'
-  const W = isGrid ? 1200 : 720
-  const H = isGrid ? 1500 : layout === 'strip3' ? 2060 : 2520
-  const padX = isGrid ? 64 : 56
-  const startY = 152
-  const gap = isGrid ? 30 : layout === 'strip3' ? 34 : 26
-  const slotW = isGrid ? (W - padX * 2 - gap) / 2 : W - padX * 2
-  const slotH = isGrid ? 420 : layout === 'strip3' ? 446 : 440
-  const slots: { x: number; y: number; w: number; h: number }[] = []
-  if (isGrid) {
-    for (let idx = 0; idx < 4; idx++) {
-      const col = idx % 2
-      const row = Math.floor(idx / 2)
-      slots.push({ x: padX + col * (slotW + gap), y: startY + row * (slotH + gap), w: slotW, h: slotH })
-    }
-  } else {
-    const count = layout === 'strip3' ? 3 : 4
-    for (let idx = 0; idx < count; idx++) {
-      slots.push({ x: padX, y: startY + idx * (slotH + gap), w: slotW, h: slotH })
+  if (layout === 'strip3') {
+    // Official Strip 3 (666×2000): border bands x=52..60 & 608..615, y=152..576, 609..1033, 1064..1490
+    return {
+      isGrid: false,
+      W: 666,
+      H: 2000,
+      slotRadius: 22,
+      slots: [
+        { x: 55, y: 155, w: 556, h: 418 },
+        { x: 55, y: 612, w: 556, h: 418 },
+        { x: 55, y: 1068, w: 556, h: 418 },
+      ],
+      slotsBottomY: 1486,
     }
   }
-  const last = slots[slots.length - 1]
-  const slotsBottomY = last ? last.y + last.h : startY
-  return { isGrid, W, H, slots, slotsBottomY }
+  if (layout === 'strip4') {
+    // Official Strip 4 (666×2000): border bands x=52..59 & 608..616, y=151..487, 515..851, 878..1215, 1242..1576
+    return {
+      isGrid: false,
+      W: 666,
+      H: 2000,
+      slotRadius: 22,
+      slots: [
+        { x: 55, y: 154, w: 556, h: 330 },
+        { x: 55, y: 518, w: 556, h: 330 },
+        { x: 55, y: 881, w: 556, h: 331 },
+        { x: 55, y: 1245, w: 556, h: 329 },
+      ],
+      slotsBottomY: 1574,
+    }
+  }
+  // Grid 2×2 (1200×1500)
+  const W = 1200
+  const H = 1500
+  const padX = 64
+  const startY = 178
+  const gap = 28
+  const slotW = (W - padX * 2 - gap) / 2
+  const slotH = 408
+  const slots = [
+    { x: padX, y: startY, w: slotW, h: slotH },
+    { x: padX + slotW + gap, y: startY, w: slotW, h: slotH },
+    { x: padX, y: startY + slotH + gap, w: slotW, h: slotH },
+    { x: padX + slotW + gap, y: startY + slotH + gap, w: slotW, h: slotH },
+  ]
+  return {
+    isGrid: true,
+    W,
+    H,
+    slotRadius: 26,
+    slots,
+    slotsBottomY: startY + 2 * slotH + gap,
+  }
 }
 
-function renderOfficialXpansionFrame(
+async function renderOfficialGrid2x2(
   canvas: HTMLCanvasElement,
   imgs: HTMLImageElement[],
   opts: PhotoboothOptions,
   tpl: PhotoboothTemplateItem
 ) {
-  const { isGrid, W, H, slots, slotsBottomY } = getCanvasGeometry(opts.layout)
+  const { W, H, slots, slotsBottomY, slotRadius } = getCanvasGeometry('grid2x2')
   const borderStart = tpl.border_start || '#B51ED8'
   const borderEnd = tpl.border_end || '#38BDF8'
 
   canvas.width = W
   canvas.height = H
   const ctx = canvas.getContext('2d')!
+  ctx.imageSmoothingEnabled = true
+  ctx.imageSmoothingQuality = 'high'
 
-  // 1. Soft pastel lavender -> white -> sky-blue diagonal backdrop
+  // Matching soft lavender -> sky-blue pastel gradient backdrop
   const baseGrad = ctx.createLinearGradient(0, 0, W, H)
   baseGrad.addColorStop(0, '#EFE0FF')
-  baseGrad.addColorStop(0.24, '#F7F5FF')
-  baseGrad.addColorStop(0.52, '#EDF6FF')
-  baseGrad.addColorStop(0.78, '#D7ECFF')
-  baseGrad.addColorStop(1, '#E2D4FF')
+  baseGrad.addColorStop(0.28, '#F6F4FF')
+  baseGrad.addColorStop(0.55, '#ECF6FF')
+  baseGrad.addColorStop(0.82, '#D7ECFF')
+  baseGrad.addColorStop(1, '#E3D5FF')
   ctx.fillStyle = baseGrad
   ctx.fillRect(0, 0, W, H)
 
-  // Soft pastel color blooms matching the official print gradient
-  const drawBloom = (bx: number, by: number, br: number, inner: string, outer: string) => {
-    const rg = ctx.createRadialGradient(bx, by, 0, bx, by, br)
-    rg.addColorStop(0, inner)
-    rg.addColorStop(1, outer)
-    ctx.fillStyle = rg
-    ctx.fillRect(0, 0, W, H)
+  // Composite real official header logos & bottom XPANSION 2027 artwork from official PNG
+  try {
+    const refImg = await loadImageCORS(OFFICIAL_STRIP3_URL)
+    // Top official partner header crop (y=0..142) centered cleanly
+    const hdrCropH = 142
+    const hdrDrawH = 152
+    const hdrDrawW = (refImg.width / hdrCropH) * hdrDrawH
+    ctx.drawImage(
+      refImg,
+      0,
+      0,
+      refImg.width,
+      hdrCropH,
+      (W - hdrDrawW) / 2,
+      10,
+      hdrDrawW,
+      hdrDrawH
+    )
+
+    // Bottom official XPANSION 2027 footer artwork crop (y=1510..2000)
+    const ftrCropY = 1510
+    const ftrCropH = refImg.height - ftrCropY
+    const availH = H - slotsBottomY - 12
+    const ftrDrawH = Math.min(availH, 452)
+    const ftrDrawW = (refImg.width / ftrCropH) * ftrDrawH
+    ctx.drawImage(
+      refImg,
+      0,
+      ftrCropY,
+      refImg.width,
+      ftrCropH,
+      (W - ftrDrawW) / 2,
+      slotsBottomY + (H - slotsBottomY - ftrDrawH) / 2,
+      ftrDrawW,
+      ftrDrawH
+    )
+  } catch {
+    // fallback minimal title if official asset unreachable
+    ctx.fillStyle = '#4C1D95'
+    ctx.textAlign = 'center'
+    ctx.font = '900 32px system-ui, -apple-system, sans-serif'
+    ctx.fillText('ELOK 2027 · XPANSION', W / 2, 92)
   }
-  drawBloom(W * 0.92, H * 0.06, W * 0.55, 'rgba(192, 132, 252, 0.28)', 'rgba(192, 132, 252, 0)')
-  drawBloom(W * 0.08, H * 0.28, W * 0.55, 'rgba(216, 180, 254, 0.25)', 'rgba(216, 180, 254, 0)')
-  drawBloom(W * 0.96, H * 0.44, W * 0.62, 'rgba(96, 165, 250, 0.24)', 'rgba(96, 165, 250, 0)')
-  drawBloom(W * 0.06, H * 0.88, W * 0.64, 'rgba(56, 189, 248, 0.28)', 'rgba(56, 189, 248, 0)')
-  drawBloom(W * 0.94, H * 0.86, W * 0.58, 'rgba(168, 85, 247, 0.28)', 'rgba(168, 85, 247, 0)')
 
-  // Subtle geometric chevron edge lines along margins
-  ctx.save()
-  ctx.strokeStyle = 'rgba(147, 51, 234, 0.085)'
-  ctx.lineWidth = 10
-  ctx.lineJoin = 'miter'
-  ;[H * 0.14, H * 0.42, H * 0.72].forEach((ey) => {
-    ctx.beginPath()
-    ctx.moveTo(-24, ey - 70)
-    ctx.lineTo(42, ey)
-    ctx.lineTo(-24, ey + 70)
-    ctx.stroke()
-
-    ctx.strokeStyle = 'rgba(56, 189, 248, 0.11)'
-    ctx.beginPath()
-    ctx.moveTo(W + 24, ey - 85)
-    ctx.lineTo(W - 44, ey - 10)
-    ctx.lineTo(W + 24, ey + 65)
-    ctx.stroke()
-    ctx.strokeStyle = 'rgba(147, 51, 234, 0.085)'
-  })
-  ctx.restore()
-
-  // Bottom-right vibrant purple/blue geometric corner ribbons
-  ctx.save()
-  const ribGrad1 = ctx.createLinearGradient(W * 0.42, H, W, H - 150)
-  ribGrad1.addColorStop(0, 'rgba(147, 51, 234, 0.35)')
-  ribGrad1.addColorStop(0.5, 'rgba(192, 38, 211, 0.68)')
-  ribGrad1.addColorStop(1, 'rgba(168, 30, 212, 0.9)')
-  ctx.fillStyle = ribGrad1
-  ctx.beginPath()
-  ctx.moveTo(W * 0.42, H)
-  ctx.lineTo(W * 0.78, H - 56)
-  ctx.lineTo(W, H - 152)
-  ctx.lineTo(W, H - 106)
-  ctx.lineTo(W * 0.84, H - 36)
-  ctx.lineTo(W * 0.64, H)
-  ctx.closePath()
-  ctx.fill()
-
-  const ribGrad2 = ctx.createLinearGradient(W * 0.72, H - 72, W, H)
-  ribGrad2.addColorStop(0, 'rgba(168, 30, 212, 0.82)')
-  ribGrad2.addColorStop(1, 'rgba(124, 58, 237, 0.52)')
-  ctx.fillStyle = ribGrad2
-  ctx.beginPath()
-  ctx.moveTo(W * 0.72, H - 72)
-  ctx.lineTo(W * 0.82, H - 72)
-  ctx.lineTo(W * 0.94, H)
-  ctx.lineTo(W * 0.84, H)
-  ctx.closePath()
-  ctx.fill()
-
-  const blGrad = ctx.createLinearGradient(0, H - 130, W * 0.32, H)
-  blGrad.addColorStop(0, 'rgba(56, 189, 248, 0.24)')
-  blGrad.addColorStop(1, 'rgba(56, 189, 248, 0)')
-  ctx.fillStyle = blGrad
-  ctx.beginPath()
-  ctx.moveTo(0, H - 120)
-  ctx.lineTo(W * 0.28, H)
-  ctx.lineTo(0, H)
-  ctx.closePath()
-  ctx.fill()
-  ctx.restore()
-
-  // 2. Top Official Brand Lockup: ELOK CREATIVE INDONESIA | ELOK PRINTING | ASTON JAMBI
-  ctx.save()
-  const hdrScale = isGrid ? 1.24 : 1.0
-  ctx.translate(W / 2, 86)
-  ctx.scale(hdrScale, hdrScale)
-  ctx.textBaseline = 'middle'
-
-  drawDiamondBrandMark(ctx, -258, 0, 34, '#B01FD5', '#6B21A8', 'creative')
-  ctx.textAlign = 'left'
-  ctx.fillStyle = '#581C87'
-  ctx.font = '800 12.5px system-ui, -apple-system, sans-serif'
-  ctx.fillText('ELOK CREATIVE', -226, -10)
-  ctx.fillStyle = '#4C1D95'
-  ctx.font = '900 18.5px system-ui, -apple-system, sans-serif'
-  ctx.fillText('INDONESIA', -226, 9)
-
-  ctx.strokeStyle = 'rgba(148, 163, 184, 0.45)'
-  ctx.lineWidth = 1.5
-  ctx.beginPath()
-  ctx.moveTo(-98, -20)
-  ctx.lineTo(-98, 20)
-  ctx.stroke()
-
-  drawDiamondBrandMark(ctx, -64, 0, 34, '#38BDF8', '#0284C7', 'printing')
-  ctx.fillStyle = '#0284C7'
-  ctx.font = '900 22px system-ui, -apple-system, sans-serif'
-  ctx.fillText('ELOK', -32, -8)
-  ctx.fillStyle = '#0369A1'
-  ctx.font = '800 11px system-ui, -apple-system, sans-serif'
-  ctx.fillText('PRINTING', -31, 11)
-
-  ctx.beginPath()
-  ctx.moveTo(82, -20)
-  ctx.lineTo(82, 20)
-  ctx.stroke()
-
-  ctx.textAlign = 'center'
-  ctx.fillStyle = '#1E3A5F'
-  ctx.font = '800 21px Georgia, "Times New Roman", serif'
-  drawTrackedText(ctx, 'ASTON', 168, -9, 2.5)
-  ctx.fillStyle = '#334155'
-  ctx.font = '700 13.5px system-ui, -apple-system, sans-serif'
-  drawTrackedText(ctx, 'JAMBI', 168, 11, 3.8)
-  ctx.restore()
-
-  // 3. Photo Slots with purple -> sky-blue horizontal gradient border
-  const slotRadius = 26
+  // Draw 4 rounded photo slots with official purple -> sky-blue gradient border
   slots.forEach((s, idx) => {
     const img = imgs[idx]
     if (!img) return
     ctx.save()
-    ctx.shadowColor = 'rgba(88, 28, 135, 0.12)'
+    ctx.shadowColor = 'rgba(88, 28, 135, 0.14)'
     ctx.shadowBlur = 18
     ctx.shadowOffsetY = 6
     ctx.fillStyle = '#FFFFFF'
@@ -351,152 +271,76 @@ function renderOfficialXpansionFrame(
     borderGrad.addColorStop(0.5, '#7C3AED')
     borderGrad.addColorStop(1, borderEnd)
     ctx.strokeStyle = borderGrad
-    ctx.lineWidth = 6
+    ctx.lineWidth = 7
     drawRoundedRect(ctx, s.x, s.y, s.w, s.h, slotRadius)
     ctx.stroke()
   })
 
-  // 4. Bottom Official XPANSION Hero Artwork
-  const footerCenterY = slotsBottomY + (H - slotsBottomY) / 2
-  const heroScale = isGrid ? 1.12 : 1.0
-  ctx.save()
-  ctx.translate(W / 2, footerCenterY - 22)
-  ctx.scale(heroScale, heroScale)
-
-  ctx.textAlign = 'left'
-  ctx.textBaseline = 'alphabetic'
-  const elokGrad = ctx.createLinearGradient(0, -145, 220, -110)
-  elokGrad.addColorStop(0, '#1E3A8A')
-  elokGrad.addColorStop(1, '#0284C7')
-  ctx.fillStyle = elokGrad
-  ctx.font = 'italic 900 32px system-ui, -apple-system, sans-serif'
-  ctx.fillText('ELOK 2027', 12, -110)
-
-  ctx.save()
-  ctx.shadowColor = 'rgba(162, 28, 175, 0.22)'
-  ctx.shadowBlur = 14
-  ctx.shadowOffsetY = 5
-  const xGrad = ctx.createLinearGradient(-252, -125, -42, 48)
-  xGrad.addColorStop(0, '#A21CAF')
-  xGrad.addColorStop(0.52, '#C026D3')
-  xGrad.addColorStop(1, '#7C3AED')
-  ctx.beginPath()
-  ctx.moveTo(-212, -104)
-  ctx.lineTo(-148, -104)
-  ctx.lineTo(-124, -68)
-  ctx.lineTo(-68, -126)
-  ctx.lineTo(-10, -126)
-  ctx.lineTo(-96, -34)
-  ctx.lineTo(-44, 42)
-  ctx.lineTo(-108, 42)
-  ctx.lineTo(-136, 0)
-  ctx.lineTo(-190, 56)
-  ctx.lineTo(-248, 56)
-  ctx.lineTo(-162, -32)
-  ctx.closePath()
-  ctx.fillStyle = '#FFFFFF'
-  ctx.fill()
-  ctx.lineWidth = 10
-  ctx.lineJoin = 'miter'
-  ctx.strokeStyle = xGrad
-  ctx.stroke()
-  ctx.restore()
-
-  const panGrad = ctx.createLinearGradient(-30, -100, 240, 12)
-  panGrad.addColorStop(0, '#1D4ED8')
-  panGrad.addColorStop(0.55, '#0284C7')
-  panGrad.addColorStop(1, '#38BDF8')
-  ctx.fillStyle = panGrad
-  ctx.font = 'italic 900 94px system-ui, -apple-system, sans-serif'
-  ctx.fillText('PAN', -16, -24)
-
-  const sionGrad = ctx.createLinearGradient(-72, 10, 235, 96)
-  sionGrad.addColorStop(0, '#1E3A8A')
-  sionGrad.addColorStop(0.5, '#1D4ED8')
-  sionGrad.addColorStop(1, '#0EA5E9')
-  ctx.fillStyle = sionGrad
-  ctx.font = 'italic 900 92px system-ui, -apple-system, sans-serif'
-  ctx.fillText('SION', -72, 62)
-
+  // Optional participant note pill tucked cleanly below the grid
   const noteText = opts.customLabel.trim().slice(0, 36)
-  const ruleY = noteText ? 116 : 104
   if (noteText) {
-    ctx.font = '700 17px system-ui, -apple-system, sans-serif'
-    const nw = Math.min(480, ctx.measureText(noteText).width + 32)
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.78)'
-    drawRoundedRect(ctx, -nw / 2, 74, nw, 28, 14)
+    ctx.save()
+    ctx.font = '800 20px system-ui, -apple-system, sans-serif'
+    const nw = Math.min(W - 140, ctx.measureText(noteText).width + 40)
+    const ny = slotsBottomY + 26
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.88)'
+    drawRoundedRect(ctx, W / 2 - nw / 2, ny - 18, nw, 36, 18)
     ctx.fill()
-    ctx.strokeStyle = 'rgba(147, 51, 234, 0.25)'
+    ctx.strokeStyle = 'rgba(147, 51, 234, 0.28)'
     ctx.lineWidth = 1.5
     ctx.stroke()
-    ctx.fillStyle = '#6B21A8'
+    ctx.fillStyle = '#581C87'
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
-    ctx.fillText(noteText, 0, 88)
+    ctx.fillText(noteText, W / 2, ny)
+    ctx.restore()
   }
-
-  ctx.textBaseline = 'middle'
-  ctx.strokeStyle = 'rgba(100, 116, 139, 0.55)'
-  ctx.lineWidth = 2
-  ctx.beginPath()
-  ctx.moveTo(-244, ruleY)
-  ctx.lineTo(-144, ruleY)
-  ctx.moveTo(144, ruleY)
-  ctx.lineTo(244, ruleY)
-  ctx.stroke()
-
-  ctx.fillStyle = '#1E3A8A'
-  ctx.font = '800 20px system-ui, -apple-system, sans-serif'
-  drawTrackedText(ctx, 'ANNUAL MEETING', 0, ruleY, 3.2)
-
-  ctx.fillStyle = '#334155'
-  ctx.font = '800 18.5px system-ui, -apple-system, sans-serif'
-  drawTrackedText(ctx, '2-3 JANUARI 2027  •  ASTON HOTEL JAMBI', 0, ruleY + 34, 1.4)
-
-  ctx.restore()
 }
 
-async function renderCustomTemplateFrame(
+async function renderImageTemplateFrame(
   canvas: HTMLCanvasElement,
   imgs: HTMLImageElement[],
   opts: PhotoboothOptions,
   tpl: PhotoboothTemplateItem
 ) {
-  const { W, H, slots, slotsBottomY } = getCanvasGeometry(opts.layout)
+  const { W, H, slots, slotsBottomY, slotRadius } = getCanvasGeometry(opts.layout)
   canvas.width = W
   canvas.height = H
   const ctx = canvas.getContext('2d')!
+  ctx.imageSmoothingEnabled = true
+  ctx.imageSmoothingQuality = 'high'
 
   const frameImg = await loadImageCORS(tpl.image_url)
   const borderStart = tpl.border_start || '#B51ED8'
   const borderEnd = tpl.border_end || '#38BDF8'
 
   if (tpl.kind === 'CUSTOM_OVERLAY') {
-    // White clean base behind transparent PNG slots
     ctx.fillStyle = '#FFFFFF'
     ctx.fillRect(0, 0, W, H)
 
-    // Draw participant photos in slots underneath the PNG overlay
+    // Draw participant photos tucked neatly behind the transparent frame windows
     slots.forEach((s, idx) => {
       const img = imgs[idx]
       if (!img) return
-      drawCoverImage(ctx, img, s.x, s.y, s.w, s.h, 20)
+      drawCoverImage(ctx, img, s.x, s.y, s.w, s.h, slotRadius)
     })
 
-    // Draw uploaded PNG frame on top
+    // Draw official or uploaded transparent PNG overlay cleanly on top
     ctx.drawImage(frameImg, 0, 0, W, H)
 
-    // Optional participant note pill cleanly tucked near bottom
     const noteText = opts.customLabel.trim().slice(0, 36)
     if (noteText) {
       ctx.save()
-      ctx.font = '700 20px system-ui, -apple-system, sans-serif'
-      const nw = Math.min(W - 100, ctx.measureText(noteText).width + 40)
-      const ny = H - 64
+      ctx.font = '800 18px system-ui, -apple-system, sans-serif'
+      const nw = Math.min(W - 84, ctx.measureText(noteText).width + 36)
+      const ny = slotsBottomY + 26
       ctx.fillStyle = 'rgba(255, 255, 255, 0.88)'
-      drawRoundedRect(ctx, W / 2 - nw / 2, ny - 20, nw, 40, 20)
+      drawRoundedRect(ctx, W / 2 - nw / 2, ny - 16, nw, 32, 16)
       ctx.fill()
-      ctx.fillStyle = '#2B0942'
+      ctx.strokeStyle = 'rgba(147, 51, 234, 0.28)'
+      ctx.lineWidth = 1.5
+      ctx.stroke()
+      ctx.fillStyle = '#581C87'
       ctx.textAlign = 'center'
       ctx.textBaseline = 'middle'
       ctx.fillText(noteText, W / 2, ny)
@@ -505,10 +349,9 @@ async function renderCustomTemplateFrame(
     return
   }
 
-  // CUSTOM_BG: uploaded image is the full backdrop; photo slots render cleanly on top
+  // CUSTOM_BG: uploaded image is full backdrop; rounded gradient-bordered slots render on top
   drawCoverImage(ctx, frameImg, 0, 0, W, H, 0)
 
-  const slotRadius = 26
   slots.forEach((s, idx) => {
     const img = imgs[idx]
     if (!img) return
@@ -579,12 +422,41 @@ export async function renderPhotoboothCanvas(
 ): Promise<void> {
   const needed = opts.layout === 'strip3' ? 3 : 4
   const imgs = await Promise.all(opts.imageUrls.slice(0, needed).map(loadImageCORS))
-  const tpl = opts.template || DEFAULT_PHOTOBOOTH_TEMPLATE
 
-  if (tpl.kind !== 'BUILTIN_XPANSION' && tpl.image_url) {
-    await renderCustomTemplateFrame(canvas, imgs, opts, tpl)
+  const fallback =
+    opts.layout === 'strip3'
+      ? DEFAULT_STRIP3_TEMPLATE
+      : opts.layout === 'strip4'
+        ? DEFAULT_STRIP4_TEMPLATE
+        : DEFAULT_GRID_TEMPLATE
+  const tpl = opts.template || fallback
+
+  // For Grid 2×2: use custom grid2x2/ALL image if uploaded, otherwise composite official XPANSION Grid 2×2
+  if (
+    opts.layout === 'grid2x2' &&
+    (tpl.kind === 'BUILTIN_XPANSION' ||
+      tpl.slug === 'xpansion_grid2x2' ||
+      tpl.slug === 'xpansion_strip3' ||
+      tpl.slug === 'xpansion_strip4')
+  ) {
+    await renderOfficialGrid2x2(canvas, imgs, opts, tpl)
     return
   }
 
-  renderOfficialXpansionFrame(canvas, imgs, opts, tpl)
+  // If official strip3/strip4 template is being previewed on the other strip layout, auto-use matching official PNG
+  if (tpl.slug === 'xpansion_strip3' && opts.layout === 'strip4') {
+    await renderImageTemplateFrame(canvas, imgs, opts, DEFAULT_STRIP4_TEMPLATE)
+    return
+  }
+  if (tpl.slug === 'xpansion_strip4' && opts.layout === 'strip3') {
+    await renderImageTemplateFrame(canvas, imgs, opts, DEFAULT_STRIP3_TEMPLATE)
+    return
+  }
+
+  if (tpl.image_url) {
+    await renderImageTemplateFrame(canvas, imgs, opts, tpl)
+    return
+  }
+
+  await renderOfficialGrid2x2(canvas, imgs, opts, tpl)
 }
