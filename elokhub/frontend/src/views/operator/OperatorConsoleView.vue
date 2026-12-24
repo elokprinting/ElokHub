@@ -271,8 +271,20 @@ const activeSessionLabel = computed(() => {
   return eventStore.timer.session_title || 'Sesi Acara'
 })
 
+const displayPreviewSlideNum = computed(() => {
+  const total = adminStore.activePPTSlides.length
+  if (!total) return 0
+  return Math.min(total, Math.max(1, previewSlideNum.value))
+})
+
+const displayActiveSlideNum = computed(() => {
+  const total = adminStore.activePPTSlides.length
+  if (!total) return 0
+  return Math.min(total, Math.max(1, activePPTSlideNum.value))
+})
+
 const currentPPTSlide = computed(() => {
-  return adminStore.activePPTSlides.find((s) => s.slide_number === activePPTSlideNum.value) || adminStore.activePPTSlides[0] || null
+  return adminStore.activePPTSlides.find((s) => s.slide_number === displayActiveSlideNum.value) || adminStore.activePPTSlides[0] || null
 })
 
 const activeBgPreset = computed(() => activeScreenState.value?.bg_preset || 'ROYAL_PURPLE')
@@ -1366,13 +1378,13 @@ onUnmounted(() => {
     <!-- =======================================================================
          4-PROJECTOR MULTI-SCREEN SWITCHER STRIP (P1 · P2 · P3 · P4)
          ======================================================================= -->
-    <div class="shrink-0 bg-white/95 border-b border-[#DCDFF2] px-2.5 py-1.5 grid grid-cols-2 lg:grid-cols-4 gap-1.5">
+    <div class="shrink-0 bg-white/95 border-b border-[#DCDFF2] px-2 py-1 grid grid-cols-2 lg:grid-cols-4 gap-1.5">
       <div
         v-for="proj in PROJECTOR_SLOTS"
         :key="proj.id"
         role="button"
         tabindex="0"
-        class="rounded-xl border-2 px-2 py-1.5 flex items-center justify-between gap-2 cursor-pointer transition-all"
+        class="rounded-xl border-2 px-2 py-1 flex items-center justify-between gap-2 cursor-pointer transition-all"
         :class="
           activeScreenId === proj.id
             ? proj.ringClass + ' shadow-xs'
@@ -1446,15 +1458,15 @@ onUnmounted(() => {
     <!-- =======================================================================
          TOP HALF: OBS STUDIO DUAL MONITORS (Preview | Transition | Program LIVE)
          ======================================================================= -->
-    <section class="flex-1 min-h-0 p-2 grid grid-cols-1 lg:grid-cols-12 gap-2 items-center">
+    <section class="flex-1 min-h-0 overflow-hidden p-2 grid grid-cols-1 lg:grid-cols-12 gap-2 items-stretch">
       <!-- LEFT MONITOR: PREVIEW -->
-      <div class="lg:col-span-5 h-full flex flex-col justify-center gap-1.5 bg-white rounded-xl border border-[#DCDFF2] p-2">
+      <div class="lg:col-span-5 h-full min-h-0 overflow-hidden flex flex-col gap-1.5 bg-white rounded-xl border border-[#DCDFF2] p-2">
         <div class="flex items-center justify-between px-1 shrink-0 gap-1">
           <span class="font-extrabold text-[11px] uppercase tracking-wider text-[#661190] flex items-center gap-1.5 truncate">
             <span class="px-1.5 py-0.5 rounded font-black text-[9px]" :class="activeScreenMeta.badgeClass">{{ activeScreenMeta.code }}</span>
             <span class="truncate">Preview · {{ previewModeLabel }}</span>
           </span>
-          <div class="flex items-center gap-1">
+          <div class="flex items-center gap-1 shrink-0">
             <button
               type="button"
               :disabled="!adminStore.activePPTSlides.length"
@@ -1464,7 +1476,7 @@ onUnmounted(() => {
               <PhCaretLeft weight="bold" class="w-3.5 h-3.5" />
             </button>
             <span class="px-2 py-0.5 rounded bg-[#F4F2FA] border border-[#DCDFF2] font-extrabold text-[10px] tabular-nums text-[#661190]">
-              Slide {{ adminStore.activePPTSlides.length ? `${previewSlideNum}/${adminStore.activePPTSlides.length}` : '0/0' }}
+              Slide {{ adminStore.activePPTSlides.length ? `${displayPreviewSlideNum}/${adminStore.activePPTSlides.length}` : '0/0' }}
             </span>
             <button
               type="button"
@@ -1476,13 +1488,17 @@ onUnmounted(() => {
             </button>
           </div>
         </div>
-        <div class="flex-1 min-h-0 flex items-center justify-center">
-          <div class="w-full max-w-[460px]">
+        <div
+          class="flex-1 min-h-[180px] lg:min-h-0 w-full flex items-center justify-center overflow-hidden"
+          style="container-type: size"
+        >
+          <div style="width: min(100cqw, calc(100cqh * 16 / 9)); height: min(100cqh, calc(100cqw * 9 / 16))">
             <StageMonitorPreview
+              class="w-full h-full"
               :mode="previewMode"
               :mode-label="previewModeLabel"
               :slide="previewPPTSlide"
-              :slide-num="previewSlideNum"
+              :slide-num="displayPreviewSlideNum"
               :total-slides="adminStore.activePPTSlides.length"
               :deck-title="adminStore.activePPTDeck?.title"
               :active-session-label="activeSessionLabel"
@@ -1503,7 +1519,7 @@ onUnmounted(() => {
               :launch-kicker="launchForm.kicker"
               :launch-step="previewLaunchStep"
               :launch-title="launchForm.title"
-              :launch-logo-u-r-l="eventStore.stage?.launch_logo_url"
+              :launch-logo-u-r-l="activeScreenState?.launch_logo_url"
               :custom-badge="customSlideBadge"
               :custom-title="customSlideTitle"
               :custom-subtitle="customSlideSubtitle"
@@ -1517,10 +1533,10 @@ onUnmounted(() => {
       </div>
 
       <!-- CENTER TRANSITION BRIDGE (Authentic OBS Center Controls) -->
-      <div class="lg:col-span-2 flex lg:flex-col items-center justify-center gap-1.5 px-1">
+      <div class="lg:col-span-2 h-full min-h-0 overflow-y-auto flex lg:flex-col items-center justify-center gap-1.5 px-1">
         <button
           type="button"
-          class="w-full py-2.5 px-2.5 rounded-xl elok-purple-grad text-white font-extrabold text-xs flex items-center justify-center gap-1.5 shadow-md active:scale-95 transition-all"
+          class="w-full py-2 px-2.5 rounded-xl elok-purple-grad text-white font-extrabold text-xs flex items-center justify-center gap-1.5 shadow-md active:scale-95 transition-all"
           @click="transitionToProgram(false)"
         >
           <PhArrowsLeftRight weight="bold" class="w-4 h-4 shrink-0" />
@@ -1529,7 +1545,7 @@ onUnmounted(() => {
 
         <button
           type="button"
-          class="w-full py-2 px-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-[#0A0D14] font-extrabold text-[11px] flex items-center justify-center gap-1 shadow-xs active:scale-95 transition-all"
+          class="w-full py-1.5 px-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-[#0A0D14] font-extrabold text-[11px] flex items-center justify-center gap-1 shadow-xs active:scale-95 transition-all"
           title="Kirim tampilan Preview serentak ke semua 4 proyektor (P1–P4)"
           @click="transitionToProgram(true)"
         >
@@ -1568,14 +1584,14 @@ onUnmounted(() => {
       </div>
 
       <!-- RIGHT MONITOR: PROGRAM (LIVE ON ACTIVE PROJECTOR) -->
-      <div class="lg:col-span-5 h-full flex flex-col justify-center gap-1.5 bg-white rounded-xl border border-[#DCDFF2] p-2">
+      <div class="lg:col-span-5 h-full min-h-0 overflow-hidden flex flex-col gap-1.5 bg-white rounded-xl border border-[#DCDFF2] p-2">
         <div class="flex items-center justify-between px-1 shrink-0 gap-1">
           <span class="font-extrabold text-[11px] uppercase tracking-wider flex items-center gap-1.5 truncate">
             <span class="px-1.5 py-0.5 rounded font-black text-[9px]" :class="activeScreenMeta.badgeClass">{{ activeScreenMeta.code }}</span>
             <span class="w-2 h-2 rounded-full shrink-0" :class="isActiveScreenBlackout ? 'bg-zinc-500' : 'bg-rose-500 animate-pulse'"></span>
             <span class="truncate">{{ isActiveScreenBlackout ? 'BLACKOUT' : `Program · ${stageModeLabel}` }}</span>
           </span>
-          <div class="flex items-center gap-1">
+          <div class="flex items-center gap-1 shrink-0">
             <button
               type="button"
               :disabled="!adminStore.activePPTSlides.length"
@@ -1585,7 +1601,7 @@ onUnmounted(() => {
               <PhCaretLeft weight="bold" class="w-3.5 h-3.5" />
             </button>
             <span class="px-2 py-0.5 rounded bg-rose-50 border border-rose-200 font-extrabold text-[10px] tabular-nums text-rose-700">
-              LIVE {{ adminStore.activePPTSlides.length ? `${activePPTSlideNum}/${adminStore.activePPTSlides.length}` : '' }}
+              LIVE {{ adminStore.activePPTSlides.length ? `${displayActiveSlideNum}/${adminStore.activePPTSlides.length}` : '' }}
             </span>
             <button
               type="button"
@@ -1597,16 +1613,20 @@ onUnmounted(() => {
             </button>
           </div>
         </div>
-        <div class="flex-1 min-h-0 flex items-center justify-center">
-          <div class="w-full max-w-[460px]">
+        <div
+          class="flex-1 min-h-[180px] lg:min-h-0 w-full flex items-center justify-center overflow-hidden"
+          style="container-type: size"
+        >
+          <div style="width: min(100cqw, calc(100cqh * 16 / 9)); height: min(100cqh, calc(100cqw * 9 / 16))">
             <StageMonitorPreview
+              class="w-full h-full"
               :is-program="true"
               :blackout="isActiveScreenBlackout"
               :projector-badge="`${activeScreenMeta.code} · ${getScreenLabel(activeScreenId)}`"
               :mode="stageMode"
               :mode-label="stageModeLabel"
               :slide="currentPPTSlide"
-              :slide-num="activePPTSlideNum"
+              :slide-num="displayActiveSlideNum"
               :total-slides="adminStore.activePPTSlides.length"
               :deck-title="adminStore.activePPTDeck?.title"
               :active-session-label="activeSessionLabel"
@@ -1644,7 +1664,7 @@ onUnmounted(() => {
     <!-- =======================================================================
          BOTTOM HALF: 4 OBS STUDIO DOCKS (Scenes | Sources | Audio Mixer | Controls)
          ======================================================================= -->
-    <section class="lg:h-[44%] min-h-[280px] shrink-0 px-2 pb-2 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-2">
+    <section class="lg:h-[43%] lg:min-h-[250px] shrink-0 px-2 pb-2 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-2">
       <!-- DOCK 1: SCENES (With Per-Projector Live Assignment Badges P1..P4) -->
       <div class="lg:col-span-2 bg-white rounded-xl border border-[#DCDFF2] flex flex-col min-h-0 overflow-hidden">
         <div class="px-2.5 py-1.5 border-b border-[#DCDFF2] flex items-center justify-between gap-1 shrink-0">
