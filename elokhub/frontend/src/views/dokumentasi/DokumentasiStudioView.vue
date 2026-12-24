@@ -1372,7 +1372,7 @@ onUnmounted(() => {
                 <option value="ALL">Semua (Strip 3, Strip 4 &amp; Grid 2×2)</option>
                 <option value="strip3">Khusus Strip 3 Foto (666×2000)</option>
                 <option value="strip4">Khusus Strip 4 Foto (666×2000)</option>
-                <option value="grid2x2">Khusus Grid 2×2 (1200×1500)</option>
+                <option value="grid2x2">Khusus Grid 2×2 (1333×2000)</option>
               </select>
             </div>
           </div>

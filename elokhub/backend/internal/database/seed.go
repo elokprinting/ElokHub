@@ -567,22 +567,8 @@ func migrateBallroomSeatDefault(db *sql.DB) error {
 }
 
 func seedPhotoboothTemplates(db *sql.DB) error {
-	// One-time upgrade: replace legacy vector-only xpansion_official row with the 2 official PNG templates.
+	// One-time upgrade: replace legacy vector-only xpansion_official row with the 3 official PNG templates.
 	_, _ = db.Exec(`DELETE FROM photobooth_templates WHERE slug = 'xpansion_official'`)
-
-	var count int
-	if err := db.QueryRow(`SELECT COUNT(*) FROM photobooth_templates`).Scan(&count); err != nil {
-		return err
-	}
-	if count > 0 {
-		// Ensure both official PNG templates exist if table only had custom entries or partial seed
-		var hasStrip3, hasStrip4 int
-		_ = db.QueryRow(`SELECT COUNT(*) FROM photobooth_templates WHERE slug = 'xpansion_strip3'`).Scan(&hasStrip3)
-		_ = db.QueryRow(`SELECT COUNT(*) FROM photobooth_templates WHERE slug = 'xpansion_strip4'`).Scan(&hasStrip4)
-		if hasStrip3 > 0 || hasStrip4 > 0 {
-			return nil
-		}
-	}
 
 	templates := []struct {
 		slug, name, subtitle, kind, scope, imgURL string
@@ -608,9 +594,28 @@ func seedPhotoboothTemplates(db *sql.DB) error {
 			isDef:     0,
 			sortOrder: 2,
 		},
+		{
+			slug:      "xpansion_grid2x2",
+			name:      "Xpansion 2027 — Grid 2×2",
+			subtitle:  "Bingkai Resmi ASTON Jambi (Grid 4 Foto)",
+			kind:      "CUSTOM_OVERLAY",
+			scope:     "grid2x2",
+			imgURL:    "/photobooth/xpansion-grid2x2.png",
+			isDef:     0,
+			sortOrder: 3,
+		},
 	}
 
+	// Only seed each official template once (tracked via event_settings marker so committee deletions are respected).
 	for _, t := range templates {
+		markerKey := "photobooth_seeded_" + t.slug
+		res, err := db.Exec(`INSERT OR IGNORE INTO event_settings (key, value) VALUES (?, 'true')`, markerKey)
+		if err != nil {
+			return fmt.Errorf("mark photobooth seed %s: %w", t.slug, err)
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			continue
+		}
 		if _, err := db.Exec(`
 			INSERT OR IGNORE INTO photobooth_templates (slug, name, subtitle, kind, layout_scope, image_url, border_start, border_end, is_active, is_default, sort_order)
 			VALUES (?, ?, ?, ?, ?, ?, '#B51ED8', '#38BDF8', 1, ?, ?)`,

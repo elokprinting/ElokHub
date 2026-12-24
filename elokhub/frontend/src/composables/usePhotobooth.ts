@@ -12,6 +12,7 @@ export interface PhotoboothOptions {
 
 export const OFFICIAL_STRIP3_URL = '/photobooth/xpansion-strip3.png'
 export const OFFICIAL_STRIP4_URL = '/photobooth/xpansion-strip4.png'
+export const OFFICIAL_GRID2X2_URL = '/photobooth/xpansion-grid2x2.png'
 
 export const DEFAULT_STRIP3_TEMPLATE: PhotoboothTemplateItem = {
   id: 0,
@@ -48,9 +49,9 @@ export const DEFAULT_GRID_TEMPLATE: PhotoboothTemplateItem = {
   slug: 'xpansion_grid2x2',
   name: 'Xpansion 2027 — Grid 2×2',
   subtitle: 'Bingkai Resmi ASTON Jambi (Grid 4 Foto)',
-  kind: 'BUILTIN_XPANSION',
+  kind: 'CUSTOM_OVERLAY',
   layout_scope: 'grid2x2',
-  image_url: OFFICIAL_STRIP3_URL,
+  image_url: OFFICIAL_GRID2X2_URL,
   border_start: '#B51ED8',
   border_end: '#38BDF8',
   is_active: true,
@@ -123,8 +124,10 @@ function drawCoverImage(
   ctx.restore()
 }
 
-// Exact pixel geometry calibrated to the 666×2000 official Strip 3 & Strip 4 PNGs
-// and 1200×1500 Grid 2×2 layout.
+// Exact pixel geometry calibrated to the 3 official XPANSION 2027 PNG frames:
+// - Strip 3  : 666×2000
+// - Strip 4  : 666×2000
+// - Grid 2×2 : 1333×2000
 function getCanvasGeometry(layout: PhotoboothLayout) {
   if (layout === 'strip3') {
     // Official Strip 3 (666×2000): border bands x=52..60 & 608..615, y=152..576, 609..1033, 1064..1490
@@ -157,143 +160,20 @@ function getCanvasGeometry(layout: PhotoboothLayout) {
       slotsBottomY: 1574,
     }
   }
-  // Grid 2×2 (1200×1500)
-  const W = 1200
-  const H = 1500
-  const padX = 64
-  const startY = 178
-  const gap = 28
-  const slotW = (W - padX * 2 - gap) / 2
-  const slotH = 408
-  const slots = [
-    { x: padX, y: startY, w: slotW, h: slotH },
-    { x: padX + slotW + gap, y: startY, w: slotW, h: slotH },
-    { x: padX, y: startY + slotH + gap, w: slotW, h: slotH },
-    { x: padX + slotW + gap, y: startY + slotH + gap, w: slotW, h: slotH },
-  ]
+  // Official Grid 2×2 (1333×2000):
+  // border bands x=33..43..649..657 & 675..685..1292..1300; y=430..439..857..866 & 907..917..1332..1342
   return {
     isGrid: true,
-    W,
-    H,
-    slotRadius: 26,
-    slots,
-    slotsBottomY: startY + 2 * slotH + gap,
-  }
-}
-
-async function renderOfficialGrid2x2(
-  canvas: HTMLCanvasElement,
-  imgs: HTMLImageElement[],
-  opts: PhotoboothOptions,
-  tpl: PhotoboothTemplateItem
-) {
-  const { W, H, slots, slotsBottomY, slotRadius } = getCanvasGeometry('grid2x2')
-  const borderStart = tpl.border_start || '#B51ED8'
-  const borderEnd = tpl.border_end || '#38BDF8'
-
-  canvas.width = W
-  canvas.height = H
-  const ctx = canvas.getContext('2d')!
-  ctx.imageSmoothingEnabled = true
-  ctx.imageSmoothingQuality = 'high'
-
-  // Matching soft lavender -> sky-blue pastel gradient backdrop
-  const baseGrad = ctx.createLinearGradient(0, 0, W, H)
-  baseGrad.addColorStop(0, '#EFE0FF')
-  baseGrad.addColorStop(0.28, '#F6F4FF')
-  baseGrad.addColorStop(0.55, '#ECF6FF')
-  baseGrad.addColorStop(0.82, '#D7ECFF')
-  baseGrad.addColorStop(1, '#E3D5FF')
-  ctx.fillStyle = baseGrad
-  ctx.fillRect(0, 0, W, H)
-
-  // Composite real official header logos & bottom XPANSION 2027 artwork from official PNG
-  try {
-    const refImg = await loadImageCORS(OFFICIAL_STRIP3_URL)
-    // Top official partner header crop (y=0..142) centered cleanly
-    const hdrCropH = 142
-    const hdrDrawH = 152
-    const hdrDrawW = (refImg.width / hdrCropH) * hdrDrawH
-    ctx.drawImage(
-      refImg,
-      0,
-      0,
-      refImg.width,
-      hdrCropH,
-      (W - hdrDrawW) / 2,
-      10,
-      hdrDrawW,
-      hdrDrawH
-    )
-
-    // Bottom official XPANSION 2027 footer artwork crop (y=1510..2000)
-    const ftrCropY = 1510
-    const ftrCropH = refImg.height - ftrCropY
-    const availH = H - slotsBottomY - 12
-    const ftrDrawH = Math.min(availH, 452)
-    const ftrDrawW = (refImg.width / ftrCropH) * ftrDrawH
-    ctx.drawImage(
-      refImg,
-      0,
-      ftrCropY,
-      refImg.width,
-      ftrCropH,
-      (W - ftrDrawW) / 2,
-      slotsBottomY + (H - slotsBottomY - ftrDrawH) / 2,
-      ftrDrawW,
-      ftrDrawH
-    )
-  } catch {
-    // fallback minimal title if official asset unreachable
-    ctx.fillStyle = '#4C1D95'
-    ctx.textAlign = 'center'
-    ctx.font = '900 32px system-ui, -apple-system, sans-serif'
-    ctx.fillText('ELOK 2027 · XPANSION', W / 2, 92)
-  }
-
-  // Draw 4 rounded photo slots with official purple -> sky-blue gradient border
-  slots.forEach((s, idx) => {
-    const img = imgs[idx]
-    if (!img) return
-    ctx.save()
-    ctx.shadowColor = 'rgba(88, 28, 135, 0.14)'
-    ctx.shadowBlur = 18
-    ctx.shadowOffsetY = 6
-    ctx.fillStyle = '#FFFFFF'
-    drawRoundedRect(ctx, s.x, s.y, s.w, s.h, slotRadius)
-    ctx.fill()
-    ctx.restore()
-
-    drawCoverImage(ctx, img, s.x, s.y, s.w, s.h, slotRadius)
-
-    const borderGrad = ctx.createLinearGradient(s.x, s.y, s.x + s.w, s.y)
-    borderGrad.addColorStop(0, borderStart)
-    borderGrad.addColorStop(0.5, '#7C3AED')
-    borderGrad.addColorStop(1, borderEnd)
-    ctx.strokeStyle = borderGrad
-    ctx.lineWidth = 7
-    drawRoundedRect(ctx, s.x, s.y, s.w, s.h, slotRadius)
-    ctx.stroke()
-  })
-
-  // Optional participant note pill tucked cleanly below the grid
-  const noteText = opts.customLabel.trim().slice(0, 36)
-  if (noteText) {
-    ctx.save()
-    ctx.font = '800 20px system-ui, -apple-system, sans-serif'
-    const nw = Math.min(W - 140, ctx.measureText(noteText).width + 40)
-    const ny = slotsBottomY + 26
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.88)'
-    drawRoundedRect(ctx, W / 2 - nw / 2, ny - 18, nw, 36, 18)
-    ctx.fill()
-    ctx.strokeStyle = 'rgba(147, 51, 234, 0.28)'
-    ctx.lineWidth = 1.5
-    ctx.stroke()
-    ctx.fillStyle = '#581C87'
-    ctx.textAlign = 'center'
-    ctx.textBaseline = 'middle'
-    ctx.fillText(noteText, W / 2, ny)
-    ctx.restore()
+    W: 1333,
+    H: 2000,
+    slotRadius: 34,
+    slots: [
+      { x: 38, y: 434, w: 616, h: 428 },
+      { x: 680, y: 434, w: 616, h: 428 },
+      { x: 38, y: 911, w: 616, h: 427 },
+      { x: 680, y: 911, w: 616, h: 427 },
+    ],
+    slotsBottomY: 1338,
   }
 }
 
@@ -303,7 +183,7 @@ async function renderImageTemplateFrame(
   opts: PhotoboothOptions,
   tpl: PhotoboothTemplateItem
 ) {
-  const { W, H, slots, slotsBottomY, slotRadius } = getCanvasGeometry(opts.layout)
+  const { isGrid, W, H, slots, slotsBottomY, slotRadius } = getCanvasGeometry(opts.layout)
   canvas.width = W
   canvas.height = H
   const ctx = canvas.getContext('2d')!
@@ -318,7 +198,7 @@ async function renderImageTemplateFrame(
     ctx.fillStyle = '#FFFFFF'
     ctx.fillRect(0, 0, W, H)
 
-    // Draw participant photos tucked neatly behind the transparent frame windows
+    // Draw participant photos tucked cleanly behind the transparent frame windows
     slots.forEach((s, idx) => {
       const img = imgs[idx]
       if (!img) return
@@ -331,14 +211,16 @@ async function renderImageTemplateFrame(
     const noteText = opts.customLabel.trim().slice(0, 36)
     if (noteText) {
       ctx.save()
-      ctx.font = '800 18px system-ui, -apple-system, sans-serif'
-      const nw = Math.min(W - 84, ctx.measureText(noteText).width + 36)
-      const ny = slotsBottomY + 26
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.88)'
-      drawRoundedRect(ctx, W / 2 - nw / 2, ny - 16, nw, 32, 16)
+      const fontSize = isGrid ? 28 : 18
+      const pillH = isGrid ? 48 : 32
+      ctx.font = `800 ${fontSize}px system-ui, -apple-system, sans-serif`
+      const nw = Math.min(W - 96, ctx.measureText(noteText).width + (isGrid ? 52 : 36))
+      const ny = slotsBottomY + (isGrid ? 44 : 26)
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.9)'
+      drawRoundedRect(ctx, W / 2 - nw / 2, ny - pillH / 2, nw, pillH, pillH / 2)
       ctx.fill()
       ctx.strokeStyle = 'rgba(147, 51, 234, 0.28)'
-      ctx.lineWidth = 1.5
+      ctx.lineWidth = isGrid ? 2 : 1.5
       ctx.stroke()
       ctx.fillStyle = '#581C87'
       ctx.textAlign = 'center'
@@ -370,7 +252,7 @@ async function renderImageTemplateFrame(
     borderGrad.addColorStop(0, borderStart)
     borderGrad.addColorStop(1, borderEnd)
     ctx.strokeStyle = borderGrad
-    ctx.lineWidth = 6
+    ctx.lineWidth = isGrid ? 8 : 6
     drawRoundedRect(ctx, s.x, s.y, s.w, s.h, slotRadius)
     ctx.stroke()
   })
@@ -379,10 +261,10 @@ async function renderImageTemplateFrame(
   if (noteText) {
     const ny = slotsBottomY + (H - slotsBottomY) / 2
     ctx.save()
-    ctx.font = '800 22px system-ui, -apple-system, sans-serif'
+    ctx.font = `800 ${isGrid ? 28 : 22}px system-ui, -apple-system, sans-serif`
     const nw = Math.min(W - 100, ctx.measureText(noteText).width + 44)
     ctx.fillStyle = 'rgba(255, 255, 255, 0.88)'
-    drawRoundedRect(ctx, W / 2 - nw / 2, ny - 22, nw, 44, 22)
+    drawRoundedRect(ctx, W / 2 - nw / 2, ny - 24, nw, 48, 24)
     ctx.fill()
     ctx.fillStyle = '#2B0942'
     ctx.textAlign = 'center'
@@ -423,40 +305,26 @@ export async function renderPhotoboothCanvas(
   const needed = opts.layout === 'strip3' ? 3 : 4
   const imgs = await Promise.all(opts.imageUrls.slice(0, needed).map(loadImageCORS))
 
-  const fallback =
+  const officialForLayout =
     opts.layout === 'strip3'
       ? DEFAULT_STRIP3_TEMPLATE
       : opts.layout === 'strip4'
         ? DEFAULT_STRIP4_TEMPLATE
         : DEFAULT_GRID_TEMPLATE
-  const tpl = opts.template || fallback
 
-  // For Grid 2×2: use custom grid2x2/ALL image if uploaded, otherwise composite official XPANSION Grid 2×2
+  let tpl = opts.template || officialForLayout
+
+  // When previewing an official XPANSION template under another layout tab, automatically use its matching official PNG
   if (
-    opts.layout === 'grid2x2' &&
-    (tpl.kind === 'BUILTIN_XPANSION' ||
-      tpl.slug === 'xpansion_grid2x2' ||
-      tpl.slug === 'xpansion_strip3' ||
-      tpl.slug === 'xpansion_strip4')
+    (tpl.slug === 'xpansion_strip3' || tpl.slug === 'xpansion_strip4' || tpl.slug === 'xpansion_grid2x2') &&
+    tpl.layout_scope !== opts.layout
   ) {
-    await renderOfficialGrid2x2(canvas, imgs, opts, tpl)
-    return
+    tpl = officialForLayout
   }
 
-  // If official strip3/strip4 template is being previewed on the other strip layout, auto-use matching official PNG
-  if (tpl.slug === 'xpansion_strip3' && opts.layout === 'strip4') {
-    await renderImageTemplateFrame(canvas, imgs, opts, DEFAULT_STRIP4_TEMPLATE)
-    return
-  }
-  if (tpl.slug === 'xpansion_strip4' && opts.layout === 'strip3') {
-    await renderImageTemplateFrame(canvas, imgs, opts, DEFAULT_STRIP3_TEMPLATE)
-    return
+  if (!tpl.image_url) {
+    tpl = officialForLayout
   }
 
-  if (tpl.image_url) {
-    await renderImageTemplateFrame(canvas, imgs, opts, tpl)
-    return
-  }
-
-  await renderOfficialGrid2x2(canvas, imgs, opts, tpl)
+  await renderImageTemplateFrame(canvas, imgs, opts, tpl)
 }

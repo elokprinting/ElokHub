@@ -90,7 +90,7 @@ const availableBoothTemplates = computed<PhotoboothTemplateItem[]>(() => {
   const raw =
     eventStore.photoboothTemplates.length > 0
       ? eventStore.photoboothTemplates
-      : [DEFAULT_STRIP3_TEMPLATE, DEFAULT_STRIP4_TEMPLATE]
+      : [DEFAULT_STRIP3_TEMPLATE, DEFAULT_STRIP4_TEMPLATE, DEFAULT_GRID_TEMPLATE]
   const active = raw.filter((t) => t.is_active)
   const matching = active.filter((t) => t.layout_scope === 'ALL' || t.layout_scope === pbLayout.value)
   if (matching.length > 0) return matching
