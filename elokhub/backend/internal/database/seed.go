@@ -48,6 +48,9 @@ func SeedInitialData(db *sql.DB) error {
 	if err := seedPhotoboothTemplates(db); err != nil {
 		return err
 	}
+	if err := seedAudioTracks(db); err != nil {
+		return err
+	}
 	return nil
 }
 
@@ -622,6 +625,116 @@ func seedPhotoboothTemplates(db *sql.DB) error {
 			t.slug, t.name, t.subtitle, t.kind, t.scope, t.imgURL, t.isDef, t.sortOrder,
 		); err != nil {
 			return fmt.Errorf("seed photobooth template %s: %w", t.slug, err)
+		}
+	}
+	return nil
+}
+
+func seedAudioTracks(db *sql.DB) error {
+	tracks := []struct {
+		slug, title, channel, category, fileURL, origName, hotkey string
+		fileSize                                                  int64
+		durationSec                                               float64
+		loopInt                                                   int
+	}{
+		{
+			slug:        "elok_anthem_sambutan",
+			title:       "ELOK ANTHEM - SAMBUTAN",
+			channel:     "BGM",
+			category:    "Registrasi",
+			fileURL:     "/audio/elok-anthem-sambutan.mp3",
+			origName:    "ELOK ANTHEM - SAMBUTAN.mp3",
+			hotkey:      "1",
+			fileSize:    4980985,
+			durationSec: 213.0,
+			loopInt:     1,
+		},
+		{
+			slug:        "elok_anthem_dine_coffee",
+			title:       "ELOK ANTHEM - DINE & COFFEE BREAK",
+			channel:     "BGM",
+			category:    "Coffee Break",
+			fileURL:     "/audio/elok-anthem-dine-coffee-break.mp3",
+			origName:    "ELOK ANTHEM - DINE & COFFEE BREAK.mp3",
+			hotkey:      "2",
+			fileSize:    4586624,
+			durationSec: 196.0,
+			loopInt:     1,
+		},
+		{
+			slug:        "elok_anthem_ice_break_foto",
+			title:       "ELOK ANTHEM - ICE BREAK, ENJOY, FOTO BARENG",
+			channel:     "BGM",
+			category:    "Latar",
+			fileURL:     "/audio/elok-anthem-ice-break-foto.mp3",
+			origName:    "ELOK ANTHEM - ICE BREAK, ENJOY, FOTO BARENG.mp3",
+			hotkey:      "3",
+			fileSize:    5281367,
+			durationSec: 221.0,
+			loopInt:     1,
+		},
+		{
+			slug:        "elok_anthem_awarding",
+			title:       "ELOK ANTHEM - AWARDING",
+			channel:     "BGM",
+			category:    "Awarding",
+			fileURL:     "/audio/elok-anthem-awarding.mp3",
+			origName:    "ELOK ANTHEM - AWARDING.mp3",
+			hotkey:      "4",
+			fileSize:    4728104,
+			durationSec: 207.0,
+			loopInt:     1,
+		},
+		{
+			slug:        "elok_dan_indonesia",
+			title:       "Elok dan Indonesia",
+			channel:     "BGM",
+			category:    "Launching",
+			fileURL:     "/audio/elok-dan-indonesia.mp3",
+			origName:    "Elok dan Indonesia.mp3",
+			hotkey:      "5",
+			fileSize:    2341868,
+			durationSec: 150.0,
+			loopInt:     0,
+		},
+		{
+			slug:        "elok_untuk_indonesia",
+			title:       "Elok untuk Indonesia",
+			channel:     "BGM",
+			category:    "Launching",
+			fileURL:     "/audio/elok-untuk-indonesia.mp3",
+			origName:    "Elok untuk Indonesia.mp3",
+			hotkey:      "6",
+			fileSize:    2992748,
+			durationSec: 191.0,
+			loopInt:     0,
+		},
+	}
+
+	for _, tr := range tracks {
+		markerKey := "audio_seeded_" + tr.slug
+		res, err := db.Exec(`INSERT OR IGNORE INTO event_settings (key, value) VALUES (?, 'true')`, markerKey)
+		if err != nil {
+			return fmt.Errorf("mark audio seed %s: %w", tr.slug, err)
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			continue
+		}
+		var exists int
+		_ = db.QueryRow(`SELECT COUNT(*) FROM audio_tracks WHERE file_url = ?`, tr.fileURL).Scan(&exists)
+		if exists > 0 {
+			continue
+		}
+		if _, err := db.Exec(`
+			INSERT INTO audio_tracks (
+				title, channel, category, file_url, original_name, mime_type, file_size,
+				duration_sec, trim_start_sec, trim_end_sec, default_vol, fade_in_sec, fade_out_sec,
+				loop_enabled, playback_rate, hotkey
+			) VALUES (?, ?, ?, ?, ?, 'audio/mpeg', ?, ?, 0, ?, 0.85, 1.5, 2.0, ?, 1.0, ?)`,
+			tr.title, tr.channel, tr.category, tr.fileURL, tr.origName, tr.fileSize,
+			tr.durationSec, tr.durationSec, tr.loopInt, tr.hotkey,
+		); err != nil {
+			return fmt.Errorf("seed audio track %s: %w", tr.slug, err)
 		}
 	}
 	return nil

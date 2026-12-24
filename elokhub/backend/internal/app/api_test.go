@@ -1335,8 +1335,8 @@ func TestAudioTracksCRUDUploadValidationAndCue(t *testing.T) {
 		t.Fatalf("list audio tracks failed: %d", code)
 	}
 	tracks := listRes["data"].([]interface{})
-	if len(tracks) != 1 {
-		t.Fatalf("expected 1 audio track, got %d", len(tracks))
+	if len(tracks) != 7 {
+		t.Fatalf("expected 7 audio tracks (6 seeded + 1 uploaded), got %d", len(tracks))
 	}
 	tr := tracks[0].(map[string]interface{})
 	if tr["title"] != "Awarding Reff Cut" || tr["trim_start_sec"].(float64) != 30.0 || tr["trim_end_sec"].(float64) != 75.0 {
