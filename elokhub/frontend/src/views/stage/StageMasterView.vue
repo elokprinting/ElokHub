@@ -302,7 +302,7 @@ onUnmounted(() => {
           >
             <div class="text-left pr-5 border-r border-[#F5CB5C]/30">
               <div class="text-[11px] uppercase tracking-[0.2em] text-[#B6C0EA]">Presensi 07.30 · Pembukaan</div>
-              <div class="font-ppt-num gold-metallic-shimmer text-2xl md:text-3xl font-extrabold">08.10 WIB</div>
+              <div class="font-ppt-num gold-metallic-shimmer text-2xl md:text-3xl font-extrabold">08.05 WIB</div>
             </div>
             <div class="text-left flex items-center gap-2.5">
               <PhUsers weight="duotone" class="w-6 h-6 text-[#F5CB5C]" />

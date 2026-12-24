@@ -79,13 +79,13 @@ const activeDenahMeta = computed(() => {
       return {
         kicker: 'LANTAI 5 · KHUSUS PEREMPUAN',
         title: 'Lantai Kamar Putri',
-        sub: venueData.value?.room_revealed ? 'Kamar 01–08 · Ketuk kamar untuk melihat detail' : 'Denah Kamar Putri · Pembagian dibuka 16.50 WIB',
+        sub: venueData.value?.room_revealed ? 'Kamar 01–08 · Ketuk kamar untuk melihat detail' : 'Denah Kamar Putri · Pembagian dibuka 17.05 WIB',
       }
     }
     return {
       kicker: 'LANTAI 4 · KHUSUS LAKI-LAKI',
       title: 'Lantai Kamar Putra',
-      sub: venueData.value?.room_revealed ? 'Kamar 09–16 · Ketuk kamar untuk melihat detail' : 'Denah Kamar Putra · Pembagian dibuka 16.50 WIB',
+      sub: venueData.value?.room_revealed ? 'Kamar 09–16 · Ketuk kamar untuk melihat detail' : 'Denah Kamar Putra · Pembagian dibuka 17.05 WIB',
     }
   }
   return {
@@ -120,7 +120,7 @@ function backToBuilding() {
 const checkinEnabled = computed(() => eventStore.info?.checkin_enabled !== false)
 const activeSession = computed(() => eventStore.info?.active_checkin_session || 'MORNING')
 const activeSessionLabel = computed(() =>
-  activeSession.value === 'NIGHT' ? 'Sesi Malam (20.00 WIB)' : 'Sesi Pagi (07.30 WIB)'
+  activeSession.value === 'NIGHT' ? 'Sesi Malam (19.55 WIB)' : 'Sesi Pagi (07.30 WIB)'
 )
 
 // --- Dynamic attendance QR -------------------------------------------------

@@ -1464,9 +1464,9 @@ func (h *Handler) AdminDownloadTemplateXLSX(c *fiber.Ctx) error {
 		fn = "template_rundown_elokhub.xlsx"
 		rows = [][]string{
 			{"Hari", "Jam Mulai", "Jam Selesai", "Durasi (Menit)", "Judul Kegiatan", "Judul Publik", "PIC", "Dress Code"},
-			{"Sabtu, 2 Januari 2027", "07.30", "08.00", "30", "Kedatangan & Presensi Peserta", "Kedatangan & Presensi", "Panitia", "Kemeja Elok Corp"},
-			{"Sabtu, 2 Januari 2027", "08.00", "08.20", "20", "Pembukaan & Sambutan", "Pembukaan Acara", "MC", "Kemeja Elok Corp"},
-			{"Sabtu, 2 Januari 2027", "13.00", "13.15", "15", "Grand Launching", "Grand Launching", "Operator", "Kemeja Elok Corp"},
+			{"Sabtu, 2 Januari 2027", "07.30", "08.00", "30", "Presensi GajiHub dan pembagian ATK", "Presensi GajiHub & Pembagian ATK", "Adinda", "Kemeja Elok Corp"},
+			{"Sabtu, 2 Januari 2027", "08.05", "08.25", "20", "Pembukaan, Indonesia Raya, Jingle & PVMV", "Pembukaan Formal", "Tri / Dea / Dicka", "Kemeja Elok Corp"},
+			{"Sabtu, 2 Januari 2027", "11.50", "12.10", "20", "Peluncuran Elok Expansion", "Peluncuran Elok Expansion", "Melisa / Zidhan", "Kemeja Elok Corp"},
 		}
 	case "quiz", "quiz.xlsx":
 		sheetName = "BankSoalQuiz"

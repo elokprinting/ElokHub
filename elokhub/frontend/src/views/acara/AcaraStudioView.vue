@@ -93,11 +93,11 @@ const contactsDraft = ref<{ name: string; role: string; phone: string }[]>([])
 const savingSettings = ref(false)
 
 const quickBroadcastPresets = [
-  { label: 'Registrasi & ATK', text: 'Silakan scan QR presensi, ambil ATK & Starter Pack sesuai meja divisi.' },
-  { label: 'Coffee Break', text: 'Coffee break telah tersedia di area foyer. Silakan menikmati hidangan.' },
-  { label: 'Launching 13.00', text: 'Sesi siang Grand Launching dimulai pukul 13.00 WIB. Mohon kembali ke kursi.' },
-  { label: 'Ambil Kunci 17.00', text: 'Daftar pasangan kamar sudah dibuka. Ambil kunci kamar melalui LO pukul 16.50–17.00 WIB.' },
-  { label: 'Acara Malam 20.00', text: 'Exciting Night Event (Wisuda LDP, Awarding & Quiz) dimulai pukul 20.00 WIB.' },
+  { label: 'Registrasi & ATK', text: 'Silakan presensi GajiHub & ambil ATK di meja registrasi paling lambat pukul 08.10 WIB.' },
+  { label: 'Coffee Break', text: 'Coffee break telah tersedia di area foyer. Mohon kembali ke Ballroom tepat waktu.' },
+  { label: 'Peluncuran 11.50', text: 'Sesi Peluncuran Elok Expansion dimulai pukul 11.50 WIB. Mohon tetap berada di kursi.' },
+  { label: 'Ambil Kunci 17.05', text: 'Daftar pasangan kamar sudah dibuka. Satu perwakilan kamar mengambil kunci melalui LO pukul 17.05–17.15 WIB.' },
+  { label: 'Acara Malam 19.55', text: 'Acara Malam (Wisuda LDP, Awarding & Kuis Wajib) dimulai pukul 19.55 WIB. Gunakan Baseball Jersey.' },
 ]
 
 type LOContact = { name: string; role: string; phone: string }

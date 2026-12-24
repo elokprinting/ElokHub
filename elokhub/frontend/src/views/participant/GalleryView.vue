@@ -77,8 +77,8 @@ let wallToastTimer: number | null = null
 // Photobooth State
 const selectedUrls = ref<string[]>([])
 const pbLayout = ref<PhotoboothLayout>('strip3')
-const pbTheme = ref<PhotoboothTheme>('elok_purple')
-const pbLabel = ref('ELOK 2027 · XPANSION')
+const pbTheme = ref<PhotoboothTheme>('xpansion_official')
+const pbLabel = ref('')
 const pbCanvas = ref<HTMLCanvasElement | null>(null)
 const pbRendering = ref(false)
 const pbError = ref('')
@@ -877,6 +877,7 @@ onMounted(async () => {
               v-model="pbLabel"
               maxlength="36"
               type="text"
+              placeholder="Opsional: nama / ucapan..."
               class="w-full p-2.5 rounded-xl border border-[#DCDFF2] bg-[#F4F2FA] font-semibold"
             />
           </div>
