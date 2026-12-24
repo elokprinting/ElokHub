@@ -4,7 +4,7 @@ import { useRouter } from 'vue-router'
 import { useAdminStore } from '../../stores/admin'
 import { useEventStore } from '../../stores/event'
 import { useTheme } from '../../composables/useTheme'
-import { useSoundEngine, SYNTH_SFX_PRESETS, formatAudioTime } from '../../composables/useSoundEngine'
+import { useSoundEngine, OFFICIAL_ELOK_TRACKS, formatAudioTime } from '../../composables/useSoundEngine'
 import { apiRequest } from '../../api/client'
 import type { QuizPayload } from '../../types/elok'
 import {
@@ -1052,8 +1052,40 @@ const previewPPTSlide = computed(() => {
   )
 })
 
-const bgmTracksList = computed(() => adminStore.audioTracks.filter((t) => t.channel === 'BGM'))
-const sfxTracksList = computed(() => adminStore.audioTracks.filter((t) => t.channel === 'SFX'))
+const allAudioTracks = computed(() => {
+  const src = adminStore.audioTracks.length ? adminStore.audioTracks : OFFICIAL_ELOK_TRACKS
+  return [...src].sort((a, b) => {
+    const ha = a.hotkey || '99'
+    const hb = b.hotkey || '99'
+    if (ha !== hb) return ha.localeCompare(hb)
+    return a.id - b.id
+  })
+})
+const bgmTracksList = computed(() => allAudioTracks.value.filter((t) => t.channel === 'BGM'))
+
+function shortTrackLabel(title: string): string {
+  return title
+    .replace(/^ELOK ANTHEM\s*-\s*/i, '')
+    .replace(/,\s*ENJOY,\s*/i, ' / ')
+    .trim()
+}
+
+async function triggerDockPad(track: (typeof allAudioTracks.value)[number]) {
+  try {
+    if (track.channel === 'SFX') {
+      await sound.playSfxTrack(track)
+      return
+    }
+    if (sound.activeBgmTrack.value?.file_url === track.file_url && sound.bgmPlaying.value) {
+      sound.pauseBgm()
+      return
+    }
+    selectedBgmId.value = track.id
+    await sound.playBgm(track)
+  } catch (e: any) {
+    notify(e?.message || 'Gagal memutar audio', true)
+  }
+}
 
 const bgmProgressPct = computed(() => {
   const dur = sound.bgmDurationSec.value || 1
@@ -1681,25 +1713,29 @@ onUnmounted(() => {
             </button>
           </div>
 
-          <!-- SFX Instant Pads -->
-          <div class="grid grid-cols-3 gap-1">
+          <!-- Soundboard Pads (Audio Resmi & Upload Operator) -->
+          <div class="grid grid-cols-2 gap-1.5">
             <button
-              v-for="p in SYNTH_SFX_PRESETS"
-              :key="p.key"
+              v-for="tr in allAudioTracks"
+              :key="tr.id"
               type="button"
-              class="py-1.5 px-1 rounded-lg bg-[#F4F2FA] hover:bg-[#F3E8FF] border border-[#DCDFF2] text-[10px] font-extrabold truncate active:scale-95"
-              @click="sound.playSynthSfx(p.key)"
+              class="py-1.5 px-2 rounded-lg border text-left transition-all active:scale-95 flex items-center justify-between gap-1"
+              :class="
+                sound.activeBgmTrack.value?.file_url === tr.file_url && sound.bgmPlaying.value
+                  ? 'elok-purple-grad text-white border-transparent shadow-xs'
+                  : 'bg-[#F4F2FA] hover:bg-[#F3E8FF] border-[#DCDFF2] text-[#2B0942]'
+              "
+              :title="tr.title"
+              @click="triggerDockPad(tr)"
             >
-              {{ p.label }}
-            </button>
-            <button
-              v-for="sf in sfxTracksList"
-              :key="sf.id"
-              type="button"
-              class="py-1.5 px-1 rounded-lg bg-amber-50 border border-amber-200 text-[10px] font-extrabold truncate active:scale-95"
-              @click="sound.playSfxTrack(sf)"
-            >
-              {{ sf.title }}
+              <span class="text-[10px] font-extrabold truncate">{{ shortTrackLabel(tr.title) }}</span>
+              <span
+                v-if="tr.hotkey"
+                class="text-[9px] font-black shrink-0"
+                :class="sound.activeBgmTrack.value?.file_url === tr.file_url && sound.bgmPlaying.value ? 'text-[#FDE68A]' : 'text-[#661190]'"
+              >
+                {{ tr.hotkey }}
+              </span>
             </button>
           </div>
         </div>

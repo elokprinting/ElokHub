@@ -3,13 +3,12 @@ import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useAdminStore } from '../stores/admin'
 import {
   useSoundEngine,
-  SYNTH_SFX_PRESETS,
+  OFFICIAL_ELOK_TRACKS,
   formatAudioTime,
 } from '../composables/useSoundEngine'
-import type { AudioTrack, SynthSfxKey } from '../types/elok'
+import type { AudioTrack } from '../types/elok'
 import {
   PhArrowsClockwise,
-  PhBell,
   PhCloudArrowUp,
   PhEqualizer,
   PhFaders,
@@ -52,13 +51,29 @@ const savingEdit = ref(false)
 
 const CATEGORIES = ['Latar', 'Registrasi', 'Coffee Break', 'Launching', 'Awarding', 'Wisuda', 'Efek']
 
-const bgmTracks = computed(() => adminStore.audioTracks.filter((t) => t.channel === 'BGM'))
-const sfxTracks = computed(() => adminStore.audioTracks.filter((t) => t.channel === 'SFX'))
+const allTracks = computed(() => {
+  const src = adminStore.audioTracks.length ? adminStore.audioTracks : OFFICIAL_ELOK_TRACKS
+  return [...src].sort((a, b) => {
+    const ha = a.hotkey || '99'
+    const hb = b.hotkey || '99'
+    if (ha !== hb) return ha.localeCompare(hb)
+    return a.id - b.id
+  })
+})
+
+const bgmTracks = computed(() => allTracks.value.filter((t) => t.channel === 'BGM'))
 
 const filteredTracks = computed(() => {
-  if (listFilter.value === 'ALL') return adminStore.audioTracks
-  return adminStore.audioTracks.filter((t) => t.channel === listFilter.value)
+  if (listFilter.value === 'ALL') return allTracks.value
+  return allTracks.value.filter((t) => t.channel === listFilter.value)
 })
+
+function shortPadTitle(title: string): string {
+  return title
+    .replace(/^ELOK ANTHEM\s*-\s*/i, '')
+    .replace(/,\s*ENJOY,\s*/i, ' / ')
+    .trim()
+}
 
 const progressPct = computed(() => {
   const dur = sound.bgmDurationSec.value || 1
@@ -135,8 +150,16 @@ function triggerResetEq() {
   sound.resetEq()
 }
 
-function triggerSynthSfx(key: SynthSfxKey) {
-  sound.playSynthSfx(key)
+async function triggerPlayPad(track: AudioTrack) {
+  if (track.channel === 'SFX') {
+    await triggerPlaySfx(track)
+    return
+  }
+  if (sound.activeBgmTrack.value?.file_url === track.file_url && sound.bgmPlaying.value) {
+    sound.pauseBgm()
+    return
+  }
+  await triggerPlayBgm(track)
 }
 
 async function triggerPlaySfx(track: AudioTrack) {
@@ -238,16 +261,10 @@ function handleDeskHotkey(e: KeyboardEvent) {
     return
   }
   if (e.key >= '1' && e.key <= '9') {
-    const customSfx = sfxTracks.value.find((t) => t.hotkey === e.key)
-    if (customSfx) {
+    const matched = allTracks.value.find((t) => t.hotkey === e.key)
+    if (matched) {
       e.preventDefault()
-      triggerPlaySfx(customSfx)
-      return
-    }
-    const preset = SYNTH_SFX_PRESETS.find((p) => p.hotkey === e.key)
-    if (preset) {
-      e.preventDefault()
-      triggerSynthSfx(preset.key)
+      triggerPlayPad(matched)
     }
   }
 }
@@ -440,16 +457,6 @@ onUnmounted(() => {
                 <option :value="1.2">1.2x</option>
               </select>
             </label>
-            <label class="flex items-center gap-1 cursor-pointer">
-              <input v-model="sound.autoCueTimerBell.value" type="checkbox" class="accent-[#661190]" />
-              <PhBell :size="13" weight="duotone" class="text-[#911CCB]" />
-              <span>Bell Timer</span>
-            </label>
-            <label class="flex items-center gap-1 cursor-pointer">
-              <input v-model="sound.autoCueLaunching.value" type="checkbox" class="accent-[#661190]" />
-              <PhLightning :size="13" weight="duotone" class="text-[#911CCB]" />
-              <span>SFX Launching</span>
-            </label>
           </div>
           <button type="button" class="text-[#661190] hover:underline flex items-center gap-1" @click="triggerResetEq">
             <PhArrowsClockwise :size="12" weight="bold" /> Reset EQ
@@ -537,37 +544,47 @@ onUnmounted(() => {
         </div>
       </div>
 
-      <!-- SFX PADS -->
+      <!-- SOUNDBOARD PADS (Audio Resmi Elok & Upload Operator) -->
       <div class="lg:col-span-6 bg-white rounded-2xl border border-[#DCDFF2] p-4 shadow-xs space-y-2.5">
         <h3 class="text-xs font-extrabold text-[#2B0942] flex items-center gap-1.5">
           <PhLightning :size="15" weight="duotone" class="text-[#911CCB]" />
-          SFX
+          Soundboard ({{ allTracks.length }})
         </h3>
 
-        <div class="grid grid-cols-3 gap-2">
+        <div class="grid grid-cols-2 gap-2">
           <button
-            v-for="preset in SYNTH_SFX_PRESETS"
-            :key="preset.key"
+            v-for="tr in allTracks"
+            :key="tr.id"
             type="button"
-            class="p-2 rounded-xl bg-[#F4F2FA] hover:bg-[#F3E8FF] border border-[#DCDFF2] hover:border-[#911CCB] text-left transition-all active:scale-95"
-            @click="triggerSynthSfx(preset.key)"
+            class="p-2.5 rounded-xl border text-left transition-all active:scale-95"
+            :class="
+              sound.activeBgmTrack.value?.file_url === tr.file_url && sound.bgmPlaying.value
+                ? 'elok-purple-grad text-white border-transparent shadow-sm'
+                : 'bg-[#F4F2FA] hover:bg-[#F3E8FF] border-[#DCDFF2] hover:border-[#911CCB]'
+            "
+            :title="tr.title"
+            @click="triggerPlayPad(tr)"
           >
-            <div class="flex items-center justify-between gap-1">
-              <span class="text-[11px] font-extrabold text-[#2B0942] truncate">{{ preset.label }}</span>
-              <span class="text-[9px] font-black text-[#661190]">{{ preset.hotkey }}</span>
+            <div class="flex items-center justify-between gap-1.5">
+              <span
+                class="text-[11px] font-extrabold truncate"
+                :class="sound.activeBgmTrack.value?.file_url === tr.file_url && sound.bgmPlaying.value ? 'text-white' : 'text-[#2B0942]'"
+              >
+                {{ shortPadTitle(tr.title) }}
+              </span>
+              <span
+                v-if="tr.hotkey"
+                class="text-[9px] font-black shrink-0"
+                :class="sound.activeBgmTrack.value?.file_url === tr.file_url && sound.bgmPlaying.value ? 'text-[#FDE68A]' : 'text-[#661190]'"
+              >
+                {{ tr.hotkey }}
+              </span>
             </div>
-          </button>
-
-          <button
-            v-for="sf in sfxTracks"
-            :key="sf.id"
-            type="button"
-            class="p-2 rounded-xl bg-amber-50 border border-amber-200 hover:border-[#911CCB] text-left transition-all active:scale-95"
-            @click="triggerPlaySfx(sf)"
-          >
-            <div class="flex items-center justify-between gap-1">
-              <span class="text-[11px] font-extrabold text-[#2B0942] truncate">{{ sf.title }}</span>
-              <span v-if="sf.hotkey" class="text-[9px] font-black text-[#661190]">{{ sf.hotkey }}</span>
+            <div
+              class="text-[9px] font-semibold mt-0.5 truncate"
+              :class="sound.activeBgmTrack.value?.file_url === tr.file_url && sound.bgmPlaying.value ? 'text-white/80' : 'text-[#6B5B7B]'"
+            >
+              {{ tr.category }} · {{ formatAudioTime(tr.duration_sec) }}
             </div>
           </button>
         </div>
@@ -579,7 +596,7 @@ onUnmounted(() => {
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div class="flex items-center gap-2">
           <PhFaders :size="17" weight="duotone" class="text-[#911CCB]" />
-          <h3 class="text-sm font-extrabold text-[#2B0942]">Daftar ({{ adminStore.audioTracks.length }})</h3>
+          <h3 class="text-sm font-extrabold text-[#2B0942]">Daftar ({{ allTracks.length }})</h3>
           <div class="inline-flex rounded-xl bg-[#F4F2FA] border border-[#DCDFF2] p-0.5 text-[11px] font-bold">
             <button
               v-for="f in (['ALL', 'BGM', 'SFX'] as const)"
@@ -679,7 +696,7 @@ onUnmounted(() => {
             </div>
           </div>
 
-          <div class="flex items-center gap-1 shrink-0">
+          <div v-if="tr.id > 0" class="flex items-center gap-1 shrink-0">
             <button
               type="button"
               title="Edit"
