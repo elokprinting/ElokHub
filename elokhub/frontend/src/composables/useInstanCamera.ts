@@ -12,6 +12,11 @@ export function useInstanCamera() {
   async function startCamera() {
     stopCamera()
     cameraError.value = ''
+    if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
+      streamActive.value = false
+      cameraError.value = 'Ketuk tombol kamera di bawah untuk langsung memotret lewat kamera HP Anda.'
+      return
+    }
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
         video: {
@@ -29,7 +34,7 @@ export function useInstanCamera() {
       streamActive.value = true
     } catch {
       streamActive.value = false
-      cameraError.value = 'Kamera browser belum diizinkan atau tidak tersedia. Gunakan tombol pilih foto dari galeri HP.'
+      cameraError.value = 'Ketuk tombol kamera di bawah untuk langsung memotret lewat kamera HP Anda.'
     }
   }
 

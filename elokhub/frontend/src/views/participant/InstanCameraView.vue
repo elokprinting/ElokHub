@@ -30,6 +30,7 @@ const uploading = ref(false)
 const errMsg = ref('')
 const shutterFlash = ref(false)
 const fileInputEl = ref<HTMLInputElement | null>(null)
+const cameraInputEl = ref<HTMLInputElement | null>(null)
 
 const categories = [
   'Instan Momen',
@@ -42,6 +43,12 @@ const categories = [
 
 async function handleShutter() {
   errMsg.value = ''
+  // If browser live WebRTC stream isn't active (e.g. mobile HTTP LAN or permission blocked),
+  // immediately launch the phone's native camera app just like Instagram!
+  if (!cam.streamActive.value || !cam.videoEl.value || cam.videoEl.value.videoWidth === 0) {
+    cameraInputEl.value?.click()
+    return
+  }
   try {
     const res = await cam.captureSquircleBlob(() => {
       shutterFlash.value = true
@@ -51,13 +58,15 @@ async function handleShutter() {
     })
     capturedBlob.value = res.blob
     capturedUrl.value = res.previewUrl
-  } catch (e: any) {
-    errMsg.value = e.message || 'Gagal mengambil foto'
+  } catch {
+    // Graceful fallback to native mobile camera
+    cameraInputEl.value?.click()
   }
 }
 
 async function handlePickFile(e: Event) {
-  const files = (e.target as HTMLInputElement).files
+  const input = e.target as HTMLInputElement
+  const files = input.files
   if (!files || !files[0]) return
   errMsg.value = ''
   try {
@@ -66,6 +75,8 @@ async function handlePickFile(e: Event) {
     capturedUrl.value = res.previewUrl
   } catch (err: any) {
     errMsg.value = err.message || 'Gagal memproses file foto'
+  } finally {
+    input.value = ''
   }
 }
 
@@ -124,8 +135,8 @@ onMounted(async () => {
 
 <template>
   <div
-    class="min-h-[100dvh] bg-[#0B0910] text-white flex flex-col justify-between px-4 pt-4 pb-6 select-none"
-    style="padding-bottom: max(1.5rem, env(safe-area-inset-bottom, 1.5rem))"
+    class="min-h-[100dvh] bg-[#0B0910] text-white flex flex-col justify-between px-4 select-none"
+    style="padding-top: max(1rem, env(safe-area-inset-top, 1rem)); padding-bottom: max(1.75rem, env(safe-area-inset-bottom, 1.75rem))"
   >
     <!-- Top Bar -->
     <div style="--d: 0ms" class="elok-card-in max-w-md md:max-w-2xl w-full mx-auto flex items-center justify-between">
@@ -204,19 +215,31 @@ onMounted(async () => {
           <span :key="cam.countdownSec.value" class="elok-pop-in">{{ cam.countdownSec.value }}</span>
         </div>
 
-        <!-- Fallback notice if camera blocked -->
+        <!-- Native Camera Fallback if WebRTC live stream unavailable (e.g. HTTP LAN on iPhone/Android) -->
         <div
           v-if="!capturedUrl && cam.cameraError.value"
           class="absolute inset-0 z-20 p-6 flex flex-col items-center justify-center text-center bg-[#171222]/95 space-y-3"
         >
-          <PhCamera weight="duotone" class="w-8 h-8 text-[#AF6CDA]" />
-          <p class="text-xs text-[#E9D5FF] leading-relaxed">{{ cam.cameraError.value }}</p>
-          <button
-            @click="fileInputEl?.click()"
-            class="px-4 py-2.5 rounded-xl elok-purple-grad text-xs font-bold flex items-center gap-1.5"
-          >
-            <PhImages weight="duotone" class="w-4 h-4" /> Dari Galeri
-          </button>
+          <div class="w-12 h-12 rounded-2xl bg-[#911CCB]/25 border border-[#AF6CDA]/40 flex items-center justify-center">
+            <PhCamera weight="duotone" class="w-7 h-7 text-[#E9D5FF]" />
+          </div>
+          <p class="text-xs text-[#E9D5FF] leading-relaxed max-w-[220px]">{{ cam.cameraError.value }}</p>
+          <div class="flex flex-wrap items-center justify-center gap-2 pt-1">
+            <button
+              type="button"
+              @click="cameraInputEl?.click()"
+              class="px-4 py-2.5 rounded-xl elok-purple-grad text-xs font-extrabold text-white flex items-center gap-1.5 shadow-md"
+            >
+              <PhCamera weight="duotone" class="w-4 h-4" /> Buka Kamera HP
+            </button>
+            <button
+              type="button"
+              @click="fileInputEl?.click()"
+              class="px-3.5 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold text-[#E9D5FF] flex items-center gap-1.5"
+            >
+              <PhImages weight="duotone" class="w-4 h-4" /> Galeri
+            </button>
+          </div>
         </div>
       </div>
 
@@ -287,6 +310,14 @@ onMounted(async () => {
       </div>
       </Transition>
 
+      <input
+        ref="cameraInputEl"
+        type="file"
+        accept="image/*"
+        :capture="cam.facingMode.value"
+        class="hidden"
+        @change="handlePickFile"
+      />
       <input
         ref="fileInputEl"
         type="file"

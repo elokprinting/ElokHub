@@ -198,11 +198,26 @@ async function renderImageTemplateFrame(
     ctx.fillStyle = '#FFFFFF'
     ctx.fillRect(0, 0, W, H)
 
-    // Draw participant photos tucked cleanly behind the transparent frame windows
+    // Draw participant photos (or clean numbered slot placeholder if not yet filled) behind transparent windows
     slots.forEach((s, idx) => {
       const img = imgs[idx]
-      if (!img) return
-      drawCoverImage(ctx, img, s.x, s.y, s.w, s.h, slotRadius)
+      if (img) {
+        drawCoverImage(ctx, img, s.x, s.y, s.w, s.h, slotRadius)
+      } else {
+        ctx.save()
+        const phGrad = ctx.createLinearGradient(s.x, s.y, s.x + s.w, s.y + s.h)
+        phGrad.addColorStop(0, '#F5EEFF')
+        phGrad.addColorStop(1, '#E8F4FF')
+        ctx.fillStyle = phGrad
+        drawRoundedRect(ctx, s.x, s.y, s.w, s.h, slotRadius)
+        ctx.fill()
+        ctx.fillStyle = 'rgba(102, 17, 144, 0.42)'
+        ctx.textAlign = 'center'
+        ctx.textBaseline = 'middle'
+        ctx.font = `800 ${isGrid ? 34 : 26}px system-ui, -apple-system, sans-serif`
+        ctx.fillText(`+ FOTO ${idx + 1}`, s.x + s.w / 2, s.y + s.h / 2)
+        ctx.restore()
+      }
     })
 
     // Draw official or uploaded transparent PNG overlay cleanly on top
@@ -236,7 +251,6 @@ async function renderImageTemplateFrame(
 
   slots.forEach((s, idx) => {
     const img = imgs[idx]
-    if (!img) return
     ctx.save()
     ctx.shadowColor = 'rgba(15, 23, 42, 0.22)'
     ctx.shadowBlur = 18
@@ -246,7 +260,23 @@ async function renderImageTemplateFrame(
     ctx.fill()
     ctx.restore()
 
-    drawCoverImage(ctx, img, s.x, s.y, s.w, s.h, slotRadius)
+    if (img) {
+      drawCoverImage(ctx, img, s.x, s.y, s.w, s.h, slotRadius)
+    } else {
+      ctx.save()
+      const phGrad = ctx.createLinearGradient(s.x, s.y, s.x + s.w, s.y + s.h)
+      phGrad.addColorStop(0, '#F5EEFF')
+      phGrad.addColorStop(1, '#E8F4FF')
+      ctx.fillStyle = phGrad
+      drawRoundedRect(ctx, s.x, s.y, s.w, s.h, slotRadius)
+      ctx.fill()
+      ctx.fillStyle = 'rgba(102, 17, 144, 0.42)'
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'middle'
+      ctx.font = `800 ${isGrid ? 34 : 26}px system-ui, -apple-system, sans-serif`
+      ctx.fillText(`+ FOTO ${idx + 1}`, s.x + s.w / 2, s.y + s.h / 2)
+      ctx.restore()
+    }
 
     const borderGrad = ctx.createLinearGradient(s.x, s.y, s.x + s.w, s.y)
     borderGrad.addColorStop(0, borderStart)
@@ -303,7 +333,9 @@ export async function renderPhotoboothCanvas(
   opts: PhotoboothOptions
 ): Promise<void> {
   const needed = opts.layout === 'strip3' ? 3 : 4
-  const imgs = await Promise.all(opts.imageUrls.slice(0, needed).map(loadImageCORS))
+  const imgs = await Promise.all(
+    opts.imageUrls.slice(0, needed).map((u) => loadImageCORS(u).catch(() => null as unknown as HTMLImageElement))
+  )
 
   const officialForLayout =
     opts.layout === 'strip3'
