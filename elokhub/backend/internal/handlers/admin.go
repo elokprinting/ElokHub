@@ -120,6 +120,7 @@ func (h *Handler) GetAdminDashboard(c *fiber.Ctx) error {
 	delete(settings, "timer_state_json")
 	delete(settings, "quiz_state_json")
 	delete(settings, "stage_state_json")
+	delete(settings, "stage_screens_json")
 
 	return okJSON(c, "OK", fiber.Map{
 		"total_participants": totalParticipants,
@@ -138,6 +139,7 @@ func (h *Handler) GetAdminDashboard(c *fiber.Ctx) error {
 		"settings":           settings,
 		"timer":              h.getTimerState(),
 		"quiz":               h.getQuizState(),
+		"stage_screens":      h.getStageScreens(),
 	})
 }
 
@@ -1047,6 +1049,10 @@ func (h *Handler) AdminTimekeeperControl(c *fiber.Ctx) error {
 
 func (h *Handler) AdminStageControl(c *fiber.Ctx) error {
 	var body struct {
+		ScreenID            int     `json:"screen_id"`
+		ApplyAll            bool    `json:"apply_all"`
+		ScreenLabel         *string `json:"screen_label"`
+		Blackout            *bool   `json:"blackout"`
 		Mode                string  `json:"mode"`
 		LaunchStep          *int    `json:"launch_step"`
 		LaunchKicker        *string `json:"launch_kicker"`
@@ -1069,7 +1075,6 @@ func (h *Handler) AdminStageControl(c *fiber.Ctx) error {
 		return errJSON(c, fiber.StatusBadRequest, "format kontrol panggung tidak valid")
 	}
 
-	st := h.getStageState()
 	allowedModes := map[string]bool{
 		"WELCOME":      true,
 		"RUNDOWN_DAY1": true,
@@ -1082,54 +1087,11 @@ func (h *Handler) AdminStageControl(c *fiber.Ctx) error {
 		"CUSTOM_SLIDE": true,
 		"PPT_SLIDE":    true,
 	}
-	if mode := strings.ToUpper(strings.TrimSpace(body.Mode)); mode != "" {
-		if !allowedModes[mode] {
-			return errJSON(c, fiber.StatusBadRequest, "mode panggung tidak dikenali")
-		}
-		st.Mode = mode
+	mode := strings.ToUpper(strings.TrimSpace(body.Mode))
+	if mode != "" && !allowedModes[mode] {
+		return errJSON(c, fiber.StatusBadRequest, "mode panggung tidak dikenali")
 	}
-	if body.LaunchStep != nil {
-		st.LaunchStep = *body.LaunchStep
-	}
-	if body.LaunchKicker != nil {
-		st.LaunchKicker = sanitizeText(*body.LaunchKicker, 100)
-	}
-	if body.LaunchPreTitle != nil {
-		st.LaunchPreTitle = sanitizeText(*body.LaunchPreTitle, 140)
-	}
-	if body.LaunchTitle != nil {
-		st.LaunchTitle = sanitizeText(*body.LaunchTitle, 140)
-	}
-	if body.LaunchSubtitle != nil {
-		st.LaunchSubtitle = sanitizeText(*body.LaunchSubtitle, 200)
-	}
-	if body.LaunchLogoURL != nil {
-		st.LaunchLogoURL = sanitizeText(*body.LaunchLogoURL, 300)
-	}
-	if body.LaunchCountdownFrom != nil {
-		n := *body.LaunchCountdownFrom
-		if n < 3 {
-			n = 3
-		} else if n > 10 {
-			n = 10
-		}
-		st.LaunchCountdownFrom = n
-	}
-	if body.CustomBadge != nil {
-		st.CustomBadge = sanitizeText(*body.CustomBadge, 80)
-	}
-	if body.CustomTitle != nil {
-		st.CustomTitle = sanitizeText(*body.CustomTitle, 140)
-	}
-	if body.CustomSubtitle != nil {
-		st.CustomSubtitle = sanitizeText(*body.CustomSubtitle, 240)
-	}
-	if body.PPTDeckID != nil {
-		st.PPTDeckID = *body.PPTDeckID
-	}
-	if body.PPTSlideNumber != nil {
-		st.PPTSlideNumber = *body.PPTSlideNumber
-	}
+
 	allowedBg := map[string]bool{
 		"ROYAL_PURPLE":  true,
 		"IMPERIAL_GOLD": true,
@@ -1137,33 +1099,121 @@ func (h *Handler) AdminStageControl(c *fiber.Ctx) error {
 		"EMERALD_TECH":  true,
 		"CUSTOM_IMAGE":  true,
 	}
-	if bg := strings.ToUpper(strings.TrimSpace(body.BgPreset)); bg != "" {
-		if !allowedBg[bg] {
-			return errJSON(c, fiber.StatusBadRequest, "tema background panggung tidak dikenali")
-		}
-		st.BgPreset = bg
-	}
-	if body.BgImageURL != nil {
-		st.BgImageURL = sanitizeText(*body.BgImageURL, 300)
-	}
-	if body.BgOverlayAlpha != nil {
-		alpha := *body.BgOverlayAlpha
-		if alpha < 0 {
-			alpha = 0
-		} else if alpha > 90 {
-			alpha = 90
-		}
-		st.BgOverlayAlpha = alpha
-	}
-	if body.HideStageTimer != nil {
-		st.HideStageTimer = *body.HideStageTimer
+	bg := strings.ToUpper(strings.TrimSpace(body.BgPreset))
+	if bg != "" && !allowedBg[bg] {
+		return errJSON(c, fiber.StatusBadRequest, "tema background panggung tidak dikenali")
 	}
 
-	if err := h.saveStageState(st); err != nil {
+	applyPatch := func(st models.StageState, includeLabel bool) models.StageState {
+		if includeLabel && body.ScreenLabel != nil {
+			lbl := sanitizeText(*body.ScreenLabel, 32)
+			if lbl != "" {
+				st.ScreenLabel = lbl
+			}
+		}
+		if body.Blackout != nil {
+			st.Blackout = *body.Blackout
+		}
+		if mode != "" {
+			st.Mode = mode
+		}
+		if body.LaunchStep != nil {
+			st.LaunchStep = *body.LaunchStep
+		}
+		if body.LaunchKicker != nil {
+			st.LaunchKicker = sanitizeText(*body.LaunchKicker, 100)
+		}
+		if body.LaunchPreTitle != nil {
+			st.LaunchPreTitle = sanitizeText(*body.LaunchPreTitle, 140)
+		}
+		if body.LaunchTitle != nil {
+			st.LaunchTitle = sanitizeText(*body.LaunchTitle, 140)
+		}
+		if body.LaunchSubtitle != nil {
+			st.LaunchSubtitle = sanitizeText(*body.LaunchSubtitle, 200)
+		}
+		if body.LaunchLogoURL != nil {
+			st.LaunchLogoURL = sanitizeText(*body.LaunchLogoURL, 300)
+		}
+		if body.LaunchCountdownFrom != nil {
+			n := *body.LaunchCountdownFrom
+			if n < 3 {
+				n = 3
+			} else if n > 10 {
+				n = 10
+			}
+			st.LaunchCountdownFrom = n
+		}
+		if body.CustomBadge != nil {
+			st.CustomBadge = sanitizeText(*body.CustomBadge, 80)
+		}
+		if body.CustomTitle != nil {
+			st.CustomTitle = sanitizeText(*body.CustomTitle, 140)
+		}
+		if body.CustomSubtitle != nil {
+			st.CustomSubtitle = sanitizeText(*body.CustomSubtitle, 240)
+		}
+		if body.PPTDeckID != nil {
+			st.PPTDeckID = *body.PPTDeckID
+		}
+		if body.PPTSlideNumber != nil {
+			st.PPTSlideNumber = *body.PPTSlideNumber
+		}
+		if bg != "" {
+			st.BgPreset = bg
+		}
+		if body.BgImageURL != nil {
+			st.BgImageURL = sanitizeText(*body.BgImageURL, 300)
+		}
+		if body.BgOverlayAlpha != nil {
+			alpha := *body.BgOverlayAlpha
+			if alpha < 0 {
+				alpha = 0
+			} else if alpha > 90 {
+				alpha = 90
+			}
+			st.BgOverlayAlpha = alpha
+		}
+		if body.HideStageTimer != nil {
+			st.HideStageTimer = *body.HideStageTimer
+		}
+		st.UpdatedAtMs = time.Now().UnixMilli()
+		return st
+	}
+
+	targetID := normalizeScreenID(body.ScreenID)
+	screens := h.getStageScreens()
+	if body.ApplyAll {
+		for i := 1; i <= MaxProjectorScreens; i++ {
+			k := fmt.Sprintf("%d", i)
+			screens[k] = applyPatch(screens[k], false)
+		}
+		if err := h.saveStageScreens(screens); err != nil {
+			return errJSON(c, fiber.StatusInternalServerError, "gagal menyimpan status semua proyektor")
+		}
+		st := screens[fmt.Sprintf("%d", targetID)]
+		h.Hub.Broadcast("stage_updated", fiber.Map{
+			"screen_id": targetID,
+			"apply_all": true,
+			"stage":     st,
+			"screens":   screens,
+		})
+		return okJSON(c, "Semua proyektor (P1–P4) diperbarui", st)
+	}
+
+	key := fmt.Sprintf("%d", targetID)
+	updated := applyPatch(screens[key], true)
+	st, savedScreens, err := h.saveStageStateForScreen(targetID, updated)
+	if err != nil {
 		return errJSON(c, fiber.StatusInternalServerError, "gagal menyimpan status layar panggung")
 	}
-	h.Hub.Broadcast("stage_updated", st)
-	return okJSON(c, "Layar panggung diperbarui", st)
+	h.Hub.Broadcast("stage_updated", fiber.Map{
+		"screen_id": targetID,
+		"apply_all": false,
+		"stage":     st,
+		"screens":   savedScreens,
+	})
+	return okJSON(c, fmt.Sprintf("Proyektor P%d (%s) diperbarui", targetID, st.ScreenLabel), st)
 }
 
 func (h *Handler) AdminUploadLaunchingLogo(c *fiber.Ctx) error {
@@ -1195,12 +1245,21 @@ func (h *Handler) AdminUploadLaunchingLogo(c *fiber.Ctx) error {
 	if err := os.WriteFile(filepath.Join(bgDir, fn), data, 0644); err != nil {
 		return errJSON(c, fiber.StatusInternalServerError, "gagal menyimpan logo launching")
 	}
-	st := h.getStageState()
-	st.LaunchLogoURL = "/uploads/ppt/backgrounds/" + fn
-	if err := h.saveStageState(st); err != nil {
+	logoURL := "/uploads/ppt/backgrounds/" + fn
+	screens := h.getStageScreens()
+	nowMs := time.Now().UnixMilli()
+	for i := 1; i <= MaxProjectorScreens; i++ {
+		k := fmt.Sprintf("%d", i)
+		s := screens[k]
+		s.LaunchLogoURL = logoURL
+		s.UpdatedAtMs = nowMs
+		screens[k] = s
+	}
+	if err := h.saveStageScreens(screens); err != nil {
 		return errJSON(c, fiber.StatusInternalServerError, "gagal memperbarui status launching")
 	}
-	h.Hub.Broadcast("stage_updated", st)
+	st := screens["1"]
+	h.Hub.Broadcast("stage_updated", fiber.Map{"screen_id": 1, "apply_all": true, "stage": st, "screens": screens})
 	return okJSON(c, "Logo reveal Grand Launching diperbarui", st)
 }
 
@@ -1236,17 +1295,48 @@ func (h *Handler) AdminUploadStageBackground(c *fiber.Ctx) error {
 		return errJSON(c, fiber.StatusInternalServerError, "gagal menyimpan gambar background")
 	}
 
-	st := h.getStageState()
+	screenID, _ := strconv.Atoi(strings.TrimSpace(c.FormValue("screen_id")))
+	if screenID <= 0 {
+		screenID = c.QueryInt("screen", 1)
+	}
+	targetID := normalizeScreenID(screenID)
+	applyAll := strings.EqualFold(strings.TrimSpace(c.FormValue("apply_all")), "true")
+	bgURL := "/uploads/ppt/backgrounds/" + fn
+
+	if applyAll {
+		screens := h.getStageScreens()
+		nowMs := time.Now().UnixMilli()
+		for i := 1; i <= MaxProjectorScreens; i++ {
+			k := fmt.Sprintf("%d", i)
+			s := screens[k]
+			s.BgPreset = "CUSTOM_IMAGE"
+			s.BgImageURL = bgURL
+			if s.BgOverlayAlpha == 0 {
+				s.BgOverlayAlpha = 45
+			}
+			s.UpdatedAtMs = nowMs
+			screens[k] = s
+		}
+		if err := h.saveStageScreens(screens); err != nil {
+			return errJSON(c, fiber.StatusInternalServerError, "gagal menerapkan background semua proyektor")
+		}
+		st := screens[fmt.Sprintf("%d", targetID)]
+		h.Hub.Broadcast("stage_updated", fiber.Map{"screen_id": targetID, "apply_all": true, "stage": st, "screens": screens})
+		return okJSON(c, "Background semua proyektor diperbarui real-time", st)
+	}
+
+	st := h.getStageStateForScreen(targetID)
 	st.BgPreset = "CUSTOM_IMAGE"
-	st.BgImageURL = "/uploads/ppt/backgrounds/" + fn
+	st.BgImageURL = bgURL
 	if st.BgOverlayAlpha == 0 {
 		st.BgOverlayAlpha = 45
 	}
-	if err := h.saveStageState(st); err != nil {
+	saved, screens, err := h.saveStageStateForScreen(targetID, st)
+	if err != nil {
 		return errJSON(c, fiber.StatusInternalServerError, "gagal menerapkan background panggung")
 	}
-	h.Hub.Broadcast("stage_updated", st)
-	return okJSON(c, "Background panggung diperbarui real-time", st)
+	h.Hub.Broadcast("stage_updated", fiber.Map{"screen_id": targetID, "apply_all": false, "stage": saved, "screens": screens})
+	return okJSON(c, fmt.Sprintf("Background Proyektor P%d diperbarui", targetID), saved)
 }
 
 func (h *Handler) AdminListQuizQuestions(c *fiber.Ctx) error {

@@ -8,6 +8,8 @@ const props = defineProps<{
   mode: string
   modeLabel: string
   isProgram?: boolean
+  blackout?: boolean
+  projectorBadge?: string
   slide?: any | null
   slideNum?: number
   totalSlides?: number
@@ -54,6 +56,18 @@ const isFullBleed = computed(
     ]"
     :style="isFullBleed ? undefined : { background: bgGradient }"
   >
+    <div
+      v-if="blackout"
+      class="absolute inset-0 z-30 bg-[#03050C]/95 flex flex-col items-center justify-center gap-1.5 text-center px-3"
+    >
+      <span class="px-2.5 py-0.5 rounded-full bg-rose-600/90 text-white text-[9px] font-black tracking-widest uppercase">
+        BLACKOUT AKTIF
+      </span>
+      <span class="text-[10px] text-zinc-400 font-semibold">
+        Layar {{ projectorBadge || 'Proyektor' }} sedang digelapkan
+      </span>
+    </div>
+
     <template v-if="!isFullBleed">
       <template v-if="bgPreset === 'CUSTOM_IMAGE' && bgImageURL">
         <img :src="bgImageURL" class="absolute inset-0 w-full h-full object-cover pointer-events-none" alt="" />

@@ -1615,3 +1615,90 @@ func TestPhotoboothTemplateCRUD(t *testing.T) {
 		t.Fatalf("expected 3 official templates with first restored as default, got %v", pubList3)
 	}
 }
+
+func TestMultiProjectorStageControl(t *testing.T) {
+	fiberApp, cleanup := setupTestApp(t)
+	defer cleanup()
+
+	// 1. Default screens 1..4 have independent preset modes
+	code, s2Resp := doJSONReq(t, fiberApp, "GET", "/api/public/stage?screen=2", "", nil)
+	if code != http.StatusOK {
+		t.Fatalf("get stage screen=2 status=%d", code)
+	}
+	s2 := s2Resp["data"].(map[string]interface{})["stage"].(map[string]interface{})
+	if s2["mode"] != "TIMER_FOCUS" || int(s2["screen_id"].(float64)) != 2 {
+		t.Fatalf("expected screen 2 default TIMER_FOCUS, got %v", s2)
+	}
+
+	code, s3Resp := doJSONReq(t, fiberApp, "GET", "/api/public/stage?screen=3", "", nil)
+	if code != http.StatusOK {
+		t.Fatalf("get stage screen=3 status=%d", code)
+	}
+	s3 := s3Resp["data"].(map[string]interface{})["stage"].(map[string]interface{})
+	if s3["mode"] != "PHOTO_WALL" {
+		t.Fatalf("expected screen 3 default PHOTO_WALL, got %v", s3)
+	}
+
+	// 2. Admin login
+	code, loginResp := doJSONReq(t, fiberApp, "POST", "/api/admin/login", "", map[string]string{"passcode": "ELOK2027"})
+	if code != http.StatusOK {
+		t.Fatalf("admin login status=%d", code)
+	}
+	adminJWT := loginResp["data"].(map[string]interface{})["token"].(string)
+
+	// 3. Update P2 independently (rename + mode + blackout) without affecting P1
+	code, _ = doJSONReq(t, fiberApp, "POST", "/api/admin/stage/control", adminJWT, map[string]interface{}{
+		"screen_id":    2,
+		"screen_label": "Samping Kanan",
+		"mode":         "QUIZ_LIVE",
+		"blackout":     true,
+	})
+	if code != http.StatusOK {
+		t.Fatalf("update P2 status=%d", code)
+	}
+
+	code, s2After := doJSONReq(t, fiberApp, "GET", "/api/public/stage?screen=2", "", nil)
+	if code != http.StatusOK {
+		t.Fatalf("get P2 after update status=%d", code)
+	}
+	st2 := s2After["data"].(map[string]interface{})["stage"].(map[string]interface{})
+	if st2["mode"] != "QUIZ_LIVE" || st2["screen_label"] != "Samping Kanan" || st2["blackout"] != true {
+		t.Fatalf("unexpected P2 state: %v", st2)
+	}
+
+	code, s1After := doJSONReq(t, fiberApp, "GET", "/api/public/stage?screen=1", "", nil)
+	if code != http.StatusOK {
+		t.Fatalf("get P1 status=%d", code)
+	}
+	st1 := s1After["data"].(map[string]interface{})["stage"].(map[string]interface{})
+	if st1["mode"] == "QUIZ_LIVE" || st1["blackout"] == true {
+		t.Fatalf("P1 should remain isolated from P2 changes: %v", st1)
+	}
+
+	// 4. Apply All (P1-P4) for synchronized Grand Launching while keeping custom labels
+	code, _ = doJSONReq(t, fiberApp, "POST", "/api/admin/stage/control", adminJWT, map[string]interface{}{
+		"screen_id":   1,
+		"apply_all":   true,
+		"mode":        "LAUNCHING",
+		"launch_step": 3,
+		"blackout":    false,
+	})
+	if code != http.StatusOK {
+		t.Fatalf("apply_all launching status=%d", code)
+	}
+
+	code, s4After := doJSONReq(t, fiberApp, "GET", "/api/public/stage?screen=4", "", nil)
+	if code != http.StatusOK {
+		t.Fatalf("get P4 after apply_all status=%d", code)
+	}
+	screensMap := s4After["data"].(map[string]interface{})["screens"].(map[string]interface{})
+	for _, k := range []string{"1", "2", "3", "4"} {
+		sc := screensMap[k].(map[string]interface{})
+		if sc["mode"] != "LAUNCHING" || sc["blackout"] == true {
+			t.Fatalf("expected screen %s to be LAUNCHING & un-blacked-out, got %v", k, sc)
+		}
+	}
+	if screensMap["2"].(map[string]interface{})["screen_label"] != "Samping Kanan" {
+		t.Fatalf("apply_all overwrote P2 custom screen_label: %v", screensMap["2"])
+	}
+}

@@ -86,6 +86,48 @@ const OBS_SCENES: { mode: string; label: string }[] = [
   { mode: 'CUSTOM_SLIDE', label: 'Banner' },
 ]
 
+const SCENE_LABEL_MAP: Record<string, string> = Object.fromEntries(
+  OBS_SCENES.map((s) => [s.mode, s.label])
+)
+
+const PROJECTOR_SLOTS = [
+  { id: 1, code: 'P1', defaultLabel: 'Utama · Slide', badgeClass: 'bg-[#911CCB] text-white', ringClass: 'border-[#911CCB] bg-[#F3E8FF]/60', dotClass: 'bg-[#911CCB]' },
+  { id: 2, code: 'P2', defaultLabel: 'Timer & Sesi', badgeClass: 'bg-sky-600 text-white', ringClass: 'border-sky-500 bg-sky-50/70', dotClass: 'bg-sky-500' },
+  { id: 3, code: 'P3', defaultLabel: 'Photo Wall', badgeClass: 'bg-amber-500 text-[#0A0D14]', ringClass: 'border-amber-500 bg-amber-50/70', dotClass: 'bg-amber-500' },
+  { id: 4, code: 'P4', defaultLabel: 'Rundown', badgeClass: 'bg-emerald-600 text-white', ringClass: 'border-emerald-500 bg-emerald-50/70', dotClass: 'bg-emerald-500' },
+] as const
+
+const activeScreenId = ref<number>(1)
+const activeScreenMeta = computed(
+  () => PROJECTOR_SLOTS.find((p) => p.id === activeScreenId.value) || PROJECTOR_SLOTS[0]
+)
+const activeScreenState = computed(
+  () => eventStore.stageScreens[String(activeScreenId.value)] || eventStore.stage
+)
+
+function getScreenState(id: number) {
+  return eventStore.stageScreens[String(id)] || eventStore.stage
+}
+
+function getScreenLabel(id: number) {
+  const st = getScreenState(id)
+  const meta = PROJECTOR_SLOTS.find((p) => p.id === id)
+  return st?.screen_label || meta?.defaultLabel || `Proyektor ${id}`
+}
+
+function getScreenModeLabel(id: number) {
+  const st = getScreenState(id)
+  if (st?.blackout) return 'Blackout'
+  return SCENE_LABEL_MAP[st?.mode || ''] || st?.mode || 'Welcome'
+}
+
+function getProjectorsOnMode(mode: string) {
+  return PROJECTOR_SLOTS.filter((p) => {
+    const st = getScreenState(p.id)
+    return !st?.blackout && st?.mode === mode
+  })
+}
+
 const previewMode = ref('PPT_SLIDE')
 const previewSlideNum = ref(1)
 const previewLaunchStep = ref(3)
@@ -233,12 +275,13 @@ const currentPPTSlide = computed(() => {
   return adminStore.activePPTSlides.find((s) => s.slide_number === activePPTSlideNum.value) || adminStore.activePPTSlides[0] || null
 })
 
-const activeBgPreset = computed(() => eventStore.stage?.bg_preset || 'ROYAL_PURPLE')
+const activeBgPreset = computed(() => activeScreenState.value?.bg_preset || 'ROYAL_PURPLE')
 const activeBgGradient = computed(() => getStageBackdropGradient(activeBgPreset.value))
 const activeBgTint = computed(() => getStageBackdropTint(activeBgPreset.value))
-const activeBgImageURL = computed(() => eventStore.stage?.bg_image_url || '')
-const activeBgOverlayAlpha = computed(() => eventStore.stage?.bg_overlay_alpha ?? 45)
-const hideStageTimer = computed(() => Boolean(eventStore.stage?.hide_stage_timer))
+const activeBgImageURL = computed(() => activeScreenState.value?.bg_image_url || '')
+const activeBgOverlayAlpha = computed(() => activeScreenState.value?.bg_overlay_alpha ?? 45)
+const hideStageTimer = computed(() => Boolean(activeScreenState.value?.hide_stage_timer))
+const isActiveScreenBlackout = computed(() => Boolean(activeScreenState.value?.blackout))
 const isFullBleedPreview = computed(
   () =>
     stageMode.value === 'PPT_SLIDE' &&
@@ -260,13 +303,62 @@ function notify(msg: string, isError = false) {
 }
 
 function syncLaunchFormFromStage() {
-  const st = eventStore.stage
+  const st = activeScreenState.value
   if (!st) return
   if (st.launch_kicker) launchForm.value.kicker = st.launch_kicker
   if (st.launch_pre_title) launchForm.value.preTitle = st.launch_pre_title
   if (st.launch_title) launchForm.value.title = st.launch_title
   if (st.launch_subtitle) launchForm.value.subtitle = st.launch_subtitle
   if (st.launch_countdown_from) launchForm.value.countdownFrom = st.launch_countdown_from
+}
+
+async function selectProjector(screenId: number) {
+  activeScreenId.value = screenId
+  const st = getScreenState(screenId)
+  if (st) {
+    stageMode.value = st.mode
+    previewMode.value = st.mode
+    previewLaunchStep.value = st.launch_step ?? 3
+    if (st.custom_badge) customSlideBadge.value = st.custom_badge
+    if (st.custom_title) customSlideTitle.value = st.custom_title
+    if (st.custom_subtitle) customSlideSubtitle.value = st.custom_subtitle
+    syncLaunchFormFromStage()
+    if (st.ppt_deck_id && st.ppt_deck_id !== activePPTDeckId.value) {
+      const exists = adminStore.pptDecks.find((d) => d.id === st.ppt_deck_id)
+      if (exists) {
+        activePPTDeckId.value = exists.id
+        await adminStore.fetchPPTDeck(exists.id).catch(() => {})
+      }
+    }
+    if (st.ppt_slide_number) {
+      activePPTSlideNum.value = st.ppt_slide_number
+      previewSlideNum.value = st.ppt_slide_number
+    }
+  }
+}
+
+async function renameProjector(screenId: number) {
+  const current = getScreenLabel(screenId)
+  const next = window.prompt(`Nama tampilan untuk Proyektor P${screenId}:`, current)
+  if (next === null) return
+  const clean = next.trim()
+  if (!clean) return
+  try {
+    await adminStore.controlStage({ screen_id: screenId, screen_label: clean })
+    notify(`Label P${screenId} → ${clean}`)
+  } catch (e: any) {
+    notify(e.message || 'Gagal mengganti nama proyektor', true)
+  }
+}
+
+async function toggleProjectorBlackout(screenId = activeScreenId.value) {
+  const cur = Boolean(getScreenState(screenId)?.blackout)
+  try {
+    await adminStore.controlStage({ screen_id: screenId, blackout: !cur })
+    notify(!cur ? `Proyektor P${screenId} digelapkan (Blackout)` : `Proyektor P${screenId} dinyalakan kembali`)
+  } catch (e: any) {
+    notify(e.message || 'Gagal mengatur blackout proyektor', true)
+  }
 }
 
 function enqueueMixedFiles(fileList: FileList | null | undefined) {
@@ -349,14 +441,14 @@ async function loadOperatorData() {
     eventStore.fetchEventInfo(),
     refreshExtras(),
   ])
-  if (eventStore.stage) {
-    stageMode.value = eventStore.stage.mode
-    previewMode.value = eventStore.stage.mode
-    if (eventStore.stage.ppt_slide_number) {
-      activePPTSlideNum.value = eventStore.stage.ppt_slide_number
-      previewSlideNum.value = eventStore.stage.ppt_slide_number
+  if (activeScreenState.value) {
+    stageMode.value = activeScreenState.value.mode
+    previewMode.value = activeScreenState.value.mode
+    if (activeScreenState.value.ppt_slide_number) {
+      activePPTSlideNum.value = activeScreenState.value.ppt_slide_number
+      previewSlideNum.value = activeScreenState.value.ppt_slide_number
     }
-    previewLaunchStep.value = eventStore.stage.launch_step ?? 3
+    previewLaunchStep.value = activeScreenState.value.launch_step ?? 3
     syncLaunchFormFromStage()
   }
   const firstBgm = adminStore.audioTracks.find((t) => t.channel === 'BGM')
@@ -365,7 +457,7 @@ async function loadOperatorData() {
     customMinutes.value = Math.floor(eventStore.timer.duration_sec / 60)
     customSeconds.value = eventStore.timer.duration_sec % 60
   }
-  const stageDeckId = eventStore.stage?.ppt_deck_id || 0
+  const stageDeckId = activeScreenState.value?.ppt_deck_id || 0
   const matchedDeck =
     adminStore.pptDecks.find((d) => d.id === stageDeckId) || adminStore.pptDecks[0]
   if (matchedDeck?.id) {
@@ -386,21 +478,38 @@ async function loadOperatorData() {
   }
 }
 
-async function switchMode(mode: string) {
+async function switchMode(mode: string, applyAll = false) {
   try {
-    const res = await adminStore.controlStage({ mode })
+    const res = await adminStore.controlStage({
+      screen_id: activeScreenId.value,
+      apply_all: applyAll,
+      blackout: false,
+      mode,
+    })
     stageMode.value = res?.mode || mode
-    notify(`Layar /stage → ${stageMode.value.replace('_', ' ')}`)
+    notify(
+      applyAll
+        ? `Semua Proyektor (P1–P4) → ${SCENE_LABEL_MAP[stageMode.value] || stageMode.value}`
+        : `Proyektor P${activeScreenId.value} (${getScreenLabel(activeScreenId.value)}) → ${SCENE_LABEL_MAP[stageMode.value] || stageMode.value}`
+    )
   } catch (e: any) {
     notify(e.message || 'Gagal mengganti layar proyektor', true)
   }
 }
 
-async function applyBgPreset(presetId: StageBgPresetId) {
+async function applyBgPreset(presetId: StageBgPresetId, applyAll = false) {
   try {
-    await adminStore.controlStage({ bg_preset: presetId })
+    await adminStore.controlStage({
+      screen_id: activeScreenId.value,
+      apply_all: applyAll,
+      bg_preset: presetId,
+    })
     const meta = STAGE_BG_PRESETS.find((p) => p.id === presetId)
-    notify(`Background panggung → ${meta?.label || presetId}`)
+    notify(
+      applyAll
+        ? `Background semua proyektor → ${meta?.label || presetId}`
+        : `Background P${activeScreenId.value} → ${meta?.label || presetId}`
+    )
   } catch (e: any) {
     notify(e.message || 'Gagal mengganti background panggung', true)
   }
@@ -411,8 +520,8 @@ async function onBgFilePicked(e: Event) {
   if (!file) return
   uploadingBg.value = true
   try {
-    await adminStore.uploadStageBackground(file)
-    notify('Background gambar custom aktif real-time di semua layar!')
+    await adminStore.uploadStageBackground(file, activeScreenId.value, false)
+    notify(`Background gambar custom aktif di Proyektor P${activeScreenId.value}!`)
   } catch (err: any) {
     notify(err.message || 'Gagal mengunggah gambar background', true)
   } finally {
@@ -423,7 +532,7 @@ async function onBgFilePicked(e: Event) {
 
 async function updateBgOverlayAlpha(alpha: number) {
   try {
-    await adminStore.controlStage({ bg_overlay_alpha: alpha })
+    await adminStore.controlStage({ screen_id: activeScreenId.value, bg_overlay_alpha: alpha })
   } catch (e: any) {
     notify(e.message || 'Gagal mengatur kontras latar', true)
   }
@@ -432,8 +541,8 @@ async function updateBgOverlayAlpha(alpha: number) {
 async function toggleStageHeaderTimer() {
   try {
     const nextHide = !hideStageTimer.value
-    await adminStore.controlStage({ hide_stage_timer: nextHide })
-    notify(nextHide ? 'Timer di header /stage disembunyikan' : 'Timer di header /stage ditampilkan')
+    await adminStore.controlStage({ screen_id: activeScreenId.value, hide_stage_timer: nextHide })
+    notify(nextHide ? `Timer header P${activeScreenId.value} disembunyikan` : `Timer header P${activeScreenId.value} ditampilkan`)
   } catch (e: any) {
     notify(e.message || 'Gagal mengatur visibilitas timer', true)
   }
@@ -443,13 +552,15 @@ async function saveLaunchSettings() {
   savingLaunchConfig.value = true
   try {
     await adminStore.controlStage({
+      screen_id: activeScreenId.value,
+      apply_all: true,
       launch_kicker: launchForm.value.kicker,
       launch_pre_title: launchForm.value.preTitle,
       launch_title: launchForm.value.title,
       launch_subtitle: launchForm.value.subtitle,
       launch_countdown_from: launchForm.value.countdownFrom,
     })
-    notify('Pengaturan Grand Launching disimpan!')
+    notify('Pengaturan Grand Launching disimpan untuk semua proyektor!')
   } catch (e: any) {
     notify(e.message || 'Gagal menyimpan pengaturan Grand Launching', true)
   } finally {
@@ -474,16 +585,19 @@ async function onLaunchLogoPicked(e: Event) {
 
 async function clearLaunchLogo() {
   try {
-    await adminStore.controlStage({ launch_logo_url: '' })
+    await adminStore.controlStage({ screen_id: activeScreenId.value, apply_all: true, launch_logo_url: '' })
     notify('Logo gambar dihapus (memakai judul teks animasi)')
   } catch (e: any) {
     notify(e.message || 'Gagal menghapus logo', true)
   }
 }
 
-async function triggerLaunching(step: number) {
+async function triggerLaunching(step: number, applyAll = false) {
   try {
     const res = await adminStore.controlStage({
+      screen_id: activeScreenId.value,
+      apply_all: applyAll,
+      blackout: false,
       mode: 'LAUNCHING',
       launch_step: step,
       launch_kicker: launchForm.value.kicker,
@@ -493,22 +607,30 @@ async function triggerLaunching(step: number) {
       launch_countdown_from: launchForm.value.countdownFrom,
     })
     stageMode.value = res?.mode || 'LAUNCHING'
-    notify(step === 0 ? `LAUNCHING REVEAL: ${launchForm.value.title}!` : `Hitungan Mundur ${step}...`)
+    const prefix = applyAll ? 'P1–P4' : `P${activeScreenId.value}`
+    notify(step === 0 ? `[${prefix}] LAUNCHING REVEAL: ${launchForm.value.title}!` : `[${prefix}] Hitungan Mundur ${step}...`)
   } catch (e: any) {
     notify(e.message || 'Gagal menjalankan animasi launching', true)
   }
 }
 
-async function sendCustomSlide() {
+async function sendCustomSlide(applyAll = false) {
   try {
     const res = await adminStore.controlStage({
+      screen_id: activeScreenId.value,
+      apply_all: applyAll,
+      blackout: false,
       mode: 'CUSTOM_SLIDE',
       custom_badge: customSlideBadge.value,
       custom_title: customSlideTitle.value,
       custom_subtitle: customSlideSubtitle.value,
     })
     stageMode.value = res?.mode || 'CUSTOM_SLIDE'
-    notify(`Slide pengumuman "${customSlideTitle.value}" ditayangkan`)
+    notify(
+      applyAll
+        ? `Banner "${customSlideTitle.value}" ditayangkan di semua proyektor (P1–P4)`
+        : `Banner "${customSlideTitle.value}" ditayangkan di P${activeScreenId.value}`
+    )
   } catch (e: any) {
     notify(e.message || 'Gagal menayangkan pengumuman kustom', true)
   }
@@ -594,18 +716,22 @@ async function handleImportAllPending() {
   }
 }
 
-async function showPPTSlide(deckId: number, slideNum: number) {
+async function showPPTSlide(deckId: number, slideNum: number, applyAll = false) {
   try {
     activePPTDeckId.value = deckId
     activePPTSlideNum.value = slideNum
     const res = await adminStore.controlStage({
+      screen_id: activeScreenId.value,
+      apply_all: applyAll,
+      blackout: false,
       mode: 'PPT_SLIDE',
       ppt_deck_id: deckId,
       ppt_slide_number: slideNum,
     })
     stageMode.value = res?.mode || 'PPT_SLIDE'
     const s = adminStore.activePPTSlides.find((x) => x.slide_number === slideNum)
-    notify(`Slide ${slideNum}/${adminStore.activePPTSlides.length}${s?.title ? `: ${s.title}` : ''}`)
+    const targetTag = applyAll ? 'P1–P4' : `P${activeScreenId.value}`
+    notify(`[${targetTag}] Slide ${slideNum}/${adminStore.activePPTSlides.length}${s?.title ? `: ${s.title}` : ''}`)
   } catch (e: any) {
     notify(e.message || 'Gagal menayangkan slide', true)
   }
@@ -935,10 +1061,11 @@ onMounted(async () => {
     await loadOperatorData()
     eventStore.connectSSE({
       onStageUpdated: () => {
-        if (eventStore.stage) {
-          stageMode.value = eventStore.stage.mode
-          if (eventStore.stage.ppt_deck_id) activePPTDeckId.value = eventStore.stage.ppt_deck_id
-          if (eventStore.stage.ppt_slide_number) activePPTSlideNum.value = eventStore.stage.ppt_slide_number
+        const st = activeScreenState.value
+        if (st) {
+          stageMode.value = st.mode
+          if (st.ppt_deck_id) activePPTDeckId.value = st.ppt_deck_id
+          if (st.ppt_slide_number) activePPTSlideNum.value = st.ppt_slide_number
           syncLaunchFormFromStage()
         }
       },
@@ -1114,20 +1241,20 @@ async function stepPreviewSlide(delta: number) {
   await selectPreviewSlide(next, directLiveMode.value)
 }
 
-async function transitionToProgram() {
+async function transitionToProgram(applyAll = false) {
   if (previewMode.value === 'PPT_SLIDE' && activePPTDeckId.value) {
-    await showPPTSlide(activePPTDeckId.value, previewSlideNum.value)
+    await showPPTSlide(activePPTDeckId.value, previewSlideNum.value, applyAll)
     return
   }
   if (previewMode.value === 'CUSTOM_SLIDE') {
-    await sendCustomSlide()
+    await sendCustomSlide(applyAll)
     return
   }
   if (previewMode.value === 'LAUNCHING') {
-    await triggerLaunching(previewLaunchStep.value)
+    await triggerLaunching(previewLaunchStep.value, applyAll)
     return
   }
-  await switchMode(previewMode.value)
+  await switchMode(previewMode.value, applyAll)
 }
 
 async function toggleDockBgmPlay() {
@@ -1200,8 +1327,13 @@ onUnmounted(() => {
         >
           <PhBellRinging weight="fill" class="w-3.5 h-3.5" /> Notif
         </button>
-        <RouterLink to="/stage" target="_blank" class="px-2.5 py-1 rounded-lg elok-purple-grad text-white font-extrabold flex items-center gap-1">
-          <PhMonitorPlay weight="duotone" class="w-3.5 h-3.5" /> Proyektor
+        <RouterLink
+          :to="`/stage?screen=${activeScreenId}`"
+          target="_blank"
+          class="px-2.5 py-1 rounded-lg elok-purple-grad text-white font-extrabold flex items-center gap-1"
+          :title="`Buka output Proyektor P${activeScreenId}`"
+        >
+          <PhMonitorPlay weight="duotone" class="w-3.5 h-3.5" /> Buka P{{ activeScreenId }}
         </RouterLink>
         <RouterLink to="/wall" target="_blank" class="hidden md:inline-flex px-2 py-1 rounded-lg bg-[#F4F2FA] border border-[#DCDFF2] text-[#661190] font-bold items-center gap-1">
           <PhAperture weight="duotone" class="w-3.5 h-3.5" /> Wall
@@ -1232,14 +1364,95 @@ onUnmounted(() => {
     </header>
 
     <!-- =======================================================================
+         4-PROJECTOR MULTI-SCREEN SWITCHER STRIP (P1 · P2 · P3 · P4)
+         ======================================================================= -->
+    <div class="shrink-0 bg-white/95 border-b border-[#DCDFF2] px-2.5 py-1.5 grid grid-cols-2 lg:grid-cols-4 gap-1.5">
+      <div
+        v-for="proj in PROJECTOR_SLOTS"
+        :key="proj.id"
+        role="button"
+        tabindex="0"
+        class="rounded-xl border-2 px-2 py-1.5 flex items-center justify-between gap-2 cursor-pointer transition-all"
+        :class="
+          activeScreenId === proj.id
+            ? proj.ringClass + ' shadow-xs'
+            : 'border-[#DCDFF2] bg-[#F4F2FA]/70 hover:border-[#911CCB]/50'
+        "
+        @click="selectProjector(proj.id)"
+        @keydown.enter="selectProjector(proj.id)"
+      >
+        <div class="flex items-center gap-2 min-w-0">
+          <span
+            class="px-1.5 py-0.5 rounded-md font-black text-[10px] tracking-wider shrink-0"
+            :class="proj.badgeClass"
+          >
+            {{ proj.code }}
+          </span>
+          <div class="min-w-0">
+            <div class="font-extrabold text-[11px] text-[#2B0942] truncate leading-tight flex items-center gap-1">
+              <span class="truncate">{{ getScreenLabel(proj.id) }}</span>
+              <span
+                v-if="activeScreenId === proj.id"
+                class="px-1 py-0.2 rounded bg-[#2B0942] text-[#FDE68A] text-[8px] font-black uppercase shrink-0"
+              >
+                AKTIF
+              </span>
+            </div>
+            <div class="text-[10px] font-bold truncate flex items-center gap-1" :class="getScreenState(proj.id)?.blackout ? 'text-rose-600' : 'text-[#6B5B7B]'">
+              <span
+                class="w-1.5 h-1.5 rounded-full shrink-0"
+                :class="getScreenState(proj.id)?.blackout ? 'bg-rose-500' : 'bg-emerald-500'"
+              ></span>
+              <span class="truncate">{{ getScreenModeLabel(proj.id) }}</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-1 shrink-0" @click.stop>
+          <button
+            type="button"
+            class="p-1 rounded-lg border transition-colors"
+            :class="
+              getScreenState(proj.id)?.blackout
+                ? 'bg-rose-600 text-white border-rose-600'
+                : 'bg-white border-[#DCDFF2] text-[#6B5B7B] hover:text-rose-600'
+            "
+            :title="getScreenState(proj.id)?.blackout ? `Nyalakan P${proj.id}` : `Blackout (Gelapkan) P${proj.id}`"
+            @click="toggleProjectorBlackout(proj.id)"
+          >
+            <PhEyeSlash v-if="getScreenState(proj.id)?.blackout" weight="fill" class="w-3 h-3" />
+            <PhEye v-else weight="duotone" class="w-3 h-3" />
+          </button>
+          <button
+            type="button"
+            class="p-1 rounded-lg bg-white border border-[#DCDFF2] text-[#6B5B7B] hover:text-[#661190]"
+            :title="`Ganti nama P${proj.id}`"
+            @click="renameProjector(proj.id)"
+          >
+            <PhPencilSimple weight="bold" class="w-3 h-3" />
+          </button>
+          <RouterLink
+            :to="`/stage?screen=${proj.id}`"
+            target="_blank"
+            class="p-1 rounded-lg bg-white border border-[#DCDFF2] text-[#661190] hover:bg-[#F3E8FF]"
+            :title="`Buka jendela Proyektor P${proj.id} (/stage?screen=${proj.id})`"
+          >
+            <PhMonitorPlay weight="duotone" class="w-3 h-3" />
+          </RouterLink>
+        </div>
+      </div>
+    </div>
+
+    <!-- =======================================================================
          TOP HALF: OBS STUDIO DUAL MONITORS (Preview | Transition | Program LIVE)
          ======================================================================= -->
     <section class="flex-1 min-h-0 p-2 grid grid-cols-1 lg:grid-cols-12 gap-2 items-center">
       <!-- LEFT MONITOR: PREVIEW -->
       <div class="lg:col-span-5 h-full flex flex-col justify-center gap-1.5 bg-white rounded-xl border border-[#DCDFF2] p-2">
-        <div class="flex items-center justify-between px-1 shrink-0">
-          <span class="font-extrabold text-[11px] uppercase tracking-wider text-[#661190]">
-            Preview · {{ previewModeLabel }}
+        <div class="flex items-center justify-between px-1 shrink-0 gap-1">
+          <span class="font-extrabold text-[11px] uppercase tracking-wider text-[#661190] flex items-center gap-1.5 truncate">
+            <span class="px-1.5 py-0.5 rounded font-black text-[9px]" :class="activeScreenMeta.badgeClass">{{ activeScreenMeta.code }}</span>
+            <span class="truncate">Preview · {{ previewModeLabel }}</span>
           </span>
           <div class="flex items-center gap-1">
             <button
@@ -1304,17 +1517,42 @@ onUnmounted(() => {
       </div>
 
       <!-- CENTER TRANSITION BRIDGE (Authentic OBS Center Controls) -->
-      <div class="lg:col-span-2 flex lg:flex-col items-center justify-center gap-2 px-1">
+      <div class="lg:col-span-2 flex lg:flex-col items-center justify-center gap-1.5 px-1">
         <button
           type="button"
-          class="w-full py-3 px-3 rounded-xl elok-purple-grad text-white font-extrabold text-xs flex items-center justify-center gap-1.5 shadow-md active:scale-95 transition-all"
-          @click="transitionToProgram"
+          class="w-full py-2.5 px-2.5 rounded-xl elok-purple-grad text-white font-extrabold text-xs flex items-center justify-center gap-1.5 shadow-md active:scale-95 transition-all"
+          @click="transitionToProgram(false)"
         >
-          <PhArrowsLeftRight weight="bold" class="w-4 h-4" />
-          <span>Tayangkan</span>
+          <PhArrowsLeftRight weight="bold" class="w-4 h-4 shrink-0" />
+          <span class="truncate">Tayang {{ activeScreenMeta.code }}</span>
         </button>
 
-        <label class="w-full px-2.5 py-2 rounded-xl bg-white border border-[#DCDFF2] flex items-center justify-center gap-1.5 font-bold cursor-pointer select-none">
+        <button
+          type="button"
+          class="w-full py-2 px-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-[#0A0D14] font-extrabold text-[11px] flex items-center justify-center gap-1 shadow-xs active:scale-95 transition-all"
+          title="Kirim tampilan Preview serentak ke semua 4 proyektor (P1–P4)"
+          @click="transitionToProgram(true)"
+        >
+          <PhBroadcast weight="fill" class="w-3.5 h-3.5 shrink-0" />
+          <span class="truncate">Semua (P1–P4)</span>
+        </button>
+
+        <button
+          type="button"
+          class="w-full py-1.5 px-2.5 rounded-xl border font-extrabold text-[11px] flex items-center justify-center gap-1 transition-all"
+          :class="
+            isActiveScreenBlackout
+              ? 'bg-rose-600 text-white border-rose-600 shadow-xs'
+              : 'bg-white border-[#DCDFF2] text-[#2B0942] hover:border-rose-400'
+          "
+          @click="toggleProjectorBlackout(activeScreenId)"
+        >
+          <PhEyeSlash v-if="isActiveScreenBlackout" weight="fill" class="w-3.5 h-3.5 shrink-0" />
+          <PhEye v-else weight="duotone" class="w-3.5 h-3.5 shrink-0" />
+          <span>{{ isActiveScreenBlackout ? `Nyalakan ${activeScreenMeta.code}` : `Blackout ${activeScreenMeta.code}` }}</span>
+        </button>
+
+        <label class="w-full px-2.5 py-1.5 rounded-xl bg-white border border-[#DCDFF2] flex items-center justify-center gap-1.5 font-bold cursor-pointer select-none">
           <input v-model="directLiveMode" type="checkbox" class="accent-[#661190]" />
           <span>Langsung</span>
         </label>
@@ -1322,19 +1560,20 @@ onUnmounted(() => {
         <button
           v-if="previewPPTSlide"
           type="button"
-          class="w-full py-2 px-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 font-bold flex items-center justify-center gap-1"
+          class="w-full py-1.5 px-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 font-bold flex items-center justify-center gap-1"
           @click="activeModal = 'notes'"
         >
           <PhNote weight="duotone" class="w-3.5 h-3.5" /> Catatan
         </button>
       </div>
 
-      <!-- RIGHT MONITOR: PROGRAM (LIVE ON /stage) -->
+      <!-- RIGHT MONITOR: PROGRAM (LIVE ON ACTIVE PROJECTOR) -->
       <div class="lg:col-span-5 h-full flex flex-col justify-center gap-1.5 bg-white rounded-xl border border-[#DCDFF2] p-2">
-        <div class="flex items-center justify-between px-1 shrink-0">
-          <span class="font-extrabold text-[11px] uppercase tracking-wider flex items-center gap-1.5">
-            <span class="w-2 h-2 rounded-full bg-rose-500 animate-pulse"></span>
-            Program · {{ stageModeLabel }}
+        <div class="flex items-center justify-between px-1 shrink-0 gap-1">
+          <span class="font-extrabold text-[11px] uppercase tracking-wider flex items-center gap-1.5 truncate">
+            <span class="px-1.5 py-0.5 rounded font-black text-[9px]" :class="activeScreenMeta.badgeClass">{{ activeScreenMeta.code }}</span>
+            <span class="w-2 h-2 rounded-full shrink-0" :class="isActiveScreenBlackout ? 'bg-zinc-500' : 'bg-rose-500 animate-pulse'"></span>
+            <span class="truncate">{{ isActiveScreenBlackout ? 'BLACKOUT' : `Program · ${stageModeLabel}` }}</span>
           </span>
           <div class="flex items-center gap-1">
             <button
@@ -1362,6 +1601,8 @@ onUnmounted(() => {
           <div class="w-full max-w-[460px]">
             <StageMonitorPreview
               :is-program="true"
+              :blackout="isActiveScreenBlackout"
+              :projector-badge="`${activeScreenMeta.code} · ${getScreenLabel(activeScreenId)}`"
               :mode="stageMode"
               :mode-label="stageModeLabel"
               :slide="currentPPTSlide"
@@ -1383,13 +1624,13 @@ onUnmounted(() => {
               :bg-overlay-alpha="activeBgOverlayAlpha"
               :bg-gradient="activeBgGradient"
               :bg-tint="activeBgTint"
-              :launch-kicker="eventStore.stage?.launch_kicker || launchForm.kicker"
-              :launch-step="eventStore.stage?.launch_step ?? 3"
-              :launch-title="eventStore.stage?.launch_title || launchForm.title"
-              :launch-logo-u-r-l="eventStore.stage?.launch_logo_url"
-              :custom-badge="eventStore.stage?.custom_badge || customSlideBadge"
-              :custom-title="eventStore.stage?.custom_title || customSlideTitle"
-              :custom-subtitle="eventStore.stage?.custom_subtitle || customSlideSubtitle"
+              :launch-kicker="activeScreenState?.launch_kicker || launchForm.kicker"
+              :launch-step="activeScreenState?.launch_step ?? 3"
+              :launch-title="activeScreenState?.launch_title || launchForm.title"
+              :launch-logo-u-r-l="activeScreenState?.launch_logo_url"
+              :custom-badge="activeScreenState?.custom_badge || customSlideBadge"
+              :custom-title="activeScreenState?.custom_title || customSlideTitle"
+              :custom-subtitle="activeScreenState?.custom_subtitle || customSlideSubtitle"
               :wall-photos="wallSummary.photos"
               :wall-resolutions="wallSummary.resolutions"
               :quiz-status-label="quizStatusLabel"
@@ -1404,17 +1645,18 @@ onUnmounted(() => {
          BOTTOM HALF: 4 OBS STUDIO DOCKS (Scenes | Sources | Audio Mixer | Controls)
          ======================================================================= -->
     <section class="lg:h-[44%] min-h-[280px] shrink-0 px-2 pb-2 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-2">
-      <!-- DOCK 1: SCENES -->
+      <!-- DOCK 1: SCENES (With Per-Projector Live Assignment Badges P1..P4) -->
       <div class="lg:col-span-2 bg-white rounded-xl border border-[#DCDFF2] flex flex-col min-h-0 overflow-hidden">
-        <div class="px-2.5 py-1.5 border-b border-[#DCDFF2] font-extrabold text-[11px] uppercase tracking-wider text-[#6B5B7B] shrink-0">
-          Scenes
+        <div class="px-2.5 py-1.5 border-b border-[#DCDFF2] flex items-center justify-between gap-1 shrink-0">
+          <span class="font-extrabold text-[11px] uppercase tracking-wider text-[#6B5B7B]">Scenes</span>
+          <span class="px-1.5 py-0.5 rounded font-black text-[9px]" :class="activeScreenMeta.badgeClass">{{ activeScreenMeta.code }}</span>
         </div>
         <div class="flex-1 overflow-y-auto p-1.5 space-y-0.5">
           <button
             v-for="sc in OBS_SCENES"
             :key="sc.mode"
             type="button"
-            class="w-full px-2.5 py-1.5 rounded-lg text-left font-bold flex items-center justify-between transition-colors"
+            class="w-full px-2 py-1.5 rounded-lg text-left font-bold flex items-center justify-between gap-1 transition-colors"
             :class="
               previewMode === sc.mode
                 ? 'elok-purple-grad text-white'
@@ -1424,11 +1666,17 @@ onUnmounted(() => {
             @dblclick="selectScene(sc.mode, true)"
           >
             <span class="truncate">{{ sc.label }}</span>
-            <span
-              v-if="stageMode === sc.mode"
-              class="w-2 h-2 rounded-full bg-rose-500 shrink-0"
-              title="Live di Proyektor"
-            ></span>
+            <span v-if="getProjectorsOnMode(sc.mode).length" class="flex items-center gap-0.5 shrink-0">
+              <span
+                v-for="p in getProjectorsOnMode(sc.mode)"
+                :key="p.id"
+                class="px-1 py-0.5 rounded text-[8px] font-black leading-none"
+                :class="p.badgeClass"
+                :title="`Sedang tampil di ${p.code} (${getScreenLabel(p.id)})`"
+              >
+                {{ p.code }}
+              </span>
+            </span>
           </button>
         </div>
       </div>
@@ -1614,9 +1862,14 @@ onUnmounted(() => {
               <input v-model="customSlideTitle" placeholder="Judul" class="col-span-8 p-1.5 rounded-lg bg-[#F4F2FA] border border-[#DCDFF2] font-bold" />
               <input v-model="customSlideSubtitle" placeholder="Keterangan..." class="col-span-12 p-1.5 rounded-lg bg-[#F4F2FA] border border-[#DCDFF2]" />
             </div>
-            <button type="button" class="w-full py-1.5 rounded-lg elok-purple-grad text-white font-extrabold" @click="sendCustomSlide">
-              Tayangkan Banner
-            </button>
+            <div class="flex gap-1.5">
+              <button type="button" class="flex-1 py-1.5 rounded-lg elok-purple-grad text-white font-extrabold" @click="sendCustomSlide(false)">
+                Tayang di {{ activeScreenMeta.code }}
+              </button>
+              <button type="button" class="px-2.5 py-1.5 rounded-lg bg-amber-400 text-[#0A0D14] font-extrabold" @click="sendCustomSlide(true)">
+                P1–P4
+              </button>
+            </div>
           </template>
 
           <!-- SOURCE: WELCOME / TIMER / WALL -->
@@ -1624,8 +1877,11 @@ onUnmounted(() => {
             <div class="p-3 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2] space-y-2">
               <div class="font-extrabold">{{ previewModeLabel }}</div>
               <div class="flex flex-wrap gap-1.5">
-                <button type="button" class="px-3 py-1.5 rounded-lg elok-purple-grad text-white font-bold" @click="transitionToProgram">
-                  Tayangkan
+                <button type="button" class="px-3 py-1.5 rounded-lg elok-purple-grad text-white font-bold" @click="transitionToProgram(false)">
+                  Tayang {{ activeScreenMeta.code }}
+                </button>
+                <button type="button" class="px-3 py-1.5 rounded-lg bg-amber-400 text-[#0A0D14] font-extrabold" @click="transitionToProgram(true)">
+                  Semua (P1–P4)
                 </button>
                 <button type="button" class="px-3 py-1.5 rounded-lg bg-white border border-[#DCDFF2] text-[#661190] font-bold" @click="activeModal = 'bg'">
                   Background
@@ -1743,12 +1999,35 @@ onUnmounted(() => {
 
       <!-- DOCK 4: TIMER & OBS CONTROLS -->
       <div class="lg:col-span-3 bg-white rounded-xl border border-[#DCDFF2] flex flex-col min-h-0 overflow-hidden">
-        <div class="px-2.5 py-1.5 border-b border-[#DCDFF2] flex items-center justify-between shrink-0">
-          <span class="font-extrabold text-[11px] uppercase tracking-wider text-[#6B5B7B]">Controls</span>
-          <span class="font-ppt-num font-black text-sm text-[#661190] tabular-nums">{{ formattedTime }}</span>
+        <div class="px-2.5 py-1.5 border-b border-[#DCDFF2] flex items-center justify-between gap-1.5 shrink-0">
+          <div class="flex items-center gap-1.5 min-w-0">
+            <span class="font-extrabold text-[11px] uppercase tracking-wider text-[#6B5B7B]">Controls</span>
+            <span class="px-1.5 py-0.5 rounded font-black text-[9px] shrink-0" :class="activeScreenMeta.badgeClass">
+              {{ activeScreenMeta.code }}
+            </span>
+            <span class="text-[10px] font-bold text-[#6B5B7B] truncate">{{ getScreenLabel(activeScreenId) }}</span>
+          </div>
+          <span class="font-ppt-num font-black text-sm text-[#661190] tabular-nums shrink-0">{{ formattedTime }}</span>
         </div>
 
         <div class="flex-1 overflow-y-auto p-2 space-y-2">
+          <!-- Active Target Projector Mini Switcher -->
+          <div class="p-1.5 rounded-lg bg-[#F4F2FA] border border-[#DCDFF2] flex items-center justify-between gap-1">
+            <span class="text-[10px] font-extrabold text-[#6B5B7B] pl-1 shrink-0">Target:</span>
+            <div class="grid grid-cols-4 gap-1 flex-1">
+              <button
+                v-for="p in PROJECTOR_SLOTS"
+                :key="p.id"
+                type="button"
+                class="py-1 rounded font-black text-[10px] transition-all"
+                :class="activeScreenId === p.id ? p.badgeClass + ' shadow-xs' : 'bg-white border border-[#DCDFF2] text-[#6B5B7B]'"
+                :title="`Kontrol ${p.code} (${getScreenLabel(p.id)})`"
+                @click="selectProjector(p.id)"
+              >
+                {{ p.code }}
+              </button>
+            </div>
+          </div>
           <!-- Timer Playback & Session Stepper -->
           <div class="p-2 rounded-lg bg-[#F4F2FA] border border-[#DCDFF2] space-y-1.5">
             <div class="font-extrabold truncate text-[11px]">
@@ -1807,13 +2086,16 @@ onUnmounted(() => {
          BOTTOM OBS STATUS BAR
          ======================================================================= -->
     <footer class="shrink-0 bg-white border-t border-[#DCDFF2] px-3 py-1 flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold text-[#6B5B7B]">
-      <div class="flex items-center gap-3">
+      <div class="flex flex-wrap items-center gap-2.5">
         <span class="flex items-center gap-1.5 text-emerald-700">
           <span class="w-2 h-2 rounded-full bg-emerald-500"></span> LIVE
         </span>
-        <span>Program: <strong class="text-[#2B0942]">{{ stageModeLabel }}</strong></span>
+        <span v-for="p in PROJECTOR_SLOTS" :key="p.id" class="inline-flex items-center gap-1">
+          <span class="px-1 rounded text-[9px] font-black" :class="p.badgeClass">{{ p.code }}</span>
+          <strong class="text-[#2B0942]">{{ getScreenModeLabel(p.id) }}</strong>
+        </span>
         <span>Timer: <strong class="text-[#2B0942] tabular-nums">{{ formattedTime }}</strong></span>
-        <span v-if="sound.activeBgmTrack.value" class="hidden sm:inline">
+        <span v-if="sound.activeBgmTrack.value" class="hidden xl:inline">
           Audio: <strong class="text-[#661190]">{{ sound.activeBgmTrack.value.title }} ({{ formatAudioTime(sound.bgmCurrentSec.value) }})</strong>
         </span>
       </div>
@@ -1921,9 +2203,20 @@ onUnmounted(() => {
       @click.self="activeModal = 'none'"
     >
       <div class="w-full max-w-xl rounded-2xl bg-white border border-[#DCDFF2] p-5 space-y-3.5 shadow-2xl">
-        <div class="flex items-center justify-between">
-          <h3 class="text-sm font-extrabold">Background</h3>
-          <div class="flex items-center gap-2">
+        <div class="flex items-center justify-between gap-2">
+          <h3 class="text-sm font-extrabold flex items-center gap-1.5">
+            <span>Background</span>
+            <span class="px-1.5 py-0.5 rounded text-[10px] font-black" :class="activeScreenMeta.badgeClass">{{ activeScreenMeta.code }}</span>
+            <span class="text-xs font-bold text-[#6B5B7B]">{{ getScreenLabel(activeScreenId) }}</span>
+          </h3>
+          <div class="flex items-center gap-1.5">
+            <button
+              type="button"
+              class="px-2.5 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-[#0A0D14] font-extrabold text-[11px]"
+              @click="applyBgPreset(activeBgPreset as StageBgPresetId, true)"
+            >
+              Samakan P1–P4
+            </button>
             <label class="px-3 py-1.5 rounded-lg elok-purple-grad text-white font-bold cursor-pointer flex items-center gap-1">
               <PhImage weight="duotone" class="w-3.5 h-3.5" /> {{ uploadingBg ? 'Unggah...' : 'Upload' }}
               <input ref="bgInputRef" type="file" accept=".png,.jpg,.jpeg,.webp,.gif" class="hidden" @change="onBgFilePicked" />

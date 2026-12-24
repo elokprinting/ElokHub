@@ -4,23 +4,26 @@ import { PhArrowsOut } from '@phosphor-icons/vue'
 import { useEventStore } from '../stores/event'
 import { getStageBackdropGradient, getStageBackdropTint } from '../utils/stageThemes'
 import stageBgPpt from '../assets/brand/stage_bg_ppt.png'
+import type { StageState } from '../types/elok'
 
-defineProps<{
+const props = defineProps<{
   sweepKey: number
   hideChrome?: boolean
+  stageState?: StageState | null
 }>()
 
 const eventStore = useEventStore()
+const effectiveStage = computed(() => props.stageState || eventStore.stage)
 
 const isCustomBg = computed(
-  () => eventStore.stage?.bg_preset === 'CUSTOM_IMAGE' && Boolean(eventStore.stage?.bg_image_url)
+  () => effectiveStage.value?.bg_preset === 'CUSTOM_IMAGE' && Boolean(effectiveStage.value?.bg_image_url)
 )
 
-const backdropGradient = computed(() => getStageBackdropGradient(eventStore.stage?.bg_preset))
-const backdropTint = computed(() => getStageBackdropTint(eventStore.stage?.bg_preset))
+const backdropGradient = computed(() => getStageBackdropGradient(effectiveStage.value?.bg_preset))
+const backdropTint = computed(() => getStageBackdropTint(effectiveStage.value?.bg_preset))
 
 const overlayOpacity = computed(() => {
-  const raw = eventStore.stage?.bg_overlay_alpha ?? 45
+  const raw = effectiveStage.value?.bg_overlay_alpha ?? 45
   return Math.min(0.9, Math.max(0, raw / 100))
 })
 
@@ -90,9 +93,9 @@ function toggleFullscreen() {
 
     <!-- Real-Time Uploaded Custom Background Image + Adaptive Scrim -->
     <Transition name="attr-luxury" mode="out-in">
-      <div v-if="!hideChrome && isCustomBg" :key="eventStore.stage?.bg_image_url" class="pointer-events-none fixed inset-0 z-0">
+      <div v-if="!hideChrome && isCustomBg" :key="effectiveStage?.bg_image_url" class="pointer-events-none fixed inset-0 z-0">
         <img
-          :src="eventStore.stage?.bg_image_url"
+          :src="effectiveStage?.bg_image_url"
           class="w-full h-full object-cover"
           alt="Stage Background"
         />

@@ -20,12 +20,21 @@ export const useEventStore = defineStore('event', () => {
     updated_at_ms: 0,
   })
   const stage = ref<StageState>({
+    screen_id: 1,
+    screen_label: 'Utama · Slide',
+    blackout: false,
     mode: 'WELCOME',
     launch_step: 3,
     custom_badge: 'ELOK 2027 XPANSION',
     custom_title: 'Selamat Datang di Annual Meeting 2027',
     custom_subtitle: 'Grand Launching · Company Vision · Strategic Direction',
     updated_at_ms: 0,
+  })
+  const stageScreens = ref<Record<string, StageState>>({
+    '1': { ...stage.value },
+    '2': { ...stage.value, screen_id: 2, screen_label: 'Timer & Sesi', mode: 'TIMER_FOCUS' },
+    '3': { ...stage.value, screen_id: 3, screen_label: 'Photo Wall', mode: 'PHOTO_WALL' },
+    '4': { ...stage.value, screen_id: 4, screen_label: 'Rundown', mode: 'RUNDOWN_DAY1' },
   })
   const sseConnected = ref(false)
   const realtimeMode = ref<'sse' | 'polling'>('sse')
@@ -68,7 +77,18 @@ export const useEventStore = defineStore('event', () => {
     syncChannel.onmessage = async (ev: MessageEvent) => {
       const { type, payload } = ev.data || {}
       if (type === 'stage_updated') {
-        if (payload) stage.value = payload
+        if (payload?.screens) {
+          stageScreens.value = payload.screens
+          if (payload.screens['1']) stage.value = payload.screens['1']
+        } else if (payload?.stage) {
+          const sid = String(payload.screen_id || payload.stage.screen_id || 1)
+          stageScreens.value = { ...stageScreens.value, [sid]: payload.stage }
+          if (sid === '1') stage.value = payload.stage
+        } else if (payload) {
+          const sid = String(payload.screen_id || 1)
+          stageScreens.value = { ...stageScreens.value, [sid]: payload }
+          if (sid === '1') stage.value = payload
+        }
         activeCallbacks.onStageUpdated?.()
       } else if (type === 'timer_updated') {
         if (payload) timer.value = payload
@@ -122,9 +142,16 @@ export const useEventStore = defineStore('event', () => {
       timer.value = res.data.timer
       lastTimerUpdatedMs = res.data.timer.updated_at_ms || 0
     }
+    if (res.data.stage_screens) {
+      stageScreens.value = res.data.stage_screens
+    }
     if (res.data.stage) {
       stage.value = res.data.stage
-      lastStageUpdatedMs = res.data.stage.updated_at_ms || 0
+      const maxUpd = Math.max(
+        res.data.stage.updated_at_ms || 0,
+        ...Object.values(res.data.stage_screens || {}).map((s) => s.updated_at_ms || 0)
+      )
+      lastStageUpdatedMs = maxUpd
     }
   }
 
@@ -159,6 +186,7 @@ export const useEventStore = defineStore('event', () => {
       const res = await apiRequest<{
         realtime_mode: 'sse' | 'polling'
         stage: StageState
+        stage_screens?: Record<string, StageState>
         timer: TimerState
         photo_count: number
         attendance_count: number
@@ -177,9 +205,14 @@ export const useEventStore = defineStore('event', () => {
         activeCallbacks.onTimerUpdated?.()
       }
 
-      if (d.stage && d.stage.updated_at_ms !== lastStageUpdatedMs) {
-        lastStageUpdatedMs = d.stage.updated_at_ms
-        stage.value = d.stage
+      const nextStageMaxMs = Math.max(
+        d.stage?.updated_at_ms || 0,
+        ...Object.values(d.stage_screens || {}).map((s) => s.updated_at_ms || 0)
+      )
+      if (nextStageMaxMs > 0 && nextStageMaxMs !== lastStageUpdatedMs) {
+        lastStageUpdatedMs = nextStageMaxMs
+        if (d.stage_screens) stageScreens.value = d.stage_screens
+        if (d.stage) stage.value = d.stage
         activeCallbacks.onStageUpdated?.()
       }
 
@@ -272,8 +305,18 @@ export const useEventStore = defineStore('event', () => {
     eventSource.addEventListener('stage_updated', (e: MessageEvent) => {
       try {
         const parsed = JSON.parse(e.data)
-        if (parsed.payload) {
-          stage.value = parsed.payload
+        const p = parsed.payload
+        if (p?.screens) {
+          stageScreens.value = p.screens
+          if (p.screens['1']) stage.value = p.screens['1']
+        } else if (p?.stage) {
+          const sid = String(p.screen_id || p.stage.screen_id || 1)
+          stageScreens.value = { ...stageScreens.value, [sid]: p.stage }
+          if (sid === '1') stage.value = p.stage
+        } else if (p) {
+          const sid = String(p.screen_id || 1)
+          stageScreens.value = { ...stageScreens.value, [sid]: p }
+          if (sid === '1') stage.value = p
         }
       } catch {
         // ignore parse error
@@ -400,6 +443,7 @@ export const useEventStore = defineStore('event', () => {
     photoboothTemplates,
     timer,
     stage,
+    stageScreens,
     sseConnected,
     realtimeMode,
     latestPushAlert,

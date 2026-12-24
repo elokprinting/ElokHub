@@ -156,8 +156,11 @@ type QuizLiveState struct {
 }
 
 type StageState struct {
-	Mode                string `json:"mode"`        // "WELCOME" | "RUNDOWN_DAY1" | "RUNDOWN_DAY2" | "LIVE_AGENDA" | "LAUNCHING" | "TIMER_FOCUS" | "PHOTO_WALL" | "QUIZ_LIVE" | "CUSTOM_SLIDE" | "PPT_SLIDE"
-	LaunchStep          int    `json:"launch_step"` // N .. 1, 0 (0 = Reveal!)
+	ScreenID            int    `json:"screen_id,omitempty"`    // 1..4 (Projector slot)
+	ScreenLabel         string `json:"screen_label,omitempty"` // Custom operator label, e.g. "Utama · Slide"
+	Blackout            bool   `json:"blackout,omitempty"`     // Temporarily darken projector screen
+	Mode                string `json:"mode"`                   // "WELCOME" | "RUNDOWN_DAY1" | "RUNDOWN_DAY2" | "LIVE_AGENDA" | "LAUNCHING" | "TIMER_FOCUS" | "PHOTO_WALL" | "QUIZ_LIVE" | "CUSTOM_SLIDE" | "PPT_SLIDE"
+	LaunchStep          int    `json:"launch_step"`            // N .. 1, 0 (0 = Reveal!)
 	LaunchKicker        string `json:"launch_kicker"`
 	LaunchPreTitle      string `json:"launch_pre_title"`
 	LaunchTitle         string `json:"launch_title"`

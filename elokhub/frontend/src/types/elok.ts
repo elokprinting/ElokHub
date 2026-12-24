@@ -54,6 +54,9 @@ export interface TimerState {
 }
 
 export interface StageState {
+  screen_id?: number
+  screen_label?: string
+  blackout?: boolean
   mode:
     | 'WELCOME'
     | 'RUNDOWN_DAY1'
@@ -138,6 +141,7 @@ export interface EventInfo {
   rundown: RundownItem[]
   timer: TimerState
   stage?: StageState
+  stage_screens?: Record<string, StageState>
 }
 
 export interface ParticipantLookupItem {

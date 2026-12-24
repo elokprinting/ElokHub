@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
+import { useRoute } from 'vue-router'
 import { useEventStore } from '../../stores/event'
 import { useSoundEngine } from '../../composables/useSoundEngine'
 import { apiRequest } from '../../api/client'
@@ -17,8 +18,14 @@ import {
   PhWarning,
 } from '@phosphor-icons/vue'
 
+const route = useRoute()
 const eventStore = useEventStore()
 const sound = useSoundEngine()
+const screenId = computed(() => {
+  const raw = Number(route.query.screen || 1)
+  if (!Number.isFinite(raw) || raw < 1 || raw > 4) return 1
+  return Math.floor(raw)
+})
 const receivedRemoteAudioCue = ref(false)
 const nowMs = ref(Date.now())
 const stageStats = ref({ total_pax: 36, tim_elok_count: 28, morning_count: 0, night_count: 0 })
@@ -36,7 +43,7 @@ let tickTimer: number | null = null
 let rotTimer: number | null = null
 let syncTimer: number | null = null
 
-const stage = computed(() => eventStore.stage)
+const stage = computed(() => eventStore.stageScreens[String(screenId.value)] || eventStore.stage)
 const timer = computed(() => eventStore.timer)
 
 const remSec = computed(() => {
@@ -97,14 +104,18 @@ const isFullBleedSlide = computed(
     Boolean(activePPTSlide.value?.image_url)
 )
 
-watch(stageTransitionKey, () => {
+watch([stageTransitionKey, screenId], () => {
   sweepKey.value++
+})
+
+watch(screenId, () => {
+  refreshStageExtra(false)
 })
 
 async function refreshStageExtra(includeInfo = false) {
   try {
     const reqs: Promise<any>[] = [
-      apiRequest<any>('/api/public/stage'),
+      apiRequest<any>(`/api/public/stage?screen=${screenId.value}`),
       apiRequest<{ photos: any[]; resolutions: any[] }>('/api/public/wall'),
       apiRequest<QuizPayload>('/api/public/quiz/state'),
     ]
@@ -118,7 +129,14 @@ async function refreshStageExtra(includeInfo = false) {
       morning_count: stRes.data.morning_count,
       night_count: stRes.data.night_count,
     }
-    if (stRes.data.stage) eventStore.stage = stRes.data.stage
+    if (stRes.data.screens) {
+      eventStore.stageScreens = stRes.data.screens
+      if (stRes.data.screens['1']) eventStore.stage = stRes.data.screens['1']
+    } else if (stRes.data.stage) {
+      const sid = String(screenId.value)
+      eventStore.stageScreens = { ...eventStore.stageScreens, [sid]: stRes.data.stage }
+      if (sid === '1') eventStore.stage = stRes.data.stage
+    }
     if (stRes.data.timer) eventStore.timer = stRes.data.timer
     activePPTDeck.value = stRes.data.active_ppt_deck || null
     activePPTSlide.value = stRes.data.active_ppt_slide || null
@@ -181,7 +199,17 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <StageBackdrop :sweep-key="sweepKey" :hide-chrome="isFullBleedSlide">
+  <!-- Blackout Mode: Clean matte dark screen while keeping projector connected -->
+  <div
+    v-if="stage.blackout"
+    class="fixed inset-0 z-50 bg-[#020308] flex items-end justify-end p-4 select-none"
+  >
+    <span class="text-[10px] font-bold tracking-[0.2em] uppercase text-white/10">
+      P{{ screenId }} · {{ stage.screen_label || 'BLACKOUT' }}
+    </span>
+  </div>
+
+  <StageBackdrop v-else :sweep-key="sweepKey" :hide-chrome="isFullBleedSlide" :stage-state="stage">
     <!-- Floating Non-Intrusive Timer / Cue Badge ONLY for Full-Bleed PPT Slides when active -->
     <div
       v-if="isFullBleedSlide && (timer.flash_cue_text || (!stage.hide_stage_timer && timer.status === 'RUNNING'))"
