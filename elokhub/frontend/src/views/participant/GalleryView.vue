@@ -18,10 +18,8 @@ import {
   PhBookmarkSimple,
   PhCalendarBlank,
   PhCamera,
-  PhCheckCircle,
   PhDownloadSimple,
   PhFilmStrip,
-  PhFlame,
   PhHeart,
   PhImages,
   PhMagnifyingGlass,
@@ -31,7 +29,6 @@ import {
   PhSquaresFour,
   PhStar,
   PhTelevisionSimple,
-  PhThumbsUp,
   PhUser,
   PhX,
   PhSun,
@@ -606,84 +603,60 @@ onMounted(async () => {
             </div>
           </div>
 
-          <!-- IG Action Bar & Caption (Clean 2-row Mobile-First Instagram Rhythm) -->
-          <div class="p-3.5 space-y-2.5">
-            <!-- Row 1: Horizontal Reactions + Quick Download & Strip -->
+          <!-- IG Action Bar & Caption (Clean Single-Row General Icon Style) -->
+          <div class="px-3.5 py-3 space-y-2">
             <div class="flex items-center justify-between gap-2">
-              <div class="flex items-center gap-1.5 flex-nowrap overflow-x-auto no-scrollbar">
+              <div class="flex items-center gap-2 min-w-0">
                 <button
                   @click="sendReaction(ph.id, 'HEART')"
-                  class="px-2.5 py-1.5 rounded-full border text-[11px] font-bold flex items-center gap-1 shrink-0"
-                  :class="ph.my_reaction === 'HEART' ? 'bg-rose-500 text-white border-rose-500 shadow-xs' : 'bg-[#F4F2FA] text-[#661190] border-[#DCDFF2]'"
+                  class="px-3 py-1.5 rounded-xl border text-xs font-extrabold flex items-center gap-1.5 transition-colors shrink-0"
+                  :class="
+                    ph.my_reaction === 'HEART'
+                      ? 'bg-rose-500 text-white border-rose-500 shadow-xs'
+                      : 'bg-[#F4F2FA] text-[#2B0942] border-[#DCDFF2] hover:bg-[#E9D5FF]/60'
+                  "
+                  title="Suka"
                 >
-                  <PhHeart :weight="ph.my_reaction === 'HEART' ? 'fill' : 'duotone'" class="w-3.5 h-3.5" />
-                  {{ ph.reactions?.HEART || 0 }}
+                  <PhHeart :weight="ph.my_reaction === 'HEART' ? 'fill' : 'regular'" class="w-4 h-4" />
+                  <span class="tabular-nums">{{ totalReactions(ph) }}</span>
                 </button>
-                <button
-                  @click="sendReaction(ph.id, 'FIRE')"
-                  class="px-2.5 py-1.5 rounded-full border text-[11px] font-bold flex items-center gap-1 shrink-0"
-                  :class="ph.my_reaction === 'FIRE' ? 'bg-[#661190] text-white border-[#661190]' : 'bg-[#F4F2FA] text-[#661190] border-[#DCDFF2]'"
-                >
-                  <PhFlame weight="duotone" class="w-3.5 h-3.5" /> {{ ph.reactions?.FIRE || 0 }}
-                </button>
-                <button
-                  @click="sendReaction(ph.id, 'CLAP')"
-                  class="px-2.5 py-1.5 rounded-full border text-[11px] font-bold flex items-center gap-1 shrink-0"
-                  :class="ph.my_reaction === 'CLAP' ? 'bg-[#661190] text-white border-[#661190]' : 'bg-[#F4F2FA] text-[#661190] border-[#DCDFF2]'"
-                >
-                  <PhThumbsUp weight="duotone" class="w-3.5 h-3.5" /> {{ ph.reactions?.CLAP || 0 }}
-                </button>
-                <button
-                  @click="sendReaction(ph.id, 'SPARKLE')"
-                  class="px-2.5 py-1.5 rounded-full border text-[11px] font-bold flex items-center gap-1 shrink-0"
-                  :class="ph.my_reaction === 'SPARKLE' ? 'bg-[#661190] text-white border-[#661190]' : 'bg-[#F4F2FA] text-[#661190] border-[#DCDFF2]'"
-                >
-                  <PhSparkle weight="duotone" class="w-3.5 h-3.5" /> {{ ph.reactions?.SPARKLE || 0 }}
-                </button>
+                <span class="text-[11px] font-bold text-[#6B5B7B] truncate">
+                  {{ totalReactions(ph) }} suka
+                </span>
               </div>
 
-              <div class="flex items-center gap-1.5 shrink-0">
-                <button
-                  @click="downloadSinglePhoto(ph)"
-                  class="p-2 rounded-xl bg-[#F4F2FA] text-[#661190] hover:bg-[#E9D5FF]"
-                  title="Unduh Foto Asli"
-                >
-                  <PhDownloadSimple weight="bold" class="w-4 h-4" />
-                </button>
-                <button
-                  @click="togglePhotoSelection(ph.url); viewMode = 'photobooth'"
-                  class="px-2.5 py-1.5 rounded-xl bg-[#F3E8FF] text-[#661190] text-[11px] font-extrabold flex items-center gap-1"
-                  title="Masukkan ke Photobooth Strip"
-                >
-                  <PhBookmarkSimple weight="fill" v-if="selectedUrls.includes(ph.url)" class="w-3.5 h-3.5" />
-                  <PhBookmarkSimple weight="duotone" v-else class="w-3.5 h-3.5" />
-                  Strip
-                </button>
-              </div>
-            </div>
-
-            <!-- Row 2: Likes Counter + Wall / Hapus Secondary Controls -->
-            <div class="flex items-center justify-between gap-2 pt-0.5">
-              <div class="text-[11px] font-extrabold text-[#2B0942]">
-                {{ totalReactions(ph) }} suka
-              </div>
               <div class="flex items-center gap-1.5 shrink-0">
                 <button
                   v-if="eventStore.info?.allow_audience_wall_spotlight !== false"
                   @click="spotlightToWall(ph)"
-                  class="px-2.5 py-1 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 text-[11px] font-extrabold flex items-center gap-1"
-                  title="Tayangkan Spotlight di Layar Photo Wall"
+                  class="px-2.5 py-1.5 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 text-[11px] font-extrabold flex items-center gap-1"
+                  title="Tayangkan di Photo Wall"
                 >
-                  <PhTelevisionSimple weight="duotone" class="w-3.5 h-3.5" /> Wall
+                  <PhTelevisionSimple weight="regular" class="w-3.5 h-3.5" /> Wall
+                </button>
+                <button
+                  @click="downloadSinglePhoto(ph)"
+                  class="p-1.5 rounded-xl bg-[#F4F2FA] text-[#661190] hover:bg-[#E9D5FF]"
+                  title="Unduh Foto"
+                >
+                  <PhDownloadSimple weight="regular" class="w-4 h-4" />
+                </button>
+                <button
+                  @click="togglePhotoSelection(ph.url); viewMode = 'photobooth'"
+                  class="px-2.5 py-1.5 rounded-xl bg-[#F3E8FF] text-[#661190] text-[11px] font-extrabold flex items-center gap-1"
+                  title="Masukkan ke Photobooth"
+                >
+                  <PhBookmarkSimple :weight="selectedUrls.includes(ph.url) ? 'fill' : 'regular'" class="w-3.5 h-3.5" />
+                  Strip
                 </button>
                 <button
                   v-if="isMyPhoto(ph)"
                   :disabled="trashingPhotoId === ph.id"
                   @click="deleteMyPhoto(ph)"
-                  class="px-2.5 py-1 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[11px] font-extrabold flex items-center gap-1 disabled:opacity-60"
+                  class="p-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 disabled:opacity-60"
                   title="Hapus foto saya"
                 >
-                  <PhTrash weight="duotone" class="w-3.5 h-3.5" /> Hapus
+                  <PhTrash weight="regular" class="w-4 h-4" />
                 </button>
               </div>
             </div>
@@ -1021,34 +994,18 @@ onMounted(async () => {
               <strong class="mr-1">{{ activeLightboxPhoto.uploader_name }}:</strong>{{ activeLightboxPhoto.caption }}
             </p>
 
-            <div class="flex items-center gap-1.5">
+            <div class="flex items-center gap-2">
               <button
                 @click="sendReaction(activeLightboxPhoto.id, 'HEART')"
-                class="px-2.5 py-1.5 rounded-full border font-bold flex items-center gap-1"
-                :class="activeLightboxPhoto.my_reaction === 'HEART' ? 'bg-rose-500 text-white border-rose-500' : 'bg-[#F4F2FA] text-[#661190] border-[#DCDFF2]'"
+                class="px-3.5 py-1.5 rounded-xl border font-extrabold flex items-center gap-1.5 transition-colors"
+                :class="
+                  activeLightboxPhoto.my_reaction === 'HEART'
+                    ? 'bg-rose-500 text-white border-rose-500'
+                    : 'bg-[#F4F2FA] text-[#2B0942] border-[#DCDFF2]'
+                "
               >
-                <PhHeart weight="duotone" class="w-3.5 h-3.5" /> {{ activeLightboxPhoto.reactions?.HEART || 0 }}
-              </button>
-              <button
-                @click="sendReaction(activeLightboxPhoto.id, 'FIRE')"
-                class="px-2.5 py-1.5 rounded-full border font-bold flex items-center gap-1"
-                :class="activeLightboxPhoto.my_reaction === 'FIRE' ? 'bg-[#661190] text-white border-[#661190]' : 'bg-[#F4F2FA] text-[#661190] border-[#DCDFF2]'"
-              >
-                <PhFlame weight="duotone" class="w-3.5 h-3.5" /> {{ activeLightboxPhoto.reactions?.FIRE || 0 }}
-              </button>
-              <button
-                @click="sendReaction(activeLightboxPhoto.id, 'CLAP')"
-                class="px-2.5 py-1.5 rounded-full border font-bold flex items-center gap-1"
-                :class="activeLightboxPhoto.my_reaction === 'CLAP' ? 'bg-[#661190] text-white border-[#661190]' : 'bg-[#F4F2FA] text-[#661190] border-[#DCDFF2]'"
-              >
-                <PhThumbsUp weight="duotone" class="w-3.5 h-3.5" /> {{ activeLightboxPhoto.reactions?.CLAP || 0 }}
-              </button>
-              <button
-                @click="sendReaction(activeLightboxPhoto.id, 'SPARKLE')"
-                class="px-2.5 py-1.5 rounded-full border font-bold flex items-center gap-1"
-                :class="activeLightboxPhoto.my_reaction === 'SPARKLE' ? 'bg-[#661190] text-white border-[#661190]' : 'bg-[#F4F2FA] text-[#661190] border-[#DCDFF2]'"
-              >
-                <PhSparkle weight="duotone" class="w-3.5 h-3.5" /> {{ activeLightboxPhoto.reactions?.SPARKLE || 0 }}
+                <PhHeart :weight="activeLightboxPhoto.my_reaction === 'HEART' ? 'fill' : 'regular'" class="w-4 h-4" />
+                {{ totalReactions(activeLightboxPhoto) }} Suka
               </button>
             </div>
 

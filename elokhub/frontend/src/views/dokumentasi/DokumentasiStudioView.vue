@@ -25,7 +25,6 @@ import {
   PhEye,
   PhEyeSlash,
   PhFilmStrip,
-  PhFlame,
   PhHeart,
   PhImages,
   PhMagnifyingGlass,
@@ -35,10 +34,8 @@ import {
   PhQuotes,
   PhSignOut,
   PhSlidersHorizontal,
-  PhSparkle,
   PhStar,
   PhTelevisionSimple,
-  PhThumbsUp,
   PhTrash,
   PhTrophy,
   PhWarning,
@@ -918,8 +915,8 @@ onUnmounted(() => {
                   <span v-if="ph.is_featured" class="px-1.5 py-0.5 rounded bg-amber-400 text-[#2B0942] text-[9px] font-black">SOROT</span>
                   <span v-if="!ph.is_approved" class="px-1.5 py-0.5 rounded bg-rose-600 text-white text-[9px] font-black">HIDDEN</span>
                 </div>
-                <div class="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded bg-black/70 text-white text-[10px] font-bold flex items-center gap-0.5">
-                  <PhFlame weight="duotone" class="w-3 h-3 text-amber-300" /> {{ photoTotalReactions(ph) }}
+                <div class="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded bg-black/70 text-white text-[10px] font-bold flex items-center gap-1">
+                  <PhHeart weight="fill" class="w-3 h-3 text-rose-400" /> {{ photoTotalReactions(ph) }}
                 </div>
               </div>
 
@@ -1108,11 +1105,9 @@ onUnmounted(() => {
               <div class="p-2 space-y-1.5 flex-1 flex flex-col justify-between">
                 <div class="font-extrabold truncate text-[11px]">{{ ph.uploader_name }} · <span class="text-[#911CCB]">{{ ph.category }}</span></div>
                 <div class="flex items-center justify-between pt-1 border-t border-[#DCDFF2]/70">
-                  <div class="flex items-center gap-1.5 text-[10px] font-bold text-[#661190]">
-                    <span class="flex items-center gap-0.5"><PhFlame weight="duotone" class="w-3 h-3" />{{ ph.reactions?.FIRE || 0 }}</span>
-                    <span class="flex items-center gap-0.5"><PhHeart weight="duotone" class="w-3 h-3" />{{ ph.reactions?.HEART || 0 }}</span>
-                    <span class="flex items-center gap-0.5"><PhThumbsUp weight="duotone" class="w-3 h-3" />{{ ph.reactions?.CLAP || 0 }}</span>
-                    <span class="flex items-center gap-0.5"><PhSparkle weight="duotone" class="w-3 h-3" />{{ ph.reactions?.SPARKLE || 0 }}</span>
+                  <div class="flex items-center gap-1 text-[10px] font-bold text-[#661190]">
+                    <PhHeart weight="fill" class="w-3 h-3 text-rose-500" />
+                    <span>{{ photoTotalReactions(ph) }} suka</span>
                   </div>
                   <button
                     type="button"
