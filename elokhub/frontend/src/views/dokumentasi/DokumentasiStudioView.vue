@@ -1,9 +1,16 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAdminStore } from '../../stores/admin'
 import { useEventStore } from '../../stores/event'
 import { useTheme } from '../../composables/useTheme'
+import {
+  renderPhotoboothCanvas,
+  createSampleBoothImages,
+  DEFAULT_PHOTOBOOTH_TEMPLATE,
+  type PhotoboothLayout,
+} from '../../composables/usePhotobooth'
+import type { PhotoboothTemplateItem } from '../../types/elok'
 import {
   PhAperture,
   PhArchive,
@@ -17,6 +24,7 @@ import {
   PhDownloadSimple,
   PhEye,
   PhEyeSlash,
+  PhFilmStrip,
   PhFlame,
   PhHeart,
   PhImages,
@@ -44,7 +52,7 @@ const adminStore = useAdminStore()
 const eventStore = useEventStore()
 const { isDark, toggleTheme } = useTheme()
 
-type DocTab = 'gallery' | 'top' | 'resolutions' | 'checklist'
+type DocTab = 'gallery' | 'booth' | 'top' | 'resolutions' | 'checklist'
 const activeTab = ref<DocTab>('gallery')
 
 const PHOTO_CATEGORIES = [
@@ -177,6 +185,178 @@ async function deleteDocCheck(it: any) {
 
 // Resolutions Search
 const searchResolution = ref('')
+
+// ==================== PHOTOBOOTH TEMPLATE MANAGER ====================
+const boothPreviewCanvas = ref<HTMLCanvasElement | null>(null)
+const boothPreviewLayout = ref<PhotoboothLayout>('strip3')
+const selectedBoothId = ref<number | null>(null)
+const boothPreviewRendering = ref(false)
+const sampleBoothImages = createSampleBoothImages()
+
+const selectedBoothTemplate = computed<PhotoboothTemplateItem>(() => {
+  const list = adminStore.photoboothTemplates
+  return (
+    list.find((t) => t.id === selectedBoothId.value) ||
+    list.find((t) => t.is_default) ||
+    list[0] ||
+    DEFAULT_PHOTOBOOTH_TEMPLATE
+  )
+})
+
+const showBoothModal = ref(false)
+const savingBooth = ref(false)
+const boothFileInput = ref<HTMLInputElement | null>(null)
+const boothPendingFile = ref<File | null>(null)
+const boothForm = ref({
+  id: 0,
+  name: '',
+  subtitle: '',
+  kind: 'CUSTOM_OVERLAY' as 'BUILTIN_XPANSION' | 'CUSTOM_OVERLAY' | 'CUSTOM_BG',
+  layout_scope: 'ALL' as 'ALL' | 'strip3' | 'strip4' | 'grid2x2',
+  border_start: '#B51ED8',
+  border_end: '#38BDF8',
+  is_default: false,
+})
+
+function openCreateBoothModal() {
+  boothPendingFile.value = null
+  boothForm.value = {
+    id: 0,
+    name: '',
+    subtitle: '',
+    kind: 'CUSTOM_OVERLAY',
+    layout_scope: 'ALL',
+    border_start: '#B51ED8',
+    border_end: '#38BDF8',
+    is_default: false,
+  }
+  showBoothModal.value = true
+}
+
+function openEditBoothModal(tpl: PhotoboothTemplateItem) {
+  boothPendingFile.value = null
+  boothForm.value = {
+    id: tpl.id,
+    name: tpl.name,
+    subtitle: tpl.subtitle || '',
+    kind: tpl.kind,
+    layout_scope: tpl.layout_scope,
+    border_start: tpl.border_start || '#B51ED8',
+    border_end: tpl.border_end || '#38BDF8',
+    is_default: tpl.is_default,
+  }
+  showBoothModal.value = true
+}
+
+function onBoothFileChange(e: Event) {
+  const f = (e.target as HTMLInputElement).files?.[0] || null
+  boothPendingFile.value = f
+}
+
+async function submitBoothTemplate() {
+  if (!boothForm.value.name.trim()) {
+    notify('Nama template booth wajib diisi', true)
+    return
+  }
+  if (!boothForm.value.id && !boothPendingFile.value) {
+    notify('Pilih file gambar template (PNG/JPG/WebP) terlebih dahulu', true)
+    return
+  }
+  savingBooth.value = true
+  try {
+    const fd = new FormData()
+    fd.append('name', boothForm.value.name.trim())
+    fd.append('subtitle', boothForm.value.subtitle.trim())
+    fd.append('subtitle_set', '1')
+    fd.append('kind', boothForm.value.kind)
+    fd.append('layout_scope', boothForm.value.layout_scope)
+    fd.append('border_start', boothForm.value.border_start)
+    fd.append('border_end', boothForm.value.border_end)
+    fd.append('is_default', boothForm.value.is_default ? 'true' : 'false')
+    if (boothPendingFile.value) {
+      fd.append('image', boothPendingFile.value)
+    }
+
+    if (boothForm.value.id) {
+      const updated = await adminStore.updatePhotoboothTemplate(boothForm.value.id, fd)
+      if (updated?.id) selectedBoothId.value = updated.id
+      notify('Template photobooth diperbarui!')
+    } else {
+      const created = await adminStore.createPhotoboothTemplate(fd)
+      if (created?.id) selectedBoothId.value = created.id
+      notify('Template photobooth baru ditambahkan!')
+    }
+    showBoothModal.value = false
+    boothPendingFile.value = null
+    if (boothFileInput.value) boothFileInput.value.value = ''
+    await nextTick()
+    renderBoothPreview()
+  } catch (e: any) {
+    notify(e.message || 'Gagal menyimpan template photobooth', true)
+  } finally {
+    savingBooth.value = false
+  }
+}
+
+async function setBoothDefault(tpl: PhotoboothTemplateItem) {
+  try {
+    await adminStore.updatePhotoboothTemplate(tpl.id, { is_default: true, is_active: true })
+    selectedBoothId.value = tpl.id
+    notify(`"${tpl.name}" dijadikan template default Photobooth!`)
+  } catch (e: any) {
+    notify(e.message || 'Gagal mengatur template default', true)
+  }
+}
+
+async function toggleBoothActive(tpl: PhotoboothTemplateItem) {
+  try {
+    await adminStore.updatePhotoboothTemplate(tpl.id, { is_active: !tpl.is_active })
+    notify(tpl.is_active ? `"${tpl.name}" disembunyikan dari peserta` : `"${tpl.name}" diaktifkan untuk peserta`)
+  } catch (e: any) {
+    notify(e.message || 'Gagal mengubah status template', true)
+  }
+}
+
+async function removeBoothTemplate(tpl: PhotoboothTemplateItem) {
+  if (!window.confirm(`Hapus template photobooth "${tpl.name}"?`)) return
+  try {
+    await adminStore.deletePhotoboothTemplate(tpl.id)
+    if (selectedBoothId.value === tpl.id) selectedBoothId.value = null
+    notify('Template photobooth dihapus')
+  } catch (e: any) {
+    notify(e.message || 'Gagal menghapus template photobooth', true)
+  }
+}
+
+async function renderBoothPreview() {
+  if (activeTab.value !== 'booth' || !boothPreviewCanvas.value) return
+  boothPreviewRendering.value = true
+  try {
+    const realUrls = adminStore.adminPhotos.filter((p) => p.is_approved).slice(0, 4).map((p) => p.url)
+    const previewImgs = [...realUrls, ...sampleBoothImages].slice(0, 4)
+    await renderPhotoboothCanvas(boothPreviewCanvas.value, {
+      imageUrls: previewImgs,
+      layout: boothPreviewLayout.value,
+      template: selectedBoothTemplate.value,
+      customLabel: '',
+      venueLabel: eventStore.info?.venue_name || 'ASTON Hotel Jambi',
+    })
+  } catch {
+    // ignore transient image load errors during preview
+  } finally {
+    boothPreviewRendering.value = false
+  }
+}
+
+watch([activeTab, selectedBoothTemplate, boothPreviewLayout], async () => {
+  if (activeTab.value === 'booth') {
+    if (selectedBoothTemplate.value.layout_scope !== 'ALL' && boothPreviewLayout.value !== selectedBoothTemplate.value.layout_scope) {
+      boothPreviewLayout.value = selectedBoothTemplate.value.layout_scope
+    }
+    await nextTick()
+    renderBoothPreview()
+  }
+})
 
 // Stats
 function photoTotalReactions(ph: any): number {
@@ -425,6 +605,7 @@ async function refreshAllDoc() {
   await Promise.all([
     adminStore.fetchDashboard(),
     adminStore.fetchAdminPhotos(),
+    adminStore.fetchAdminPhotoboothTemplates(),
     adminStore.fetchResolutions(),
     adminStore.fetchAcaraChecklists(),
     eventStore.fetchEventInfo(),
@@ -458,6 +639,7 @@ onMounted(async () => {
       },
       onSettingsUpdated: () => {
         adminStore.fetchDashboard().then(syncDriveDraft)
+        adminStore.fetchAdminPhotoboothTemplates()
       },
       onAcaraChecklistUpdated: () => {
         adminStore.fetchAcaraChecklists()
@@ -569,6 +751,15 @@ onUnmounted(() => {
             <button
               type="button"
               class="w-full px-2.5 py-1.5 rounded-lg text-left font-bold flex items-center justify-between transition-colors"
+              :class="activeTab === 'booth' ? 'elok-purple-grad text-white' : 'hover:bg-[#F4F2FA] text-[#2B0942]'"
+              @click="activeTab = 'booth'"
+            >
+              <span class="flex items-center gap-1.5 truncate"><PhFilmStrip weight="duotone" class="w-3.5 h-3.5 shrink-0" /> Booth</span>
+              <span class="text-[10px] opacity-80 tabular-nums">{{ adminStore.photoboothTemplates.length }}</span>
+            </button>
+            <button
+              type="button"
+              class="w-full px-2.5 py-1.5 rounded-lg text-left font-bold flex items-center justify-between transition-colors"
               :class="activeTab === 'top' ? 'elok-purple-grad text-white' : 'hover:bg-[#F4F2FA] text-[#2B0942]'"
               @click="activeTab = 'top'"
             >
@@ -661,7 +852,7 @@ onUnmounted(() => {
         <!-- Dock 2 Header Bar -->
         <div class="px-2.5 py-1.5 border-b border-[#DCDFF2] flex flex-wrap items-center justify-between gap-2 shrink-0">
           <span class="font-extrabold text-[11px] uppercase tracking-wider text-[#6B5B7B]">
-            {{ activeTab === 'gallery' ? `Galeri (${filteredPhotos.length}/${stats.total})` : activeTab === 'top' ? 'Terfavorit' : activeTab === 'resolutions' ? `Resolusi (${filteredResolutions.length})` : `Target (${docChecklistDone}/${docChecklists.length})` }}
+            {{ activeTab === 'gallery' ? `Galeri (${filteredPhotos.length}/${stats.total})` : activeTab === 'booth' ? `Template Booth (${adminStore.photoboothTemplates.length})` : activeTab === 'top' ? 'Terfavorit' : activeTab === 'resolutions' ? `Resolusi (${filteredResolutions.length})` : `Target (${docChecklistDone}/${docChecklists.length})` }}
           </span>
 
           <div class="flex items-center gap-1.5">
@@ -676,6 +867,15 @@ onUnmounted(() => {
               @click="downloadZipArchive(true)"
             >
               <PhDownloadSimple weight="bold" class="w-3.5 h-3.5" /> ZIP
+            </button>
+
+            <button
+              v-else-if="activeTab === 'booth'"
+              type="button"
+              class="px-2.5 py-1 rounded-lg elok-purple-grad text-white font-bold flex items-center gap-1 text-[11px]"
+              @click="openCreateBoothModal"
+            >
+              <PhPlus weight="bold" class="w-3.5 h-3.5" /> Tambah Template
             </button>
 
             <div v-else-if="activeTab === 'resolutions'" class="relative w-48 sm:w-60">
@@ -769,6 +969,125 @@ onUnmounted(() => {
                   </div>
                 </div>
               </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 1B: TEMPLATE PHOTOBOOTH -->
+        <div v-else-if="activeTab === 'booth'" class="flex-1 overflow-y-auto p-2.5">
+          <div class="grid grid-cols-1 xl:grid-cols-12 gap-3 items-start">
+            <!-- Daftar Template -->
+            <div class="xl:col-span-7 space-y-2">
+              <div class="p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2] text-[11px] text-[#6B5B7B] leading-relaxed">
+                Atur bingkai Photobooth peserta (<strong>Strip 3</strong>, <strong>Strip 4</strong>, <strong>Grid 2×2</strong>). Upload bingkai PNG transparan (<em>Overlay</em>) atau gambar latar (<em>Background</em>), lalu tentukan template default.
+              </div>
+
+              <div
+                v-for="tpl in adminStore.photoboothTemplates"
+                :key="tpl.id"
+                class="p-2.5 rounded-xl border transition-all flex items-center gap-2.5 cursor-pointer"
+                :class="[
+                  selectedBoothTemplate.id === tpl.id ? 'border-[#911CCB] bg-[#F3E8FF]/40' : 'border-[#DCDFF2] bg-white hover:bg-[#F4F2FA]/60',
+                  !tpl.is_active ? 'opacity-65' : ''
+                ]"
+                @click="selectedBoothId = tpl.id"
+              >
+                <div
+                  class="w-11 h-16 rounded-lg shrink-0 border overflow-hidden flex items-center justify-center text-[10px] font-black"
+                  :style="{
+                    background: tpl.image_url ? '#F7FAFF' : 'linear-gradient(145deg, #F0DEFF 0%, #F7FAFF 48%, #CBE5FF 100%)',
+                    borderColor: tpl.border_start || '#B51ED8',
+                    color: tpl.border_start || '#B51ED8',
+                  }"
+                >
+                  <img v-if="tpl.image_url" :src="tpl.image_url" class="w-full h-full object-cover" />
+                  <span v-else>27</span>
+                </div>
+
+                <div class="min-w-0 flex-1 space-y-1">
+                  <div class="flex flex-wrap items-center gap-1">
+                    <span class="font-extrabold text-xs text-[#2B0942] truncate">{{ tpl.name }}</span>
+                    <span v-if="tpl.is_default" class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 font-extrabold text-[9px]">DEFAULT</span>
+                    <span v-if="!tpl.is_active" class="px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 font-bold text-[9px]">HIDDEN</span>
+                  </div>
+                  <div class="text-[11px] text-[#6B5B7B] truncate">{{ tpl.subtitle || 'Template kustom dokumentasi' }}</div>
+                  <div class="flex flex-wrap items-center gap-1 text-[9px] font-bold">
+                    <span class="px-1.5 py-0.5 rounded bg-[#F4F2FA] text-[#661190] border border-[#DCDFF2]">
+                      {{ tpl.kind === 'BUILTIN_XPANSION' ? 'Resmi 2027' : tpl.kind === 'CUSTOM_OVERLAY' ? 'Overlay PNG' : 'Latar Bingkai' }}
+                    </span>
+                    <span class="px-1.5 py-0.5 rounded bg-[#F4F2FA] text-[#6B5B7B] border border-[#DCDFF2]">
+                      {{ tpl.layout_scope === 'ALL' ? 'Strip 3 · 4 · Grid 2×2' : tpl.layout_scope === 'strip3' ? 'Khusus Strip 3' : tpl.layout_scope === 'strip4' ? 'Khusus Strip 4' : 'Khusus Grid 2×2' }}
+                    </span>
+                  </div>
+                </div>
+
+                <div class="flex flex-col sm:flex-row items-center gap-1 shrink-0" @click.stop>
+                  <button
+                    v-if="!tpl.is_default"
+                    type="button"
+                    class="p-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-700"
+                    title="Jadikan Default"
+                    @click="setBoothDefault(tpl)"
+                  >
+                    <PhStar weight="duotone" class="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    class="p-1.5 rounded-lg"
+                    :class="tpl.is_active ? 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100' : 'bg-rose-50 text-rose-700 hover:bg-rose-100'"
+                    :title="tpl.is_active ? 'Sembunyikan dari peserta' : 'Aktifkan untuk peserta'"
+                    @click="toggleBoothActive(tpl)"
+                  >
+                    <PhEye v-if="tpl.is_active" weight="duotone" class="w-3.5 h-3.5" />
+                    <PhEyeSlash v-else weight="duotone" class="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    class="p-1.5 rounded-lg bg-[#F4F2FA] hover:bg-[#E9D5FF] text-[#661190]"
+                    title="Edit Template"
+                    @click="openEditBoothModal(tpl)"
+                  >
+                    <PhPencilSimple weight="duotone" class="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    v-if="tpl.kind !== 'BUILTIN_XPANSION'"
+                    type="button"
+                    class="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600"
+                    title="Hapus Template"
+                    @click="removeBoothTemplate(tpl)"
+                  >
+                    <PhTrash weight="duotone" class="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Live Preview Canvas -->
+            <div class="xl:col-span-5 p-3 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2] flex flex-col items-center space-y-2.5">
+              <div class="w-full flex items-center justify-between gap-2">
+                <span class="font-extrabold text-[11px] text-[#2B0942] truncate">Pratinjau: {{ selectedBoothTemplate.name }}</span>
+                <span v-if="boothPreviewRendering" class="text-[10px] font-bold text-[#911CCB]">Render...</span>
+              </div>
+              <div class="w-full grid grid-cols-3 gap-1">
+                <button
+                  v-for="ly in ([
+                    { id: 'strip3', label: 'Strip 3' },
+                    { id: 'strip4', label: 'Strip 4' },
+                    { id: 'grid2x2', label: 'Grid 2×2' },
+                  ] as const)"
+                  :key="ly.id"
+                  type="button"
+                  class="py-1 px-1.5 rounded-lg font-bold text-[10px] border transition-colors"
+                  :class="boothPreviewLayout === ly.id ? 'elok-purple-grad text-white border-transparent' : 'bg-white text-[#6B5B7B] border-[#DCDFF2]'"
+                  @click="boothPreviewLayout = ly.id"
+                >
+                  {{ ly.label }}
+                </button>
+              </div>
+              <canvas
+                ref="boothPreviewCanvas"
+                class="w-full max-w-[210px] rounded-xl shadow-md border border-[#DCDFF2] bg-white"
+              ></canvas>
             </div>
           </div>
         </div>
@@ -1023,6 +1342,81 @@ onUnmounted(() => {
         <div class="flex justify-end gap-2 pt-1">
           <button type="button" class="px-4 py-2 rounded-xl bg-[#F4F2FA] font-bold" @click="editingPhoto = null">Batal</button>
           <button type="button" class="px-4 py-2 rounded-xl elok-purple-grad text-white font-bold" @click="savePhotoEdit">Simpan</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL TAMBAH / EDIT TEMPLATE PHOTOBOOTH -->
+    <div v-if="showBoothModal" class="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-4" @click.self="showBoothModal = false">
+      <div class="w-full max-w-md bg-white rounded-2xl border border-[#DCDFF2] p-5 space-y-3 shadow-2xl">
+        <div class="flex items-center justify-between">
+          <h3 class="font-extrabold text-sm">{{ boothForm.id ? 'Edit Template Booth' : 'Tambah Template Booth' }}</h3>
+          <button type="button" class="p-1 rounded-lg bg-[#F4F2FA]" @click="showBoothModal = false"><PhX weight="bold" class="w-4 h-4" /></button>
+        </div>
+
+        <div class="space-y-2">
+          <input v-model="boothForm.name" type="text" placeholder="Nama template (mis. Xpansion Gala)" class="w-full p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2] font-semibold" />
+          <input v-model="boothForm.subtitle" type="text" placeholder="Keterangan singkat (opsional)" class="w-full p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
+
+          <div class="grid grid-cols-2 gap-2">
+            <div v-if="boothForm.kind !== 'BUILTIN_XPANSION'">
+              <label class="block text-[10px] font-bold text-[#6B5B7B] mb-1">Mode Bingkai</label>
+              <select v-model="boothForm.kind" class="w-full p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2] font-semibold">
+                <option value="CUSTOM_OVERLAY">Overlay PNG Transparan</option>
+                <option value="CUSTOM_BG">Latar Bingkai (Background)</option>
+              </select>
+            </div>
+            <div :class="boothForm.kind === 'BUILTIN_XPANSION' ? 'col-span-2' : ''">
+              <label class="block text-[10px] font-bold text-[#6B5B7B] mb-1">Layout Target</label>
+              <select v-model="boothForm.layout_scope" class="w-full p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2] font-semibold">
+                <option value="ALL">Semua (Strip 3, Strip 4 &amp; Grid 2×2)</option>
+                <option value="strip3">Khusus Strip 3 Foto (720×2060)</option>
+                <option value="strip4">Khusus Strip 4 Foto (720×2520)</option>
+                <option value="grid2x2">Khusus Grid 2×2 (1200×1500)</option>
+              </select>
+            </div>
+          </div>
+
+          <div v-if="boothForm.kind !== 'BUILTIN_XPANSION'">
+            <label class="block text-[10px] font-bold text-[#6B5B7B] mb-1">
+              File Gambar Bingkai {{ boothForm.id ? '(opsional jika tidak ganti)' : '(wajib PNG/JPG/WebP)' }}
+            </label>
+            <label class="block p-3 rounded-xl border-2 border-dashed border-[#DCDFF2] hover:border-[#911CCB] bg-[#F4F2FA]/60 text-center cursor-pointer">
+              <div class="font-extrabold text-[#661190]">
+                {{ boothPendingFile ? boothPendingFile.name : '+ Pilih File Bingkai (PNG/JPG/WebP)' }}
+              </div>
+              <input ref="boothFileInput" type="file" accept="image/png,image/jpeg,image/webp" class="hidden" @change="onBoothFileChange" />
+            </label>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="block text-[10px] font-bold text-[#6B5B7B] mb-1">Warna Border Kiri</label>
+              <div class="flex items-center gap-1.5">
+                <input v-model="boothForm.border_start" type="color" class="w-9 h-8 rounded cursor-pointer border border-[#DCDFF2]" />
+                <input v-model="boothForm.border_start" type="text" class="flex-1 min-w-0 p-1.5 rounded-lg bg-[#F4F2FA] border border-[#DCDFF2] font-mono text-[11px]" />
+              </div>
+            </div>
+            <div>
+              <label class="block text-[10px] font-bold text-[#6B5B7B] mb-1">Warna Border Kanan</label>
+              <div class="flex items-center gap-1.5">
+                <input v-model="boothForm.border_end" type="color" class="w-9 h-8 rounded cursor-pointer border border-[#DCDFF2]" />
+                <input v-model="boothForm.border_end" type="text" class="flex-1 min-w-0 p-1.5 rounded-lg bg-[#F4F2FA] border border-[#DCDFF2] font-mono text-[11px]" />
+              </div>
+            </div>
+          </div>
+
+          <label class="flex items-center gap-2 font-bold pt-1">
+            <input v-model="boothForm.is_default" type="checkbox" class="accent-[#661190]" />
+            Jadikan template default untuk peserta
+          </label>
+        </div>
+
+        <div class="flex justify-end gap-2 pt-1">
+          <button type="button" class="px-4 py-2 rounded-xl bg-[#F4F2FA] font-bold" @click="showBoothModal = false">Batal</button>
+          <button type="button" :disabled="savingBooth" class="px-4 py-2 rounded-xl elok-purple-grad text-white font-bold disabled:opacity-60" @click="submitBoothTemplate">
+            {{ savingBooth ? 'Menyimpan...' : 'Simpan' }}
+          </button>
         </div>
       </div>
     </div>

@@ -293,6 +293,23 @@ func runMigrations(db *sql.DB) error {
 		push_failed INTEGER NOT NULL DEFAULT 0,
 		created_at DATETIME DEFAULT CURRENT_TIMESTAMP
 	);
+
+	CREATE TABLE IF NOT EXISTS photobooth_templates (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		slug TEXT UNIQUE NOT NULL,
+		name TEXT NOT NULL,
+		subtitle TEXT NOT NULL DEFAULT '',
+		kind TEXT NOT NULL DEFAULT 'CUSTOM_OVERLAY',
+		layout_scope TEXT NOT NULL DEFAULT 'ALL',
+		image_url TEXT NOT NULL DEFAULT '',
+		border_start TEXT NOT NULL DEFAULT '#B51ED8',
+		border_end TEXT NOT NULL DEFAULT '#38BDF8',
+		is_active INTEGER NOT NULL DEFAULT 1,
+		is_default INTEGER NOT NULL DEFAULT 0,
+		sort_order INTEGER NOT NULL DEFAULT 0,
+		created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+		updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+	);
 	`
 
 	if _, err := db.Exec(schema); err != nil {

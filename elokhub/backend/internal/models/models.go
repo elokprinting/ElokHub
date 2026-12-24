@@ -293,3 +293,20 @@ type PushLog struct {
 	PushFailed    int    `json:"push_failed"`
 	CreatedAt     string `json:"created_at"`
 }
+
+type PhotoboothTemplate struct {
+	ID          int64  `json:"id"`
+	Slug        string `json:"slug"`
+	Name        string `json:"name"`
+	Subtitle    string `json:"subtitle"`
+	Kind        string `json:"kind"`         // "BUILTIN_XPANSION" | "CUSTOM_OVERLAY" | "CUSTOM_BG"
+	LayoutScope string `json:"layout_scope"` // "ALL" | "strip3" | "strip4" | "grid2x2"
+	ImageURL    string `json:"image_url"`
+	BorderStart string `json:"border_start"`
+	BorderEnd   string `json:"border_end"`
+	IsActive    bool   `json:"is_active"`
+	IsDefault   bool   `json:"is_default"`
+	SortOrder   int    `json:"sort_order"`
+	CreatedAt   string `json:"created_at,omitempty"`
+	UpdatedAt   string `json:"updated_at,omitempty"`
+}

@@ -2,12 +2,13 @@ import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import { apiRequest } from '../api/client'
 import { useParticipantStore } from './participant'
-import type { EventInfo, MaterialItem, PhotoItem, StageState, TimerState } from '../types/elok'
+import type { EventInfo, MaterialItem, PhotoItem, PhotoboothTemplateItem, StageState, TimerState } from '../types/elok'
 
 export const useEventStore = defineStore('event', () => {
   const info = ref<EventInfo | null>(null)
   const materials = ref<MaterialItem[]>([])
   const photos = ref<PhotoItem[]>([])
+  const photoboothTemplates = ref<PhotoboothTemplateItem[]>([])
   const timer = ref<TimerState>({
     status: 'STOPPED',
     session_title: 'Annual Meeting Elok 2027',
@@ -383,10 +384,20 @@ export const useEventStore = defineStore('event', () => {
     }
   }
 
+  async function fetchPhotoboothTemplates() {
+    try {
+      const res = await apiRequest<PhotoboothTemplateItem[]>('/api/public/photobooth/templates')
+      photoboothTemplates.value = res.data || []
+    } catch {
+      // keep fallback built-in template
+    }
+  }
+
   return {
     info,
     materials,
     photos,
+    photoboothTemplates,
     timer,
     stage,
     sseConnected,
@@ -396,6 +407,7 @@ export const useEventStore = defineStore('event', () => {
     fetchEventInfo,
     fetchMaterials,
     fetchPhotos,
+    fetchPhotoboothTemplates,
     connectSSE,
     disconnectSSE,
     broadcastLocalSync,

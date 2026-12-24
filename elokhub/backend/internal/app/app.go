@@ -83,6 +83,16 @@ func NewFiberApp(db *sql.DB, cfg *config.Config, hub *realtime.Hub) *fiber.App {
 	})
 	app.Static("/uploads/audio", audioDir)
 
+	photoboothDir := handlers.ResolvePhotoboothDir(cfg)
+	_ = os.MkdirAll(photoboothDir, 0755)
+	app.Use("/uploads/photobooth", func(c *fiber.Ctx) error {
+		c.Set("Access-Control-Allow-Origin", "*")
+		c.Set("X-Content-Type-Options", "nosniff")
+		c.Set("Cache-Control", "public, max-age=86400")
+		return c.Next()
+	})
+	app.Static("/uploads/photobooth", photoboothDir)
+
 	h := handlers.New(db, cfg, hub)
 
 	// Access-controlled materials download (enforces is_public or Admin JWT)
@@ -141,6 +151,7 @@ func NewFiberApp(db *sql.DB, cfg *config.Config, hub *realtime.Hub) *fiber.App {
 	pub.Get("/checkin/code", checkinCodeLimiter, h.GetCheckinCodeStatus)
 	pub.Get("/pass/:qr_token", h.GetParticipantPass)
 	pub.Get("/photos", h.GetPhotos)
+	pub.Get("/photobooth/templates", h.GetPublicPhotoboothTemplates)
 	photoUploadLimiter := middleware.NewRateLimiter(12, 5*time.Minute, "Terlalu banyak unggahan foto Instan. Tunggu sebentar.")
 	pub.Post("/photos/instan", photoUploadLimiter, h.UploadInstanPhoto)
 	pub.Post("/photos/:id/react", h.ReactToPhoto)
@@ -203,6 +214,10 @@ func NewFiberApp(db *sql.DB, cfg *config.Config, hub *realtime.Hub) *fiber.App {
 	adm.Post("/quiz/control", h.AdminQuizControl)
 	adm.Get("/templates/:kind", h.AdminDownloadTemplateXLSX)
 	adm.Get("/photos", h.AdminListAllPhotos)
+	adm.Get("/photobooth/templates", h.AdminListPhotoboothTemplates)
+	adm.Post("/photobooth/templates", h.AdminCreatePhotoboothTemplate)
+	adm.Put("/photobooth/templates/:id", h.AdminUpdatePhotoboothTemplate)
+	adm.Delete("/photobooth/templates/:id", h.AdminDeletePhotoboothTemplate)
 	adm.Get("/photos/export.zip", h.AdminExportPhotosZip)
 	adm.Get("/photos/trash", h.AdminListTrashedPhotos)
 	adm.Post("/photos/:id/restore", h.AdminRestorePhoto)

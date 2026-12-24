@@ -45,6 +45,9 @@ func SeedInitialData(db *sql.DB) error {
 	if err := seedVenueSpaces(db); err != nil {
 		return err
 	}
+	if err := seedPhotoboothTemplates(db); err != nil {
+		return err
+	}
 	return nil
 }
 
@@ -559,6 +562,23 @@ func migrateBallroomSeatDefault(db *sql.DB) error {
 	}
 	if _, err := db.Exec(`UPDATE venue_spaces SET seat_capacity = ? WHERE seat_capacity = 37`, DefaultBallroomSeats); err != nil {
 		return fmt.Errorf("migrate seat default: %w", err)
+	}
+	return nil
+}
+
+func seedPhotoboothTemplates(db *sql.DB) error {
+	var count int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM photobooth_templates`).Scan(&count); err != nil {
+		return err
+	}
+	if count > 0 {
+		return nil
+	}
+	_, err := db.Exec(`
+		INSERT INTO photobooth_templates (slug, name, subtitle, kind, layout_scope, image_url, border_start, border_end, is_active, is_default, sort_order)
+		VALUES ('xpansion_official', 'Xpansion Resmi 2027', 'Bingkai Resmi ASTON Jambi', 'BUILTIN_XPANSION', 'ALL', '', '#B51ED8', '#38BDF8', 1, 1, 1)`)
+	if err != nil {
+		return fmt.Errorf("seed photobooth template: %w", err)
 	}
 	return nil
 }

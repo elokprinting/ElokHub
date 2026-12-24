@@ -7,11 +7,10 @@ import { useTheme } from '../../composables/useTheme'
 import { apiRequest } from '../../api/client'
 import {
   renderPhotoboothCanvas,
-  PHOTOBOOTH_THEMES,
+  DEFAULT_PHOTOBOOTH_TEMPLATE,
   type PhotoboothLayout,
-  type PhotoboothTheme,
 } from '../../composables/usePhotobooth'
-import type { PhotoItem, ReactionCode } from '../../types/elok'
+import type { PhotoItem, PhotoboothTemplateItem, ReactionCode } from '../../types/elok'
 import {
   PhArrowSquareOut,
   PhBookmarkSimple,
@@ -77,13 +76,42 @@ let wallToastTimer: number | null = null
 // Photobooth State
 const selectedUrls = ref<string[]>([])
 const pbLayout = ref<PhotoboothLayout>('strip3')
-const pbTheme = ref<PhotoboothTheme>('xpansion_official')
+const pbTemplateSlug = ref<string>(DEFAULT_PHOTOBOOTH_TEMPLATE.slug)
 const pbLabel = ref('')
 const pbCanvas = ref<HTMLCanvasElement | null>(null)
 const pbRendering = ref(false)
 const pbError = ref('')
 
 const neededCount = computed(() => (pbLayout.value === 'strip3' ? 3 : 4))
+
+const availableBoothTemplates = computed<PhotoboothTemplateItem[]>(() => {
+  const raw = eventStore.photoboothTemplates.length > 0
+    ? eventStore.photoboothTemplates
+    : [DEFAULT_PHOTOBOOTH_TEMPLATE]
+  const matching = raw.filter((t) => t.is_active && (t.layout_scope === 'ALL' || t.layout_scope === pbLayout.value))
+  return matching.length > 0 ? matching : raw.filter((t) => t.is_active)
+})
+
+const selectedBoothTemplate = computed<PhotoboothTemplateItem>(() => {
+  const list = availableBoothTemplates.value
+  return (
+    list.find((t) => t.slug === pbTemplateSlug.value) ||
+    list.find((t) => t.is_default) ||
+    list[0] ||
+    DEFAULT_PHOTOBOOTH_TEMPLATE
+  )
+})
+
+watch(
+  availableBoothTemplates,
+  (list) => {
+    if (!list.some((t) => t.slug === pbTemplateSlug.value)) {
+      const def = list.find((t) => t.is_default) || list[0]
+      if (def) pbTemplateSlug.value = def.slug
+    }
+  },
+  { immediate: true }
+)
 
 // Date & Avatar Helpers
 const MONTH_ID = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des']
@@ -297,7 +325,7 @@ async function generatePhotobooth() {
     await renderPhotoboothCanvas(pbCanvas.value, {
       imageUrls: selectedUrls.value,
       layout: pbLayout.value,
-      theme: pbTheme.value,
+      template: selectedBoothTemplate.value,
       customLabel: pbLabel.value,
       // Never fall back to the real hotel name: it stays hidden until revealed.
       venueLabel: eventStore.info?.venue_name || 'Jambi',
@@ -312,7 +340,7 @@ async function generatePhotobooth() {
 function downloadPhotoboothPNG() {
   if (!pbCanvas.value) return
   const link = document.createElement('a')
-  link.download = `Elok2027_Photobooth_${pbTheme.value}_${Date.now()}.png`
+  link.download = `Elok2027_Photobooth_${selectedBoothTemplate.value.slug}_${Date.now()}.png`
   link.href = pbCanvas.value.toDataURL('image/png')
   link.click()
 }
@@ -336,7 +364,7 @@ async function sharePhotoboothPNG() {
   downloadPhotoboothPNG()
 }
 
-watch([selectedUrls, pbLayout, pbTheme, pbLabel], () => {
+watch([selectedUrls, pbLayout, selectedBoothTemplate, pbLabel], () => {
   if (viewMode.value === 'photobooth' && selectedUrls.value.length >= neededCount.value) {
     generatePhotobooth()
   }
@@ -352,11 +380,13 @@ onMounted(async () => {
   await Promise.all([
     eventStore.fetchEventInfo(),
     eventStore.fetchPhotos('Semua', participantStore.token),
+    eventStore.fetchPhotoboothTemplates(),
     // Needed to know which photos are the participant's own (delete button).
     participantStore.token && !participantStore.pass ? participantStore.refreshPass().catch(() => null) : null,
   ])
   eventStore.connectSSE({
     onWallUpdated: () => eventStore.fetchPhotos('Semua', participantStore.token),
+    onSettingsUpdated: () => eventStore.fetchPhotoboothTemplates(),
   })
 })
 </script>
@@ -848,24 +878,29 @@ onMounted(async () => {
           </div>
 
           <div class="pt-2 border-t border-[#DCDFF2] space-y-2">
-            <label class="font-bold text-[#2B0942] block">Tema</label>
-            <div class="grid grid-cols-2 gap-2">
+            <label class="font-bold text-[#2B0942] block">Bingkai Booth</label>
+            <div class="grid gap-2" :class="availableBoothTemplates.length > 1 ? 'grid-cols-2' : 'grid-cols-1'">
               <button
-                v-for="tm in PHOTOBOOTH_THEMES"
-                :key="tm.id"
-                @click="pbTheme = tm.id"
+                v-for="tm in availableBoothTemplates"
+                :key="tm.slug"
+                @click="pbTemplateSlug = tm.slug"
                 class="p-2.5 rounded-2xl border-2 text-left transition-all flex items-center gap-2.5"
-                :class="pbTheme === tm.id ? 'border-[#911CCB] bg-[#F3E8FF]/40' : 'border-[#DCDFF2] bg-white'"
+                :class="selectedBoothTemplate.slug === tm.slug ? 'border-[#911CCB] bg-[#F3E8FF]/40' : 'border-[#DCDFF2] bg-white'"
               >
                 <div
-                  class="w-9 h-12 rounded-lg shrink-0 border flex items-center justify-center text-[9px] font-extrabold"
-                  :style="{ background: tm.previewBg, borderColor: tm.previewAccent, color: tm.previewAccent }"
+                  class="w-9 h-12 rounded-lg shrink-0 border overflow-hidden flex items-center justify-center text-[9px] font-extrabold"
+                  :style="{
+                    background: tm.image_url ? '#F7FAFF' : 'linear-gradient(145deg, #F0DEFF 0%, #F7FAFF 48%, #CBE5FF 100%)',
+                    borderColor: tm.border_start || '#9D1FD6',
+                    color: tm.border_start || '#9D1FD6',
+                  }"
                 >
-                  27
+                  <img v-if="tm.image_url" :src="tm.image_url" class="w-full h-full object-cover" />
+                  <span v-else>27</span>
                 </div>
                 <div class="min-w-0">
                   <div class="font-extrabold text-[#2B0942] truncate">{{ tm.name }}</div>
-                  <div class="text-[11px] text-[#6B5B7B] truncate">{{ tm.subtitle }}</div>
+                  <div class="text-[11px] text-[#6B5B7B] truncate">{{ tm.subtitle || (tm.kind === 'CUSTOM_OVERLAY' ? 'Bingkai PNG' : 'Latar Bingkai') }}</div>
                 </div>
               </button>
             </div>

@@ -1520,3 +1520,97 @@ func TestSharedHostingModeSyncAndStreamShortCircuit(t *testing.T) {
 		t.Fatalf("expected latest_push_alert in /api/public/sync, got %v", syncData["latest_push_alert"])
 	}
 }
+
+func TestPhotoboothTemplateCRUD(t *testing.T) {
+	fiberApp, cleanup := setupTestApp(t)
+	defer cleanup()
+
+	// 1. Public endpoint starts with only the official Xpansion template
+	code, pubResp := doJSONReq(t, fiberApp, "GET", "/api/public/photobooth/templates", "", nil)
+	if code != http.StatusOK {
+		t.Fatalf("public photobooth templates status=%d", code)
+	}
+	pubList := pubResp["data"].([]interface{})
+	if len(pubList) != 1 {
+		t.Fatalf("expected exactly 1 seeded photobooth template, got %d", len(pubList))
+	}
+	first := pubList[0].(map[string]interface{})
+	if first["slug"] != "xpansion_official" || first["is_default"] != true {
+		t.Fatalf("unexpected default template: %v", first)
+	}
+	builtinID := int64(first["id"].(float64))
+
+	// 2. Admin login
+	code, loginResp := doJSONReq(t, fiberApp, "POST", "/api/admin/login", "", map[string]string{"passcode": "ELOK2027"})
+	if code != http.StatusOK {
+		t.Fatalf("admin login status=%d", code)
+	}
+	adminJWT := loginResp["data"].(map[string]interface{})["token"].(string)
+
+	// 3. Built-in template cannot be deleted
+	code, _ = doJSONReq(t, fiberApp, "DELETE", fmt.Sprintf("/api/admin/photobooth/templates/%d", builtinID), adminJWT, nil)
+	if code != http.StatusBadRequest {
+		t.Fatalf("expected 400 when deleting builtin template, got %d", code)
+	}
+
+	// 4. Upload a custom PNG photobooth template and set as default
+	var pngBuf bytes.Buffer
+	img := image.NewNRGBA(image.Rect(0, 0, 16, 16))
+	if err := png.Encode(&pngBuf, img); err != nil {
+		t.Fatalf("encode png: %v", err)
+	}
+	var mpBuf bytes.Buffer
+	w := multipart.NewWriter(&mpBuf)
+	_ = w.WriteField("name", "Bingkai Gala Malam")
+	_ = w.WriteField("subtitle", "Edisi Wisuda LDP")
+	_ = w.WriteField("kind", "CUSTOM_OVERLAY")
+	_ = w.WriteField("layout_scope", "strip3")
+	_ = w.WriteField("is_default", "true")
+	fw, _ := w.CreateFormFile("image", "gala.png")
+	_, _ = fw.Write(pngBuf.Bytes())
+	_ = w.Close()
+
+	req := httptest.NewRequest("POST", "/api/admin/photobooth/templates", &mpBuf)
+	req.Header.Set("Content-Type", w.FormDataContentType())
+	req.Header.Set("Authorization", "Bearer "+adminJWT)
+	resp, err := fiberApp.Test(req, -1)
+	if err != nil {
+		t.Fatalf("create template req failed: %v", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		raw, _ := io.ReadAll(resp.Body)
+		t.Fatalf("create template status=%d body=%s", resp.StatusCode, string(raw))
+	}
+	var createOut map[string]interface{}
+	_ = json.NewDecoder(resp.Body).Decode(&createOut)
+	created := createOut["data"].(map[string]interface{})
+	customID := int64(created["id"].(float64))
+	if created["is_default"] != true || !strings.HasPrefix(created["image_url"].(string), "/uploads/photobooth/") {
+		t.Fatalf("unexpected created template: %v", created)
+	}
+
+	// 5. Public now returns 2 templates with custom template first (default)
+	code, pubResp2 := doJSONReq(t, fiberApp, "GET", "/api/public/photobooth/templates", "", nil)
+	if code != http.StatusOK {
+		t.Fatalf("public list after create status=%d", code)
+	}
+	pubList2 := pubResp2["data"].([]interface{})
+	if len(pubList2) != 2 || int64(pubList2[0].(map[string]interface{})["id"].(float64)) != customID {
+		t.Fatalf("expected custom template to be default first, got %v", pubList2)
+	}
+
+	// 6. Delete custom template -> builtin becomes default again
+	code, _ = doJSONReq(t, fiberApp, "DELETE", fmt.Sprintf("/api/admin/photobooth/templates/%d", customID), adminJWT, nil)
+	if code != http.StatusOK {
+		t.Fatalf("delete custom template status=%d", code)
+	}
+	code, pubResp3 := doJSONReq(t, fiberApp, "GET", "/api/public/photobooth/templates", "", nil)
+	if code != http.StatusOK {
+		t.Fatalf("public list after delete status=%d", code)
+	}
+	pubList3 := pubResp3["data"].([]interface{})
+	if len(pubList3) != 1 || pubList3[0].(map[string]interface{})["is_default"] != true {
+		t.Fatalf("expected builtin restored as default after delete, got %v", pubList3)
+	}
+}
