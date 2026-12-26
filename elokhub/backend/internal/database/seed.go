@@ -80,6 +80,17 @@ func seedSettings(db *sql.DB) error {
 		{Name: "Ariyanto", Role: "Koordinator Acara, ASTON & LO Siang", Phone: "628117444342"},
 		{Name: "Zidhan", Role: "Operator & LO Pembagian Kamar / Malam", Phone: "628117444342"},
 	})
+	hubThemeJSON, _ := json.Marshal(models.HubThemeConfig{
+		Preset:      "xpansion_purple",
+		Primary:     "#661190",
+		Secondary:   "#911CCB",
+		Accent:      "#AF6CDA",
+		Deep:        "#2B0942",
+		Gold:        "#F5CB5C",
+		SurfaceBg:   "#F4F2FA",
+		DefaultMode: "dark",
+		LockMode:    false,
+	})
 	yelYelText := "ELOK BRIGHT! (Berani · Ramah · Inovatif · Gesit · Harmonis · Tanggung Jawab)"
 
 	defaults := map[string]string{
@@ -113,6 +124,7 @@ func seedSettings(db *sql.DB) error {
 		"quiz_state_json":                string(quizJSON),
 		"stage_state_json":               string(stageJSON),
 		"contacts_json":                  string(contactsJSON),
+		"hub_theme_json":                 string(hubThemeJSON),
 	}
 
 	for k, v := range defaults {

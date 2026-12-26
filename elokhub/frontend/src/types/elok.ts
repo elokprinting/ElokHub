@@ -111,6 +111,18 @@ export interface PPTSlide {
   layout_hint: 'HERO' | 'CONTENT' | 'SPLIT_IMAGE' | 'FULL_IMAGE'
 }
 
+export interface HubThemeConfig {
+  preset: string
+  primary: string
+  secondary: string
+  accent: string
+  deep: string
+  gold: string
+  surface_bg: string
+  default_mode: 'dark' | 'light'
+  lock_mode: boolean
+}
+
 export interface EventInfo {
   realtime_mode?: 'sse' | 'polling'
   event_title: string
@@ -142,6 +154,7 @@ export interface EventInfo {
   timer: TimerState
   stage?: StageState
   stage_screens?: Record<string, StageState>
+  hub_theme?: HubThemeConfig
 }
 
 export interface ParticipantLookupItem {

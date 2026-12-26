@@ -928,6 +928,7 @@ func (h *Handler) AdminUpdateSettings(c *fiber.Ctx) error {
 		"gdrive_documentation_url":       true,
 		"event_dates":                    true,
 		"contacts_json":                  true,
+		"hub_theme_json":                 true,
 	}
 
 	for k, v := range body {
@@ -945,6 +946,14 @@ func (h *Handler) AdminUpdateSettings(c *fiber.Ctx) error {
 				if err := json.Unmarshal([]byte(val), &parsed); err != nil {
 					return errJSON(c, fiber.StatusBadRequest, "format daftar kontak LO harus berupa JSON array yang valid")
 				}
+			}
+			if k == "hub_theme_json" {
+				cleanTheme, parseErr := sanitizeHubTheme(val)
+				if parseErr != nil {
+					return errJSON(c, fiber.StatusBadRequest, "format tema ElokHub tidak valid")
+				}
+				b, _ := json.Marshal(cleanTheme)
+				val = string(b)
 			}
 			if err := h.setSetting(k, val); err != nil {
 				return errJSON(c, fiber.StatusInternalServerError, "gagal menyimpan pengaturan "+k)

@@ -10,6 +10,11 @@
   --elok-border: #DCDFF2;
   --elok-gold: #F5CB5C;
   --elok-dark: #0B0910;
+  --elok-purple-rgb: 102, 17, 144;
+  --elok-orchid-rgb: 145, 28, 203;
+  --elok-violet-rgb: 175, 108, 218;
+  --elok-plum-rgb: 43, 9, 66;
+  --elok-gold-rgb: 245, 203, 92;
 
   /*
    * Motion tempo: pengali untuk semua durasi animasi & transisi.
@@ -26,21 +31,21 @@
 }
 
 .elok-grid-bg {
-  background-color: #F4F2FA;
+  background-color: var(--elok-bg);
   background-image:
-    linear-gradient(to right, rgba(102, 17, 144, 0.055) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(102, 17, 144, 0.055) 1px, transparent 1px),
+    linear-gradient(to right, rgba(var(--elok-purple-rgb), 0.055) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(var(--elok-purple-rgb), 0.055) 1px, transparent 1px),
     radial-gradient(circle at 8% 8%, rgba(224, 233, 250, 0.9), transparent 55%),
-    radial-gradient(circle at 92% 14%, rgba(175, 108, 218, 0.16), transparent 50%);
+    radial-gradient(circle at 92% 14%, rgba(var(--elok-violet-rgb), 0.16), transparent 50%);
   background-size: 28px 28px, 28px 28px, 100% 100%, 100% 100%;
 }
 
 .elok-purple-grad {
-  background: linear-gradient(135deg, #661190 0%, #911CCB 62%, #AF6CDA 100%);
+  background: linear-gradient(135deg, var(--elok-purple) 0%, var(--elok-orchid) 62%, var(--elok-violet) 100%);
 }
 
 .elok-deep-grad {
-  background: linear-gradient(145deg, #2B0942 0%, #661190 65%, #8F1BC9 100%);
+  background: linear-gradient(145deg, var(--elok-plum) 0%, var(--elok-purple) 65%, var(--elok-orchid) 100%);
 }
 
 html, body {
@@ -830,4 +835,386 @@ textarea:focus {
 }
 .elok-studio-dark .hover\:text-rose-700:hover {
   color: #FDA4AF !important;
+}
+
+/* ============================================================================
+   DYNAMIC PUBLIC ELOKHUB THEME BINDINGS (Participant & Stage Scoped)
+   Follows CSS variables updated live by Panitia via HubThemeEditorModal.
+   ============================================================================ */
+:root[data-hub-scope="public"] .bg-\[\#661190\] {
+  background-color: var(--elok-purple) !important;
+}
+:root[data-hub-scope="public"] .bg-\[\#911CCB\] {
+  background-color: var(--elok-orchid) !important;
+}
+:root[data-hub-scope="public"] .bg-\[\#2B0942\] {
+  background-color: var(--elok-plum) !important;
+}
+:root[data-hub-scope="public"] .bg-\[\#F4F2FA\] {
+  background-color: var(--elok-bg) !important;
+}
+:root[data-hub-scope="public"] .bg-\[\#F3E8FF\] {
+  background-color: rgba(var(--elok-orchid-rgb), 0.13) !important;
+}
+:root[data-hub-scope="public"] .text-\[\#661190\] {
+  color: var(--elok-purple) !important;
+}
+:root[data-hub-scope="public"] .text-\[\#911CCB\] {
+  color: var(--elok-orchid) !important;
+}
+:root[data-hub-scope="public"] .text-\[\#2B0942\] {
+  color: var(--elok-plum) !important;
+}
+:root[data-hub-scope="public"] .text-\[\#FFCB80\],
+:root[data-hub-scope="public"] .text-\[\#F5CB5C\] {
+  color: var(--elok-gold) !important;
+}
+:root[data-hub-scope="public"] .bg-\[\#F5CB5C\],
+:root[data-hub-scope="public"] .bg-\[\#FFCB80\] {
+  background-color: var(--elok-gold) !important;
+}
+:root[data-hub-scope="public"] .border-\[\#911CCB\],
+:root[data-hub-scope="public"] .hover\:border-\[\#911CCB\]:hover,
+:root[data-hub-scope="public"] .focus\:border-\[\#911CCB\]:focus {
+  border-color: var(--elok-orchid) !important;
+}
+:root[data-hub-scope="public"] .kestrel-sky-light .kestrel-glass .text-\[\#FFCB80\] {
+  color: var(--elok-purple) !important;
+}
+:root[data-hub-scope="public"] .kestrel-sky-light .kestrel-glass .bg-white.text-\[\#0A0D14\] {
+  background: linear-gradient(135deg, var(--elok-purple) 0%, var(--elok-orchid) 100%) !important;
+  color: #FFFFFF !important;
+}
+:root[data-hub-scope="public"] input:focus,
+:root[data-hub-scope="public"] select:focus,
+:root[data-hub-scope="public"] textarea:focus {
+  box-shadow: 0 0 0 3px rgba(var(--elok-orchid-rgb), 0.18);
+}
+
+/* ============================================================================
+   PANITIA WORKSPACE — STUDIO PRO NETRAL (.panitia-studio)
+   Completely decoupled from ElokHub event purple/brand theme.
+   Clean neutral charcoal/slate dark mode + crisp alabaster light mode.
+   ============================================================================ */
+.panitia-studio {
+  --ps-canvas: #0C0E12;
+  --ps-surface: #14171F;
+  --ps-elevated: #1B1F2A;
+  --ps-input: #0F1218;
+  --ps-border: rgba(255, 255, 255, 0.085);
+  --ps-border-strong: rgba(255, 255, 255, 0.16);
+  --ps-text: #F4F5F7;
+  --ps-text-muted: #9CA3AF;
+  --ps-text-subtle: #6B7280;
+  --ps-accent-bg: #F4F5F7;
+  --ps-accent-ink: #0C0E12;
+  --ps-accent-soft: rgba(255, 255, 255, 0.09);
+  --ps-hover: rgba(255, 255, 255, 0.07);
+  --ps-focus-ring: rgba(148, 163, 184, 0.28);
+
+  background-color: var(--ps-canvas) !important;
+  background-image: none !important;
+  color: var(--ps-text) !important;
+  color-scheme: dark;
+}
+
+.panitia-studio.panitia-light {
+  --ps-canvas: #F4F5F7;
+  --ps-surface: #FFFFFF;
+  --ps-elevated: #F1F3F6;
+  --ps-input: #FFFFFF;
+  --ps-border: #E2E5EB;
+  --ps-border-strong: #CBD2DC;
+  --ps-text: #111318;
+  --ps-text-muted: #5A6270;
+  --ps-text-subtle: #7B8392;
+  --ps-accent-bg: #18181B;
+  --ps-accent-ink: #FFFFFF;
+  --ps-accent-soft: #E9ECF1;
+  --ps-hover: #ECEEF2;
+  --ps-focus-ring: rgba(24, 24, 27, 0.14);
+
+  color-scheme: light;
+}
+
+/* Remove flashy hover bounce & shimmer inside pro console for crisp studio feel */
+.panitia-studio button.elok-purple-grad::after,
+.panitia-studio a.elok-purple-grad::after {
+  display: none !important;
+}
+@media (hover: hover) {
+  .panitia-studio button:not(:disabled):hover,
+  .panitia-studio a[class*="rounded"]:hover {
+    transform: none;
+  }
+}
+.panitia-studio .elok-hover-lift:hover {
+  transform: translate3d(0, -1px, 0);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.12);
+}
+
+/* Primary neutral action buttons (replacing purple gradient) */
+.panitia-studio .elok-purple-grad {
+  background: var(--ps-accent-bg) !important;
+  color: var(--ps-accent-ink) !important;
+  box-shadow: none !important;
+}
+.panitia-studio .elok-purple-grad svg,
+.panitia-studio .elok-purple-grad span {
+  color: var(--ps-accent-ink) !important;
+}
+.panitia-studio .elok-purple-grad .text-\[\#E9D5FF\] {
+  color: var(--ps-accent-ink) !important;
+  opacity: 0.72;
+}
+.panitia-studio .elok-purple-grad .bg-white\/20 {
+  background-color: rgba(128, 128, 128, 0.18) !important;
+}
+
+/* Neutralize deep purple cards/pills */
+.panitia-studio .elok-deep-grad,
+.panitia-studio .bg-\[\#2B0942\] {
+  background: var(--ps-elevated) !important;
+  color: var(--ps-text) !important;
+  border: 1px solid var(--ps-border-strong) !important;
+}
+.panitia-studio .bg-\[\#2B0942\] .text-\[\#FDE68A\],
+.panitia-studio .bg-\[\#2B0942\].text-\[\#FDE68A\] {
+  color: var(--ps-text) !important;
+}
+
+/* Surfaces */
+.panitia-studio .bg-white,
+.panitia-studio .bg-white\/95,
+.panitia-studio .bg-white\/90,
+.panitia-studio .bg-white\/80,
+.panitia-studio .bg-white\/70 {
+  background-color: var(--ps-surface) !important;
+}
+
+.panitia-studio .bg-\[\#F4F2FA\],
+.panitia-studio .bg-\[\#F4F2FA\]\/40,
+.panitia-studio .bg-\[\#F4F2FA\]\/50,
+.panitia-studio .bg-\[\#F4F2FA\]\/60,
+.panitia-studio .bg-\[\#F4F2FA\]\/70,
+.panitia-studio .bg-\[\#FAF9FD\],
+.panitia-studio .bg-\[\#F8F6FC\],
+.panitia-studio .bg-\[\#FAF8FE\],
+.panitia-studio .bg-\[\#EDEAF5\],
+.panitia-studio .bg-\[\#EAE6F7\],
+.panitia-studio .bg-slate-50,
+.panitia-studio .bg-slate-100,
+.panitia-studio .bg-gray-50,
+.panitia-studio .bg-gray-100 {
+  background-color: var(--ps-elevated) !important;
+}
+
+/* Soft active pills (previously lavender) -> crisp neutral slate tint */
+.panitia-studio .bg-\[\#F3E8FF\],
+.panitia-studio .bg-\[\#F3E8FF\]\/45,
+.panitia-studio .bg-\[\#F3E8FF\]\/60,
+.panitia-studio .bg-\[\#F3E8FF\]\/70,
+.panitia-studio .bg-\[\#E9D5FF\],
+.panitia-studio .bg-\[\#E9D5FF\]\/60 {
+  background-color: var(--ps-accent-soft) !important;
+}
+
+/* Borders */
+.panitia-studio .border-\[\#DCDFF2\],
+.panitia-studio .border-\[\#DCDFF2\]\/80,
+.panitia-studio .border-\[\#DCDFF2\]\/70,
+.panitia-studio .border-\[\#E9D5FF\],
+.panitia-studio .border-slate-200,
+.panitia-studio .border-gray-200 {
+  border-color: var(--ps-border) !important;
+}
+.panitia-studio .border-\[\#911CCB\],
+.panitia-studio .hover\:border-\[\#911CCB\]:hover,
+.panitia-studio .focus\:border-\[\#911CCB\]:focus,
+.panitia-studio .border-\[\#661190\] {
+  border-color: var(--ps-border-strong) !important;
+}
+.panitia-studio .divide-\[\#DCDFF2\] > :not(:last-child),
+.panitia-studio .divide-\[\#DCDFF2\]\/60 > :not(:last-child) {
+  border-color: var(--ps-border) !important;
+}
+
+/* Typography (neutral ink hierarchy, zero purple text) */
+.panitia-studio .text-\[\#2B0942\],
+.panitia-studio .text-slate-900,
+.panitia-studio .text-slate-800 {
+  color: var(--ps-text) !important;
+}
+.panitia-studio .text-\[\#6B5B7B\],
+.panitia-studio .text-slate-500,
+.panitia-studio .text-slate-600 {
+  color: var(--ps-text-muted) !important;
+}
+.panitia-studio .text-\[\#661190\],
+.panitia-studio .text-\[\#911CCB\],
+.panitia-studio .text-\[\#AF6CDA\] {
+  color: var(--ps-text) !important;
+}
+
+/* Hover states */
+.panitia-studio .hover\:bg-\[\#F4F2FA\]:hover,
+.panitia-studio .hover\:bg-white:hover,
+.panitia-studio .hover\:bg-\[\#F3E8FF\]:hover,
+.panitia-studio .hover\:bg-\[\#E9D5FF\]:hover,
+.panitia-studio .hover\:bg-\[\#E9D5FF\]\/60:hover {
+  background-color: var(--ps-hover) !important;
+}
+.panitia-studio .hover\:text-\[\#2B0942\]:hover {
+  color: var(--ps-text) !important;
+}
+
+/* Form inputs & focus rings */
+.panitia-studio input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]),
+.panitia-studio select,
+.panitia-studio textarea {
+  background-color: var(--ps-input) !important;
+  border-color: var(--ps-border-strong) !important;
+  color: var(--ps-text) !important;
+}
+.panitia-studio input::placeholder,
+.panitia-studio textarea::placeholder {
+  color: var(--ps-text-subtle) !important;
+}
+.panitia-studio input:focus,
+.panitia-studio select:focus,
+.panitia-studio textarea:focus {
+  box-shadow: 0 0 0 2px var(--ps-focus-ring) !important;
+  border-color: var(--ps-border-strong) !important;
+}
+.panitia-studio.panitia-dark option {
+  background-color: #14171F;
+  color: #F4F5F7;
+}
+.panitia-studio.panitia-light option {
+  background-color: #FFFFFF;
+  color: #111318;
+}
+
+/* Dark mode semantic tones (restrained, crisp broadcast clarity) */
+.panitia-studio.panitia-dark .bg-emerald-50,
+.panitia-studio.panitia-dark .bg-emerald-50\/30,
+.panitia-studio.panitia-dark .bg-emerald-50\/60,
+.panitia-studio.panitia-dark .bg-emerald-50\/70,
+.panitia-studio.panitia-dark .bg-emerald-100 {
+  background-color: rgba(16, 185, 129, 0.14) !important;
+}
+.panitia-studio.panitia-dark .bg-amber-50,
+.panitia-studio.panitia-dark .bg-amber-50\/70,
+.panitia-studio.panitia-dark .bg-amber-100 {
+  background-color: rgba(245, 158, 11, 0.16) !important;
+}
+.panitia-studio.panitia-dark .bg-rose-50,
+.panitia-studio.panitia-dark .bg-rose-50\/40,
+.panitia-studio.panitia-dark .bg-rose-50\/70,
+.panitia-studio.panitia-dark .bg-rose-100 {
+  background-color: rgba(244, 63, 94, 0.16) !important;
+}
+.panitia-studio.panitia-dark .bg-sky-50,
+.panitia-studio.panitia-dark .bg-sky-100,
+.panitia-studio.panitia-dark .bg-indigo-50,
+.panitia-studio.panitia-dark .bg-indigo-100 {
+  background-color: rgba(56, 189, 248, 0.14) !important;
+}
+
+.panitia-studio.panitia-dark .border-emerald-200,
+.panitia-studio.panitia-dark .border-emerald-300 { border-color: rgba(16, 185, 129, 0.34) !important; }
+.panitia-studio.panitia-dark .border-amber-200,
+.panitia-studio.panitia-dark .border-amber-300 { border-color: rgba(251, 191, 36, 0.34) !important; }
+.panitia-studio.panitia-dark .border-rose-200,
+.panitia-studio.panitia-dark .border-rose-300 { border-color: rgba(244, 63, 94, 0.36) !important; }
+.panitia-studio.panitia-dark .border-sky-200,
+.panitia-studio.panitia-dark .border-sky-300 { border-color: rgba(56, 189, 248, 0.34) !important; }
+
+.panitia-studio.panitia-dark .text-emerald-600,
+.panitia-studio.panitia-dark .text-emerald-700,
+.panitia-studio.panitia-dark .text-emerald-800,
+.panitia-studio.panitia-dark .text-emerald-900\/70 { color: #6EE7B7 !important; }
+
+.panitia-studio.panitia-dark .text-amber-500,
+.panitia-studio.panitia-dark .text-amber-600,
+.panitia-studio.panitia-dark .text-amber-700,
+.panitia-studio.panitia-dark .text-amber-800,
+.panitia-studio.panitia-dark .text-amber-900,
+.panitia-studio.panitia-dark .text-amber-950 { color: #FDE68A !important; }
+
+.panitia-studio.panitia-dark .text-rose-500,
+.panitia-studio.panitia-dark .text-rose-600,
+.panitia-studio.panitia-dark .text-rose-700,
+.panitia-studio.panitia-dark .text-rose-800,
+.panitia-studio.panitia-dark .text-rose-900 { color: #FDA4AF !important; }
+
+.panitia-studio.panitia-dark .text-sky-700,
+.panitia-studio.panitia-dark .text-sky-800 { color: #7DD3FC !important; }
+
+.panitia-studio.panitia-dark .hover\:bg-rose-50:hover {
+  background-color: rgba(244, 63, 94, 0.18) !important;
+}
+.panitia-studio.panitia-dark .hover\:text-rose-700:hover {
+  color: #FDA4AF !important;
+}
+
+/* Keep crisp dark ink on bright solid amber/gold CTA buttons */
+.panitia-studio .bg-\[\#F5CB5C\],
+.panitia-studio .bg-amber-300,
+.panitia-studio .bg-amber-400,
+.panitia-studio .bg-amber-500 {
+  color: #0C0E12 !important;
+}
+
+/* Preserve crisp white ink on solid semantic badges/buttons */
+.panitia-studio .bg-emerald-600,
+.panitia-studio .bg-emerald-500,
+.panitia-studio .bg-rose-600,
+.panitia-studio .bg-rose-500,
+.panitia-studio .bg-sky-600,
+.panitia-studio .bg-sky-500 {
+  color: #FFFFFF !important;
+}
+
+/* Preserve solid projector slot badges (P1..P4) cleanly in Operator */
+.panitia-studio .bg-\[\#661190\] {
+  background-color: #3F3F46 !important;
+  color: #FFFFFF !important;
+}
+.panitia-studio .bg-\[\#911CCB\] {
+  background-color: #27272A !important;
+  color: #FFFFFF !important;
+}
+.panitia-studio .bg-\[\#2B0942\]\/50 {
+  background-color: rgba(0, 0, 0, 0.62) !important;
+}
+.panitia-studio .bg-\[\#2B0942\]\/90 {
+  background-color: rgba(17, 19, 24, 0.88) !important;
+  color: #F4F5F7 !important;
+}
+.panitia-studio input[type="checkbox"],
+.panitia-studio input[type="radio"],
+.panitia-studio input[type="range"] {
+  accent-color: #71717A !important;
+}
+.panitia-studio.panitia-dark input[type="checkbox"],
+.panitia-studio.panitia-dark input[type="radio"],
+.panitia-studio.panitia-dark input[type="range"] {
+  accent-color: #E4E4E7 !important;
+}
+
+/* Subtle clean scrollbars inside Studio Pro Netral */
+.panitia-studio ::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.panitia-studio ::-webkit-scrollbar-track {
+  background: transparent;
+}
+.panitia-studio ::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.25);
+  border-radius: 9999px;
+}
+.panitia-studio ::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.42);
 }

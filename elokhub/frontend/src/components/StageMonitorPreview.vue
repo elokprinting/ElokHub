@@ -52,7 +52,7 @@ const isFullBleed = computed(
     class="stage-ppt-theme w-full aspect-video max-h-full rounded-xl flex flex-col justify-between text-white relative overflow-hidden transition-all"
     :class="[
       isFullBleed ? 'p-0 bg-[#060818]' : 'p-2.5 sm:p-3',
-      isProgram ? 'ring-2 ring-rose-500/80' : 'ring-1 ring-[#911CCB]/60',
+      isProgram ? 'ring-2 ring-rose-500/80' : 'ring-1 ring-white/25',
     ]"
     :style="isFullBleed ? undefined : { background: bgGradient }"
   >

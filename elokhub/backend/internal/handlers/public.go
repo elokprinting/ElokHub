@@ -97,6 +97,7 @@ func (h *Handler) GetEventInfo(c *fiber.Ctx) error {
 		"timer":                          h.getTimerState(),
 		"stage":                          h.getStageState(),
 		"stage_screens":                  h.getStageScreens(),
+		"hub_theme":                      h.getHubTheme(),
 	})
 }
 
@@ -138,11 +139,12 @@ func (h *Handler) GetSyncSnapshot(c *fiber.Ctx) error {
 	_ = h.DB.QueryRow(`SELECT COUNT(*) FROM photos WHERE is_approved = 1 AND deleted_at = ''`).Scan(&photoCount)
 	_ = h.DB.QueryRow(`SELECT COUNT(*) FROM attendances`).Scan(&attendanceCount)
 
-	var announcement, checkinEnabled, activeSess, roomReveal string
+	var announcement, checkinEnabled, activeSess, roomReveal, hubThemeRaw string
 	_ = h.DB.QueryRow(`SELECT value FROM event_settings WHERE key = 'live_announcement'`).Scan(&announcement)
 	_ = h.DB.QueryRow(`SELECT value FROM event_settings WHERE key = 'checkin_enabled'`).Scan(&checkinEnabled)
 	_ = h.DB.QueryRow(`SELECT value FROM event_settings WHERE key = 'active_checkin_session'`).Scan(&activeSess)
 	_ = h.DB.QueryRow(`SELECT value FROM event_settings WHERE key = 'room_reveal_enabled'`).Scan(&roomReveal)
+	_ = h.DB.QueryRow(`SELECT value FROM event_settings WHERE key = 'hub_theme_json'`).Scan(&hubThemeRaw)
 
 	screens := h.getStageScreens()
 	return okJSON(c, "OK", fiber.Map{
@@ -156,6 +158,7 @@ func (h *Handler) GetSyncSnapshot(c *fiber.Ctx) error {
 		"checkin_enabled":        checkinEnabled != "false",
 		"active_checkin_session": activeSess,
 		"room_reveal_enabled":    roomReveal == "true",
+		"hub_theme_json":         hubThemeRaw,
 		"latest_push_alert":      h.getRecentPushAlert(),
 	})
 }

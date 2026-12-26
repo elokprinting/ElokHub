@@ -313,3 +313,15 @@ type PhotoboothTemplate struct {
 	CreatedAt   string `json:"created_at,omitempty"`
 	UpdatedAt   string `json:"updated_at,omitempty"`
 }
+
+type HubThemeConfig struct {
+	Preset      string `json:"preset"`       // xpansion_purple | emerald_gala | ocean_summit | executive_gold | crimson_prestige | monochrome_onyx | custom
+	Primary     string `json:"primary"`      // #661190
+	Secondary   string `json:"secondary"`    // #911CCB
+	Accent      string `json:"accent"`       // #AF6CDA
+	Deep        string `json:"deep"`         // #2B0942
+	Gold        string `json:"gold"`         // #F5CB5C
+	SurfaceBg   string `json:"surface_bg"`   // #F4F2FA
+	DefaultMode string `json:"default_mode"` // "dark" | "light"
+	LockMode    bool   `json:"lock_mode"`
+}

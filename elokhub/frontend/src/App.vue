@@ -1,12 +1,44 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, RouterView } from 'vue-router'
 import { useParticipantStore } from './stores/participant'
+import { useEventStore } from './stores/event'
 import MobileBottomDock from './components/MobileBottomDock.vue'
 import PushAlertOverlay from './components/PushAlertOverlay.vue'
 
 const route = useRoute()
 const participantStore = useParticipantStore()
+const eventStore = useEventStore()
+
+const isPanitiaRoute = computed(() => {
+  const p = route.path
+  return (
+    p === '/admin' ||
+    p.startsWith('/admin/') ||
+    p === '/acara' ||
+    p.startsWith('/acara/') ||
+    p === '/operator' ||
+    p.startsWith('/operator/') ||
+    p === '/dokumentasi' ||
+    p.startsWith('/dokumentasi/')
+  )
+})
+
+watch(
+  isPanitiaRoute,
+  (isPanitia) => {
+    if (typeof document !== 'undefined') {
+      document.documentElement.dataset.hubScope = isPanitia ? 'panitia' : 'public'
+    }
+  },
+  { immediate: true }
+)
+
+onMounted(() => {
+  if (!eventStore.info) {
+    eventStore.fetchEventInfo().catch(() => {})
+  }
+})
 
 const DOCK_ORDER: Record<string, number> = {
   '/': 0,
