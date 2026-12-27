@@ -3,7 +3,7 @@ import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAdminStore } from '../../stores/admin'
 import { useEventStore } from '../../stores/event'
-import { useTheme } from '../../composables/useTheme'
+import { usePanitiaTheme } from '../../composables/useTheme'
 import { useSoundEngine, OFFICIAL_ELOK_TRACKS, formatAudioTime } from '../../composables/useSoundEngine'
 import { apiRequest } from '../../api/client'
 import type { QuizPayload } from '../../types/elok'
@@ -20,6 +20,7 @@ import Venue3DOperatorTab from '../../components/Venue3DOperatorTab.vue'
 import SoundDeskOperatorTab from '../../components/SoundDeskOperatorTab.vue'
 import StageMonitorPreview from '../../components/StageMonitorPreview.vue'
 import PushNotifyModal from '../../components/PushNotifyModal.vue'
+import HubThemeEditorModal from '../../components/HubThemeEditorModal.vue'
 import {
   PhAperture,
   PhArrowCounterClockwise,
@@ -70,8 +71,9 @@ import {
 const router = useRouter()
 const adminStore = useAdminStore()
 const eventStore = useEventStore()
-const { isDark, toggleTheme } = useTheme()
+const { isDark, toggleTheme } = usePanitiaTheme()
 const sound = useSoundEngine()
+const showThemeModal = ref(false)
 
 const OBS_SCENES: { mode: string; label: string }[] = [
   { mode: 'WELCOME', label: 'Welcome' },
@@ -91,7 +93,7 @@ const SCENE_LABEL_MAP: Record<string, string> = Object.fromEntries(
 )
 
 const PROJECTOR_SLOTS = [
-  { id: 1, code: 'P1', defaultLabel: 'Utama · Slide', badgeClass: 'bg-[#911CCB] text-white', ringClass: 'border-[#911CCB] bg-[#F3E8FF]/60', dotClass: 'bg-[#911CCB]' },
+  { id: 1, code: 'P1', defaultLabel: 'Utama · Slide', badgeClass: 'bg-indigo-600 text-white', ringClass: 'border-indigo-500 bg-indigo-50/70', dotClass: 'bg-indigo-500' },
   { id: 2, code: 'P2', defaultLabel: 'Timer & Sesi', badgeClass: 'bg-sky-600 text-white', ringClass: 'border-sky-500 bg-sky-50/70', dotClass: 'bg-sky-500' },
   { id: 3, code: 'P3', defaultLabel: 'Photo Wall', badgeClass: 'bg-amber-500 text-[#0A0D14]', ringClass: 'border-amber-500 bg-amber-50/70', dotClass: 'bg-amber-500' },
   { id: 4, code: 'P4', defaultLabel: 'Rundown', badgeClass: 'bg-emerald-600 text-white', ringClass: 'border-emerald-500 bg-emerald-50/70', dotClass: 'bg-emerald-500' },
@@ -349,17 +351,79 @@ async function selectProjector(screenId: number) {
   }
 }
 
-async function renameProjector(screenId: number) {
-  const current = getScreenLabel(screenId)
-  const next = window.prompt(`Nama tampilan untuk Proyektor P${screenId}:`, current)
-  if (next === null) return
-  const clean = next.trim()
-  if (!clean) return
+const PROJECTOR_NAME_PRESETS = ['Utama · Slide', 'Timer & Sesi', 'Photo Wall', 'Rundown', 'Samping Kiri', 'Samping Kanan']
+
+const editingProjector = ref<{ id: number; label: string; blackout: boolean } | null>(null)
+const savingProjector = ref(false)
+
+const confirmDialog = ref<{
+  title: string
+  message: string
+  confirmLabel?: string
+  onConfirm: () => Promise<void> | void
+} | null>(null)
+const runningConfirm = ref(false)
+
+function openConfirmDialog(title: string, message: string, onConfirm: () => Promise<void> | void, confirmLabel = 'Hapus') {
+  confirmDialog.value = { title, message, confirmLabel, onConfirm }
+}
+
+async function executeConfirmDialog() {
+  if (!confirmDialog.value || runningConfirm.value) return
+  runningConfirm.value = true
   try {
-    await adminStore.controlStage({ screen_id: screenId, screen_label: clean })
-    notify(`Label P${screenId} → ${clean}`)
+    await confirmDialog.value.onConfirm()
+    confirmDialog.value = null
+  } finally {
+    runningConfirm.value = false
+  }
+}
+
+function getProjectorFullUrl(screenId: number) {
+  if (typeof window === 'undefined') return `/stage?screen=${screenId}`
+  return `${window.location.origin}/stage?screen=${screenId}`
+}
+
+async function copyProjectorUrl(screenId: number) {
+  const url = getProjectorFullUrl(screenId)
+  try {
+    await navigator.clipboard.writeText(url)
+    notify(`Link P${screenId} disalin: ${url}`)
+  } catch {
+    notify(url)
+  }
+}
+
+function renameProjector(screenId: number) {
+  const st = getScreenState(screenId)
+  editingProjector.value = {
+    id: screenId,
+    label: getScreenLabel(screenId),
+    blackout: Boolean(st?.blackout),
+  }
+}
+
+async function saveProjectorSettings() {
+  if (!editingProjector.value) return
+  const clean = editingProjector.value.label.trim()
+  if (!clean) {
+    notify('Nama proyektor wajib diisi', true)
+    return
+  }
+  savingProjector.value = true
+  try {
+    const targetId = editingProjector.value.id
+    await adminStore.controlStage({
+      screen_id: targetId,
+      screen_label: clean,
+      blackout: editingProjector.value.blackout,
+    })
+    editingProjector.value = null
+    notify(`Pengaturan Proyektor P${targetId} (${clean}) disimpan`)
   } catch (e: any) {
-    notify(e.message || 'Gagal mengganti nama proyektor', true)
+    notify(e.message || 'Gagal menyimpan pengaturan proyektor', true)
+  } finally {
+    savingProjector.value = false
   }
 }
 
@@ -791,20 +855,25 @@ async function saveSlideEdit() {
   }
 }
 
-async function removePPTDeck(deckId: number) {
-  if (!confirm('Hapus deck slide ini beserta seluruh isinya?')) return
-  try {
-    await adminStore.deletePPTDeck(deckId)
-    if (adminStore.pptDecks.length > 0) {
-      await selectPPTDeck(adminStore.pptDecks[0].id)
-    } else {
-      activePPTDeckId.value = 0
-      activePPTSlideNum.value = 1
+function removePPTDeck(deckId: number) {
+  openConfirmDialog(
+    'Hapus Deck Slide',
+    'Hapus deck slide ini beserta seluruh slide di dalamnya?',
+    async () => {
+      try {
+        await adminStore.deletePPTDeck(deckId)
+        if (adminStore.pptDecks.length > 0) {
+          await selectPPTDeck(adminStore.pptDecks[0].id)
+        } else {
+          activePPTDeckId.value = 0
+          activePPTSlideNum.value = 1
+        }
+        notify('Deck slide dihapus')
+      } catch (e: any) {
+        notify(e.message || 'Gagal menghapus deck', true)
+      }
     }
-    notify('Deck slide dihapus')
-  } catch (e: any) {
-    notify(e.message || 'Gagal menghapus deck', true)
-  }
+  )
 }
 
 async function activateRundownSession(item: any) {
@@ -922,14 +991,19 @@ async function addSingleRundown() {
   }
 }
 
-async function removeRundownRow(item: { id: number; title: string }) {
-  if (!confirm(`Hapus sesi "${item.title}" dari rundown?`)) return
-  try {
-    await adminStore.deleteRundownItem(item.id)
-    notify('Sesi rundown dihapus')
-  } catch (e: any) {
-    notify(e.message || 'Gagal menghapus sesi rundown', true)
-  }
+function removeRundownRow(item: { id: number; title: string }) {
+  openConfirmDialog(
+    'Hapus Sesi Rundown',
+    `Hapus sesi "${item.title}" dari jadwal rundown?`,
+    async () => {
+      try {
+        await adminStore.deleteRundownItem(item.id)
+        notify('Sesi rundown dihapus')
+      } catch (e: any) {
+        notify(e.message || 'Gagal menghapus sesi rundown', true)
+      }
+    }
+  )
 }
 
 async function onQuizFilePicked(e: Event) {
@@ -996,15 +1070,20 @@ async function saveQuizQuestionDirect() {
   }
 }
 
-async function deleteQuizRow(id: number) {
-  if (!confirm('Hapus soal quiz ini?')) return
-  try {
-    await adminStore.deleteQuizQuestion(id)
-    await refreshExtras()
-    notify('Soal quiz dihapus')
-  } catch (e: any) {
-    notify(e.message || 'Gagal menghapus soal quiz', true)
-  }
+function deleteQuizRow(id: number) {
+  openConfirmDialog(
+    'Hapus Soal Quiz',
+    'Hapus soal quiz ini dari Bank Soal?',
+    async () => {
+      try {
+        await adminStore.deleteQuizQuestion(id)
+        await refreshExtras()
+        notify('Soal quiz dihapus')
+      } catch (e: any) {
+        notify(e.message || 'Gagal menghapus soal quiz', true)
+      }
+    }
+  )
 }
 
 async function runQuiz(action: string, qId = 0, msg = 'Quiz diperbarui') {
@@ -1306,8 +1385,8 @@ onUnmounted(() => {
 
 <template>
   <div
-    class="min-h-[100dvh] lg:h-[100dvh] lg:overflow-hidden flex flex-col text-xs transition-colors duration-300"
-    :class="isDark ? 'elok-studio-dark' : 'elok-grid-bg text-[#2B0942]'"
+    class="panitia-studio min-h-[100dvh] lg:h-[100dvh] lg:overflow-hidden flex flex-col text-xs transition-colors duration-200"
+    :class="isDark ? 'panitia-dark' : 'panitia-light'"
   >
     <!-- =======================================================================
          TOP OBS MENU BAR (Compact Single Strip)
@@ -1359,9 +1438,18 @@ onUnmounted(() => {
         <button
           type="button"
           class="px-2.5 py-1 rounded-lg border border-[#DCDFF2] bg-white hover:bg-[#F4F2FA] text-[#661190] font-bold flex items-center gap-1"
+          title="Ubah tema warna ElokHub (Peserta)"
+          @click="showThemeModal = true"
+        >
+          <PhPalette weight="duotone" class="w-3.5 h-3.5" />
+          <span class="hidden sm:inline">Tema Hub</span>
+        </button>
+        <button
+          type="button"
+          class="px-2.5 py-1 rounded-lg border border-[#DCDFF2] bg-white hover:bg-[#F4F2FA] text-[#661190] font-bold flex items-center gap-1"
           @click="toggleTheme"
         >
-          <PhSun v-if="isDark" weight="duotone" class="w-3.5 h-3.5 text-[#FFCB80]" />
+          <PhSun v-if="isDark" weight="duotone" class="w-3.5 h-3.5" />
           <PhMoon v-else weight="duotone" class="w-3.5 h-3.5" />
           <span class="hidden sm:inline">{{ isDark ? 'Terang' : 'Gelap' }}</span>
         </button>
@@ -2440,6 +2528,137 @@ onUnmounted(() => {
       </div>
     </div>
 
+    <!-- Modal Pengaturan Proyektor (P1..P4) -->
+    <div
+      v-if="editingProjector"
+      class="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-4"
+      @click.self="editingProjector = null"
+    >
+      <div class="w-full max-w-md rounded-2xl bg-white p-5 space-y-3.5 border border-[#DCDFF2] shadow-2xl">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <span
+              class="px-2 py-0.5 rounded-md font-black text-[10px]"
+              :class="PROJECTOR_SLOTS.find((p) => p.id === editingProjector?.id)?.badgeClass"
+            >
+              P{{ editingProjector.id }}
+            </span>
+            <h3 class="text-sm font-extrabold">Atur Proyektor P{{ editingProjector.id }}</h3>
+          </div>
+          <button type="button" class="p-1.5 rounded-lg bg-[#F4F2FA]" @click="editingProjector = null">
+            <PhX weight="bold" class="w-4 h-4" />
+          </button>
+        </div>
+
+        <div class="space-y-1.5">
+          <label class="block text-[11px] font-bold text-[#6B5B7B]">Nama Tampilan Proyektor</label>
+          <input
+            v-model="editingProjector.label"
+            type="text"
+            maxlength="32"
+            placeholder="Mis. Utama · Slide"
+            class="w-full px-3 py-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2] font-bold text-xs"
+            @keydown.enter.prevent="saveProjectorSettings"
+            @keydown.esc="editingProjector = null"
+          />
+          <div class="flex flex-wrap gap-1 pt-0.5">
+            <button
+              v-for="preset in PROJECTOR_NAME_PRESETS"
+              :key="preset"
+              type="button"
+              class="px-2 py-1 rounded-lg bg-[#F4F2FA] hover:bg-[#F3E8FF] border border-[#DCDFF2] text-[10px] font-bold text-[#661190]"
+              @click="editingProjector.label = preset"
+            >
+              {{ preset }}
+            </button>
+          </div>
+        </div>
+
+        <div class="p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2] space-y-1.5">
+          <div class="text-[10px] font-extrabold uppercase tracking-wider text-[#6B5B7B]">Link Layar Proyektor P{{ editingProjector.id }}</div>
+          <div class="flex items-center gap-1.5">
+            <code class="flex-1 min-w-0 px-2 py-1.5 rounded-lg bg-white border border-[#DCDFF2] text-[10px] font-mono truncate text-[#2B0942]">
+              {{ getProjectorFullUrl(editingProjector.id) }}
+            </code>
+            <button
+              type="button"
+              class="px-2.5 py-1.5 rounded-lg bg-white border border-[#DCDFF2] hover:bg-[#F3E8FF] text-[#661190] font-bold text-[10px] shrink-0"
+              @click="copyProjectorUrl(editingProjector.id)"
+            >
+              Salin
+            </button>
+            <RouterLink
+              :to="`/stage?screen=${editingProjector.id}`"
+              target="_blank"
+              class="px-2.5 py-1.5 rounded-lg elok-purple-grad text-white font-bold text-[10px] shrink-0"
+            >
+              Buka
+            </RouterLink>
+          </div>
+        </div>
+
+        <label class="flex items-center justify-between p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2] cursor-pointer">
+          <span class="font-bold text-xs flex items-center gap-1.5">
+            <PhEyeSlash weight="duotone" class="w-4 h-4 text-rose-500" />
+            Mode Blackout (Gelapkan Layar)
+          </span>
+          <input v-model="editingProjector.blackout" type="checkbox" class="accent-rose-600 w-4 h-4" />
+        </label>
+
+        <div class="flex items-center justify-end gap-2 pt-1">
+          <button
+            type="button"
+            class="px-4 py-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2] font-bold text-xs"
+            @click="editingProjector = null"
+          >
+            Batal
+          </button>
+          <button
+            type="button"
+            :disabled="savingProjector"
+            class="px-4 py-2 rounded-xl elok-purple-grad text-white font-extrabold text-xs disabled:opacity-60"
+            @click="saveProjectorSettings"
+          >
+            {{ savingProjector ? 'Menyimpan...' : 'Simpan' }}
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Modal Konfirmasi Hapus (In-App, Tanpa Popup Browser) -->
+    <div
+      v-if="confirmDialog"
+      class="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-4"
+      @click.self="confirmDialog = null"
+    >
+      <div class="w-full max-w-sm rounded-2xl bg-white p-5 space-y-3 border border-[#DCDFF2] shadow-2xl">
+        <div class="flex items-center justify-between">
+          <h3 class="text-sm font-extrabold">{{ confirmDialog.title }}</h3>
+          <button type="button" class="p-1 rounded-lg bg-[#F4F2FA]" @click="confirmDialog = null">
+            <PhX weight="bold" class="w-4 h-4" />
+          </button>
+        </div>
+        <p class="text-xs text-[#6B5B7B] leading-relaxed">{{ confirmDialog.message }}</p>
+        <div class="flex items-center justify-end gap-2 pt-1">
+          <button
+            type="button"
+            class="px-3.5 py-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2] font-bold text-xs"
+            @click="confirmDialog = null"
+          >
+            Batal
+          </button>
+          <button
+            type="button"
+            :disabled="runningConfirm"
+            class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-extrabold text-xs disabled:opacity-60"
+            @click="executeConfirmDialog"
+          >
+            {{ runningConfirm ? 'Memproses...' : (confirmDialog.confirmLabel || 'Hapus') }}
+          </button>
+        </div>
+      </div>
+    </div>
+
     <!-- Push Notification Modal -->
     <PushNotifyModal
       :open="showPushModal"
@@ -2448,12 +2667,19 @@ onUnmounted(() => {
       @notify="notify"
     />
 
+    <!-- ElokHub Theme Manager Modal -->
+    <HubThemeEditorModal
+      :open="showThemeModal"
+      @close="showThemeModal = false"
+      @saved="(msg) => notify(msg)"
+    />
+
     <!-- Floating Status Toast -->
     <Transition name="toast-slide">
       <div
         v-if="statusMsg"
-        class="fixed bottom-9 right-4 z-50 pointer-events-none px-3.5 py-2 rounded-xl border shadow-lg text-xs font-extrabold backdrop-blur-md flex items-center gap-2"
-        :class="statusIsError ? 'bg-rose-600/95 border-rose-300 text-white' : 'bg-[#2B0942]/95 border-[#F5CB5C]/70 text-[#FDE68A]'"
+        class="fixed bottom-9 right-4 z-50 pointer-events-none px-3.5 py-2 rounded-xl border shadow-lg text-xs font-bold backdrop-blur-md flex items-center gap-2"
+        :class="statusIsError ? 'bg-rose-600/95 border-rose-400 text-white' : 'bg-[#181B24]/95 border-white/15 text-[#F4F5F7]'"
       >
         <span class="w-2 h-2 rounded-full" :class="statusIsError ? 'bg-white' : 'bg-emerald-400'"></span>
         <span>{{ statusMsg }}</span>

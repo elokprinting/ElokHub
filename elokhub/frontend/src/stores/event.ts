@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import { apiRequest } from '../api/client'
 import { useParticipantStore } from './participant'
+import { applyHubThemeToDOM, parseHubThemeJSON } from '../composables/useHubTheme'
 import type { EventInfo, MaterialItem, PhotoItem, PhotoboothTemplateItem, StageState, TimerState } from '../types/elok'
 
 export const useEventStore = defineStore('event', () => {
@@ -130,6 +131,9 @@ export const useEventStore = defineStore('event', () => {
   async function fetchEventInfo() {
     const res = await apiRequest<EventInfo>('/api/public/event-info')
     info.value = res.data
+    if (res.data.hub_theme) {
+      applyHubThemeToDOM(res.data.hub_theme)
+    }
     if (res.data.realtime_mode === 'polling') {
       realtimeMode.value = 'polling'
       if (eventSource) {
@@ -194,6 +198,7 @@ export const useEventStore = defineStore('event', () => {
         checkin_enabled: boolean
         active_checkin_session: string
         room_reveal_enabled: boolean
+        hub_theme_json?: string
         latest_push_alert: any
       }>('/api/public/sync')
       const d = res.data
@@ -216,8 +221,11 @@ export const useEventStore = defineStore('event', () => {
         activeCallbacks.onStageUpdated?.()
       }
 
-      const settingsSig = `${d.checkin_enabled}|${d.active_checkin_session}|${d.room_reveal_enabled}|${d.live_announcement}`
+      const settingsSig = `${d.checkin_enabled}|${d.active_checkin_session}|${d.room_reveal_enabled}|${d.live_announcement}|${d.hub_theme_json || ''}`
       if (lastSettingsSig && settingsSig !== lastSettingsSig) {
+        if (d.hub_theme_json) {
+          applyHubThemeToDOM(parseHubThemeJSON(d.hub_theme_json))
+        }
         await fetchEventInfo().catch(() => {})
         activeCallbacks.onSettingsUpdated?.()
       }

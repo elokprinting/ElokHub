@@ -4,9 +4,10 @@ import { useRouter, RouterLink } from 'vue-router'
 import QRCode from 'qrcode'
 import { useAdminStore } from '../../stores/admin'
 import { useEventStore } from '../../stores/event'
-import { useTheme } from '../../composables/useTheme'
+import { usePanitiaTheme } from '../../composables/useTheme'
 import { useCheckinQR } from '../../composables/useCheckinQR'
 import { apiRequest } from '../../api/client'
+import HubThemeEditorModal from '../../components/HubThemeEditorModal.vue'
 import type { QuizPayload } from '../../types/elok'
 import {
   PhShieldCheck,
@@ -24,6 +25,7 @@ import {
   PhEyeSlash,
   PhTrash,
   PhMonitorPlay,
+  PhPalette,
   PhPlus,
   PhPencilSimple,
   PhX,
@@ -42,7 +44,8 @@ import {
 const router = useRouter()
 const adminStore = useAdminStore()
 const eventStore = useEventStore()
-const { isDark, toggleTheme } = useTheme()
+const { isDark, toggleTheme } = usePanitiaTheme()
+const showThemeModal = ref(false)
 
 type RoleKey = 'acara' | 'operator' | 'dokumentasi'
 type AdminTab = 'overview' | 'attendance' | 'rooms' | 'timekeeper' | 'stage' | 'quiz' | 'materials' | 'dokumentasi'
@@ -657,8 +660,8 @@ onUnmounted(() => {
 
 <template>
   <div
-    class="min-h-[100dvh] p-3 sm:p-6 pb-16 transition-colors duration-300"
-    :class="isDark ? 'elok-studio-dark' : 'elok-grid-bg text-[#2B0942]'"
+    class="panitia-studio min-h-[100dvh] p-3 sm:p-6 pb-16 transition-colors duration-200"
+    :class="isDark ? 'panitia-dark' : 'panitia-light'"
   >
     <div class="max-w-6xl mx-auto space-y-4">
       <!-- Top Bar (Clean Header + Screen Launcher Strip) -->
@@ -676,11 +679,20 @@ onUnmounted(() => {
           <div class="flex items-center gap-2 shrink-0">
             <button
               type="button"
+              title="Ubah tema warna ElokHub (Peserta)"
+              class="px-3 py-2 rounded-xl border border-[#DCDFF2] bg-white hover:bg-[#F4F2FA] text-[#661190] text-xs font-bold flex items-center gap-1.5 whitespace-nowrap transition-colors"
+              @click="showThemeModal = true"
+            >
+              <PhPalette :size="15" weight="duotone" />
+              <span>Tema Hub</span>
+            </button>
+            <button
+              type="button"
               :title="isDark ? 'Tema Terang' : 'Tema Gelap'"
               class="px-3 py-2 rounded-xl border border-[#DCDFF2] bg-white hover:bg-[#F4F2FA] text-[#661190] text-xs font-bold flex items-center gap-1.5 whitespace-nowrap transition-colors"
               @click="toggleTheme"
             >
-              <PhSun v-if="isDark" :size="15" weight="duotone" class="text-[#FFCB80]" />
+              <PhSun v-if="isDark" :size="15" weight="duotone" />
               <PhMoon v-else :size="15" weight="duotone" />
               <span>{{ isDark ? 'Terang' : 'Gelap' }}</span>
             </button>
@@ -1798,12 +1810,19 @@ onUnmounted(() => {
     </div>
     </Transition>
 
+    <!-- ElokHub Theme Manager Modal -->
+    <HubThemeEditorModal
+      :open="showThemeModal"
+      @close="showThemeModal = false"
+      @saved="(msg) => notify(msg)"
+    />
+
     <!-- Non-shifting Floating Status Toast -->
     <Transition name="toast-slide">
       <div
         v-if="statusMsg"
-        class="fixed bottom-5 right-5 z-50 pointer-events-none px-4 py-2.5 rounded-2xl border shadow-lg text-xs font-extrabold backdrop-blur-md flex items-center gap-2"
-        :class="statusIsError ? 'bg-rose-600/95 border-rose-300 text-white' : 'bg-[#2B0942]/95 border-[#F5CB5C]/70 text-[#FDE68A]'"
+        class="fixed bottom-5 right-5 z-50 pointer-events-none px-4 py-2.5 rounded-2xl border shadow-lg text-xs font-bold backdrop-blur-md flex items-center gap-2"
+        :class="statusIsError ? 'bg-rose-600/95 border-rose-400 text-white' : 'bg-[#181B24]/95 border-white/15 text-[#F4F5F7]'"
       >
         <span class="w-2 h-2 rounded-full" :class="statusIsError ? 'bg-white' : 'bg-emerald-400'"></span>
         <span>{{ statusMsg }}</span>

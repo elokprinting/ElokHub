@@ -100,6 +100,60 @@ func (h *Handler) setSetting(key, val string) error {
 	return err
 }
 
+func defaultHubTheme() models.HubThemeConfig {
+	return models.HubThemeConfig{
+		Preset:      "xpansion_purple",
+		Primary:     "#661190",
+		Secondary:   "#911CCB",
+		Accent:      "#AF6CDA",
+		Deep:        "#2B0942",
+		Gold:        "#F5CB5C",
+		SurfaceBg:   "#F4F2FA",
+		DefaultMode: "dark",
+		LockMode:    false,
+	}
+}
+
+func sanitizeHubTheme(raw string) (models.HubThemeConfig, error) {
+	def := defaultHubTheme()
+	var parsed models.HubThemeConfig
+	if err := json.Unmarshal([]byte(raw), &parsed); err != nil {
+		return def, err
+	}
+	preset := sanitizeText(parsed.Preset, 40)
+	if preset == "" {
+		preset = "custom"
+	}
+	mode := strings.ToLower(strings.TrimSpace(parsed.DefaultMode))
+	if mode != "light" && mode != "dark" {
+		mode = def.DefaultMode
+	}
+	return models.HubThemeConfig{
+		Preset:      preset,
+		Primary:     sanitizeHexColor(parsed.Primary, def.Primary),
+		Secondary:   sanitizeHexColor(parsed.Secondary, def.Secondary),
+		Accent:      sanitizeHexColor(parsed.Accent, def.Accent),
+		Deep:        sanitizeHexColor(parsed.Deep, def.Deep),
+		Gold:        sanitizeHexColor(parsed.Gold, def.Gold),
+		SurfaceBg:   sanitizeHexColor(parsed.SurfaceBg, def.SurfaceBg),
+		DefaultMode: mode,
+		LockMode:    parsed.LockMode,
+	}, nil
+}
+
+func (h *Handler) getHubTheme() models.HubThemeConfig {
+	var raw string
+	_ = h.DB.QueryRow(`SELECT value FROM event_settings WHERE key = 'hub_theme_json'`).Scan(&raw)
+	if strings.TrimSpace(raw) == "" {
+		return defaultHubTheme()
+	}
+	cfg, err := sanitizeHubTheme(raw)
+	if err != nil {
+		return defaultHubTheme()
+	}
+	return cfg
+}
+
 func (h *Handler) getTimerState() models.TimerState {
 	var raw string
 	_ = h.DB.QueryRow(`SELECT value FROM event_settings WHERE key = 'timer_state_json'`).Scan(&raw)

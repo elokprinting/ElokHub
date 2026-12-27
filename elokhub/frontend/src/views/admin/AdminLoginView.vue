@@ -2,12 +2,13 @@
 import { ref } from 'vue'
 import { useRouter, useRoute, RouterLink } from 'vue-router'
 import { useAdminStore } from '../../stores/admin'
-import { useTheme } from '../../composables/useTheme'
-import KestrelWorld3D from '../../components/KestrelWorld3D.vue'
+import { usePanitiaTheme } from '../../composables/useTheme'
 import {
   PhArrowLeft,
   PhCalendarCheck,
   PhCamera,
+  PhEye,
+  PhEyeSlash,
   PhLockKey,
   PhMonitorPlay,
   PhMoon,
@@ -19,9 +20,10 @@ import {
 const router = useRouter()
 const route = useRoute()
 const adminStore = useAdminStore()
-const { theme, isDark, toggleTheme } = useTheme()
+const { isDark, toggleTheme } = usePanitiaTheme()
 
 const passcode = ref('')
+const showPasscode = ref(false)
 const loading = ref(false)
 const errMsg = ref('')
 
@@ -37,11 +39,12 @@ const targetWorkspace = ref<'acara' | 'operator' | 'dokumentasi' | 'admin'>(init
 const WORKSPACE_ITEMS: {
   key: 'acara' | 'operator' | 'dokumentasi' | 'admin'
   label: string
+  hint: string
 }[] = [
-  { key: 'acara', label: 'Acara' },
-  { key: 'operator', label: 'Operator' },
-  { key: 'dokumentasi', label: 'Dokumentasi' },
-  { key: 'admin', label: 'Semua' },
+  { key: 'acara', label: 'Acara', hint: 'Presensi & Rundown' },
+  { key: 'operator', label: 'Operator', hint: 'Layar & Audio' },
+  { key: 'dokumentasi', label: 'Dokumentasi', hint: 'Galeri & Booth' },
+  { key: 'admin', label: 'Panel', hint: 'Semua Kontrol' },
 ]
 
 async function handleLogin() {
@@ -69,162 +72,210 @@ async function handleLogin() {
 
 <template>
   <div
-    class="relative min-h-[100dvh] w-full overflow-hidden flex items-center justify-center p-4 transition-colors duration-300"
-    :class="isDark ? 'text-slate-100 kestrel-sky-bg' : 'text-[#2B0942] kestrel-sky-light'"
+    class="panitia-studio min-h-[100dvh] w-full flex flex-col justify-between p-4 sm:p-6 transition-colors duration-200"
+    :class="isDark ? 'panitia-dark' : 'panitia-light'"
   >
-    <!-- FULL-SCREEN 12-FLOOR 3D ASTON JAMBI HOTEL BACKDROP -->
-    <KestrelWorld3D
-      mode="gedung"
-      :floor="2"
-      :auto-rotate="true"
-      :hide-pins="true"
-      :theme="theme"
-    />
-
-    <!-- TOP KESTREL HUD BAR -->
-    <header class="fixed top-0 inset-x-0 z-20 p-3.5 sm:p-5 flex items-center justify-between gap-2 pointer-events-none">
-      <div class="pointer-events-auto">
+    <!-- Minimalist Top Bar -->
+    <header class="w-full max-w-5xl mx-auto flex items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5">
         <div
-          class="text-xs font-black tracking-[0.22em] leading-tight"
-          :class="isDark ? 'text-white' : 'text-[#2B0942]'"
+          class="w-8 h-8 rounded-lg flex items-center justify-center border"
+          :class="
+            isDark
+              ? 'bg-[#14171F] border-white/10 text-white'
+              : 'bg-white border-[#E2E5EB] text-[#111318]'
+          "
         >
-          ELOK
+          <PhShieldCheck weight="duotone" class="w-4 h-4" />
         </div>
-        <div
-          class="text-[11px] font-semibold tracking-[0.22em] leading-tight"
-          :class="isDark ? 'text-zinc-400' : 'text-[#6B5B7B]'"
-        >
-          2027
+        <div class="leading-tight">
+          <div class="text-xs font-bold tracking-[0.14em] uppercase">ELOK STUDIO</div>
+          <div
+            class="text-[11px]"
+            :class="isDark ? 'text-[#9CA3AF]' : 'text-[#5A6270]'"
+          >
+            Console Panitia
+          </div>
         </div>
       </div>
 
-      <div class="flex items-center gap-2 pointer-events-auto">
+      <div class="flex items-center gap-2">
         <button
           type="button"
-          :title="isDark ? 'Ganti ke Tema Terang' : 'Ganti ke Tema Gelap'"
-          class="px-3 py-1.5 rounded-full text-xs font-bold flex items-center gap-1.5 transition-all"
+          class="px-3 py-1.5 rounded-lg border text-xs font-semibold flex items-center gap-1.5 transition-colors"
           :class="
             isDark
-              ? 'kestrel-glass text-zinc-100 hover:border-[#FFCB80]/60'
-              : 'kestrel-glass-light text-[#2B0942] hover:border-[#661190]/40 shadow-xs'
+              ? 'bg-[#14171F] border-white/10 text-[#E5E7EB] hover:bg-[#1B1F2A]'
+              : 'bg-white border-[#E2E5EB] text-[#111318] hover:bg-[#F1F3F6]'
           "
           @click="toggleTheme"
         >
-          <PhSun v-if="isDark" :size="15" weight="duotone" class="text-[#FFCB80]" />
-          <PhMoon v-else :size="15" weight="duotone" class="text-[#661190]" />
+          <PhSun v-if="isDark" :size="14" weight="duotone" />
+          <PhMoon v-else :size="14" weight="duotone" />
           <span>{{ isDark ? 'Terang' : 'Gelap' }}</span>
         </button>
 
         <RouterLink
           to="/"
-          class="px-3.5 py-1.5 rounded-full text-xs font-bold flex items-center gap-1.5 transition-all"
+          class="px-3 py-1.5 rounded-lg border text-xs font-semibold flex items-center gap-1.5 transition-colors"
           :class="
             isDark
-              ? 'kestrel-glass text-zinc-100 hover:border-white/40'
-              : 'kestrel-glass-light text-[#2B0942] hover:border-[#661190]/40 shadow-xs'
+              ? 'bg-[#14171F] border-white/10 text-[#9CA3AF] hover:text-white hover:bg-[#1B1F2A]'
+              : 'bg-white border-[#E2E5EB] text-[#5A6270] hover:text-[#111318] hover:bg-[#F1F3F6]'
           "
         >
-          <PhArrowLeft :size="14" weight="bold" />
-          <span>Kembali</span>
+          <PhArrowLeft :size="13" weight="bold" />
+          <span>ElokHub</span>
         </RouterLink>
       </div>
     </header>
 
-    <!-- LOGIN PANITIA KESTREL GLASS CARD -->
-    <div
-      class="relative z-10 elok-card-in w-full max-w-md rounded-3xl p-6 shadow-2xl space-y-5 transition-colors duration-300"
-      :class="isDark ? 'kestrel-glass' : 'kestrel-glass-light'"
-    >
-      <div class="flex items-center justify-between gap-3">
-        <div class="flex items-center gap-3">
+    <!-- Centered Studio Login Card -->
+    <main class="w-full max-w-[420px] mx-auto my-8">
+      <div
+        class="elok-card-in rounded-2xl border p-6 sm:p-7 space-y-6 transition-colors"
+        :class="
+          isDark
+            ? 'bg-[#14171F] border-white/10 shadow-[0_24px_60px_rgba(0,0,0,0.45)]'
+            : 'bg-white border-[#E2E5EB] shadow-[0_12px_36px_rgba(17,19,24,0.06)]'
+        "
+      >
+        <div class="space-y-1">
           <div
-            class="w-11 h-11 rounded-2xl flex items-center justify-center shadow-sm shrink-0"
-            :class="isDark ? 'bg-[#661190]/85 text-[#FFCB80] border border-[#FFCB80]/30' : 'elok-purple-grad text-white'"
+            class="text-[11px] font-semibold uppercase tracking-[0.14em]"
+            :class="isDark ? 'text-[#9CA3AF]' : 'text-[#5A6270]'"
           >
-            <PhShieldCheck weight="duotone" class="w-6 h-6" />
+            Akses Internal
           </div>
-          <div>
-            <div
-              class="text-[10px] font-extrabold tracking-[0.16em] uppercase"
-              :class="isDark ? 'text-[#FFCB80]' : 'text-[#911CCB]'"
+          <h1 class="text-xl font-bold tracking-tight">Masuk Panel Panitia</h1>
+          <p
+            class="text-xs leading-relaxed"
+            :class="isDark ? 'text-[#9CA3AF]' : 'text-[#5A6270]'"
+          >
+            Pilih ruang kerja dan masukkan kode akses panitia.
+          </p>
+        </div>
+
+        <form class="space-y-4" @submit.prevent="handleLogin">
+          <!-- Workspace Selector -->
+          <div class="space-y-1.5">
+            <label
+              class="block text-[11px] font-semibold uppercase tracking-wider"
+              :class="isDark ? 'text-[#9CA3AF]' : 'text-[#5A6270]'"
             >
-              Akses Panitia
+              Ruang Kerja
+            </label>
+            <div class="grid grid-cols-2 gap-2">
+              <button
+                v-for="ws in WORKSPACE_ITEMS"
+                :key="ws.key"
+                type="button"
+                class="px-3 py-2.5 rounded-xl border text-left transition-colors flex items-center gap-2.5"
+                :class="
+                  targetWorkspace === ws.key
+                    ? isDark
+                      ? 'bg-[#F4F5F7] text-[#0C0E12] border-transparent'
+                      : 'bg-[#18181B] text-white border-transparent'
+                    : isDark
+                      ? 'bg-[#0F1218] border-white/10 text-[#D1D5DB] hover:border-white/25'
+                      : 'bg-[#F8F9FB] border-[#E2E5EB] text-[#111318] hover:border-[#CBD2DC]'
+                "
+                @click="targetWorkspace = ws.key"
+              >
+                <PhCalendarCheck v-if="ws.key === 'acara'" weight="duotone" class="w-4 h-4 shrink-0" />
+                <PhMonitorPlay v-else-if="ws.key === 'operator'" weight="duotone" class="w-4 h-4 shrink-0" />
+                <PhCamera v-else-if="ws.key === 'dokumentasi'" weight="duotone" class="w-4 h-4 shrink-0" />
+                <PhSlidersHorizontal v-else weight="duotone" class="w-4 h-4 shrink-0" />
+                <div class="min-w-0">
+                  <div class="text-xs font-bold leading-tight truncate">{{ ws.label }}</div>
+                  <div
+                    class="text-[10px] leading-tight mt-0.5 truncate"
+                    :class="
+                      targetWorkspace === ws.key
+                        ? 'opacity-70'
+                        : isDark
+                          ? 'text-[#6B7280]'
+                          : 'text-[#7B8392]'
+                    "
+                  >
+                    {{ ws.hint }}
+                  </div>
+                </div>
+              </button>
             </div>
-            <h1 class="text-lg sm:text-xl font-extrabold leading-tight">Login Panitia</h1>
           </div>
-        </div>
-      </div>
 
-      <form class="space-y-3.5" @submit.prevent="handleLogin">
-        <!-- Workspace Role Selector -->
-        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+          <!-- Passcode Input -->
+          <div class="space-y-1.5">
+            <label
+              class="block text-[11px] font-semibold uppercase tracking-wider"
+              :class="isDark ? 'text-[#9CA3AF]' : 'text-[#5A6270]'"
+            >
+              Kode Akses
+            </label>
+            <div class="relative">
+              <PhLockKey
+                weight="duotone"
+                class="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                :class="isDark ? 'text-[#9CA3AF]' : 'text-[#5A6270]'"
+              />
+              <input
+                v-model="passcode"
+                :type="showPasscode ? 'text' : 'password'"
+                autocomplete="current-password"
+                placeholder="Masukkan kode panitia..."
+                class="w-full pl-10 pr-10 py-2.5 rounded-xl border text-sm font-medium focus:outline-none transition-colors"
+              />
+              <button
+                type="button"
+                tabindex="-1"
+                class="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-md transition-colors"
+                :class="isDark ? 'text-[#9CA3AF] hover:text-white' : 'text-[#5A6270] hover:text-[#111318]'"
+                :title="showPasscode ? 'Sembunyikan kode' : 'Lihat kode'"
+                @click="showPasscode = !showPasscode"
+              >
+                <PhEyeSlash v-if="showPasscode" class="w-4 h-4" />
+                <PhEye v-else class="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+
+          <Transition name="elok-reveal">
+            <div
+              v-if="errMsg"
+              class="elok-shake text-xs font-semibold px-3 py-2 rounded-xl border"
+              :class="
+                isDark
+                  ? 'bg-rose-500/15 border-rose-500/35 text-rose-200'
+                  : 'bg-rose-50 border-rose-200 text-rose-700'
+              "
+            >
+              {{ errMsg }}
+            </div>
+          </Transition>
+
           <button
-            v-for="ws in WORKSPACE_ITEMS"
-            :key="ws.key"
-            type="button"
-            class="p-2.5 rounded-2xl border font-bold flex flex-col items-center justify-center gap-1 transition-all"
-            :class="
-              targetWorkspace === ws.key
-                ? isDark
-                  ? 'bg-white text-[#0A0D14] border-transparent shadow-md'
-                  : 'elok-purple-grad text-white border-transparent shadow-sm'
-                : isDark
-                  ? 'bg-white/6 border-white/12 text-zinc-300 hover:bg-white/12 hover:border-[#FFCB80]/50'
-                  : 'bg-white/75 border-[#DCDFF2] text-[#6B5B7B] hover:border-[#911CCB]'
-            "
-            @click="targetWorkspace = ws.key"
-          >
-            <PhCalendarCheck v-if="ws.key === 'acara'" weight="duotone" class="w-4 h-4" />
-            <PhMonitorPlay v-else-if="ws.key === 'operator'" weight="duotone" class="w-4 h-4" />
-            <PhCamera v-else-if="ws.key === 'dokumentasi'" weight="duotone" class="w-4 h-4" />
-            <PhSlidersHorizontal v-else weight="duotone" class="w-4 h-4" />
-            <span>{{ ws.label }}</span>
-          </button>
-        </div>
-
-        <!-- Passcode Input -->
-        <div class="relative">
-          <PhLockKey
-            weight="duotone"
-            class="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2"
-            :class="isDark ? 'text-[#FFCB80]' : 'text-[#911CCB]'"
-          />
-          <input
-            v-model="passcode"
-            type="password"
-            placeholder="Kode Panitia"
-            class="w-full pl-10 pr-4 py-3 rounded-2xl border text-sm font-semibold focus:outline-none transition-colors"
+            type="submit"
+            :disabled="loading || !passcode.trim()"
+            class="w-full py-2.5 rounded-xl text-sm font-bold disabled:opacity-50 transition-colors"
             :class="
               isDark
-                ? 'bg-white/8 border-white/15 text-white placeholder-zinc-400 focus:border-[#FFCB80]'
-                : 'bg-white/90 border-[#DCDFF2] text-[#2B0942] placeholder-[#6B5B7B] focus:border-[#911CCB]'
+                ? 'bg-[#F4F5F7] text-[#0C0E12] hover:bg-white'
+                : 'bg-[#18181B] text-white hover:bg-[#27272A]'
             "
-          />
-        </div>
-
-        <Transition name="elok-reveal">
-          <div
-            v-if="errMsg"
-            class="elok-shake text-xs font-semibold px-3 py-2 rounded-xl"
-            :class="isDark ? 'bg-rose-500/20 border border-rose-400/40 text-rose-200' : 'bg-rose-50 border border-rose-200 text-rose-600'"
           >
-            {{ errMsg }}
-          </div>
-        </Transition>
+            {{ loading ? 'Memeriksa...' : 'Masuk Studio' }}
+          </button>
+        </form>
+      </div>
+    </main>
 
-        <button
-          type="submit"
-          :disabled="loading"
-          class="w-full py-3 rounded-full text-sm font-extrabold shadow-lg disabled:opacity-60 transition-all active:scale-[0.99]"
-          :class="
-            isDark
-              ? 'bg-white text-[#0A0D14] hover:bg-[#FFCB80]'
-              : 'elok-purple-grad text-white hover:brightness-105'
-          "
-        >
-          {{ loading ? 'Memeriksa...' : 'Masuk' }}
-        </button>
-      </form>
-    </div>
+    <!-- Minimal Footer -->
+    <footer
+      class="w-full max-w-5xl mx-auto text-center text-[11px]"
+      :class="isDark ? 'text-[#6B7280]' : 'text-[#7B8392]'"
+    >
+      ElokHub Committee Workspace · Tampilan netral terpisah dari tema publik acara
+    </footer>
   </div>
 </template>
