@@ -271,20 +271,23 @@ func seedParticipantsAndRooms(db *sql.DB) error {
 		children int
 	}
 	roomSpecs := []roomSpec{
+		// A. Kamar Keluarga (Single Bed: 01-09)
 		{"01", "Single Bed", 2},
 		{"02", "Single Bed", 1},
 		{"03", "Single Bed", 2},
 		{"04", "Single Bed", 1},
 		{"05", "Single Bed", 0},
-		{"06", "Twin Bed", 0},
+		{"06", "Single Bed", 0},
 		{"07", "Single Bed", 0},
-		{"08", "Twin Bed", 0},
-		{"09", "Twin Bed", 0},
-		{"10", "Twin + Extra Bed", 0},
+		{"08", "Single Bed", 0},
+		{"09", "Single Bed", 1},
+		// B. Kamar Karyawan Laki-Laki (10-13)
+		{"10", "Twin Bed", 0},
 		{"11", "Twin Bed", 0},
-		{"12", "Single Bed", 0},
-		{"13", "Single Bed", 0},
-		{"14", "Single Bed", 1},
+		{"12", "Twin Bed", 0},
+		{"13", "Twin + Extra Bed", 0},
+		// C. Kamar Karyawan Perempuan (14-17)
+		{"14", "Twin Bed", 0},
 		{"15", "Twin + Extra Bed", 0},
 		{"16", "Twin Bed", 0},
 		{"17", "Twin Bed", 0},
@@ -295,7 +298,7 @@ func seedParticipantsAndRooms(db *sql.DB) error {
 		}
 	}
 
-	// Exact 36 adults (28 Tim Elok + 8 Pendamping) across 17 rooms from Kontrol Panitia -> Referensi Peserta
+	// Exact 36 adults (28 Tim Elok + 8 Pendamping) across 17 rooms (01-09 Keluarga, 10-13 Laki-Laki, 14-17 Perempuan)
 	people := []struct {
 		name, pType, arrival, div, role, notes, tableLbl, roomNum string
 		kids                                                      int
@@ -315,33 +318,33 @@ func seedParticipantsAndRooms(db *sql.DB) error {
 		{"Panji Septiyan", "TIM_ELOK", "PAGI", "Operational", "Tim Elok", "", "Meja Ops - 01", "05", 0},
 		{"Faridah Khairunnisa", "TIM_ELOK", "PAGI", "FHC", "Tim Elok", "", "Meja FHC - 01", "05", 0},
 
-		{"Ardian Nasution", "TIM_ELOK", "PAGI", "Operational", "Pembaca Doa", "Petugas Doa Pembukaan Pagi 08.35–08.40 WIB", "Meja Ops - 02", "06", 0},
-		{"Dicka Erlangga", "TIM_ELOK", "PAGI", "Operational", "Pembaca PVMV", "Pembaca PVMV resmi 08.20–08.25 WIB", "Meja Ops - 02", "06", 0},
+		{"Sukirman", "TIM_ELOK", "PAGI", "Operational", "Tim Elok", "", "Meja Ops - 02", "06", 0},
+		{"Istri Sukirman", "PENDAMPING", "SORE", "Pendamping / Keluarga", "Pendamping", "Rencana hadir sore", "Meja Ops - 02", "06", 0},
 
-		{"Sukirman", "TIM_ELOK", "PAGI", "Operational", "Tim Elok", "", "Meja Ops - 02", "07", 0},
-		{"Istri Sukirman", "PENDAMPING", "SORE", "Pendamping / Keluarga", "Pendamping", "Rencana hadir sore", "Meja Ops - 02", "07", 0},
+		{"Gia Meilani", "TIM_ELOK", "PAGI", "FHC", "HC Supervisor", "Pemapar Sesi Human Capital", "Meja FHC - 01", "07", 0},
+		{"Pasangan Gia", "PENDAMPING", "SORE", "Pendamping / Keluarga", "Pendamping HC", "Rencana hadir sore", "Meja FHC - 01", "07", 0},
 
-		{"Gilang Saputra Wilis", "TIM_ELOK", "PAGI", "Operational", "Tim Elok", "", "Meja Ops - 03", "08", 0},
-		{"Padel M. Rizki", "TIM_ELOK", "PAGI", "Operational", "Tim Elok", "", "Meja Ops - 03", "08", 0},
+		{"Rohima", "TIM_ELOK", "PAGI", "Marketing & Sales", "Sales Supervisor", "Pemapar Sesi Marketing & Sales", "Meja M&S - 01", "08", 0},
+		{"Yoga", "PENDAMPING", "PAGI", "Pendamping / Keluarga", "Pendamping M&S", "Jam hadir menyusul", "Meja M&S - 01", "08", 0},
 
-		{"M. Adam Handika", "TIM_ELOK", "PAGI", "Operational", "Tim Elok", "", "Meja Ops - 03", "09", 0},
-		{"Rizky Muhammad Fajar", "TIM_ELOK", "PAGI", "Operational", "Tim Elok", "", "Meja Ops - 03", "09", 0},
+		{"Putri Faizah", "TIM_ELOK", "PAGI", "FHC", "Tim Elok", "", "Meja FHC - 02", "09", 1},
+		{"Azril", "PENDAMPING", "SIANG", "Pendamping / Keluarga", "Pendamping", "Hadir siang bersama anak", "Meja FHC - 02", "09", 0},
 
-		{"Handika Syaputra", "TIM_ELOK", "PAGI", "Operational", "Tim Elok", "Kamar Trio (Twin + Extra Bed)", "Meja Ops - 04", "10", 0},
-		{"M. Zidhan Apriansyah", "TIM_ELOK", "PAGI", "Operational", "Panitia Inti — Operator & Teknis", "Operator, Website & LO Pembagian Kamar 17.05 WIB", "Meja Operator", "10", 0},
-		{"Ariyanto", "TIM_ELOK", "PAGI", "FHC", "Panitia Inti — Koordinator Acara", "Koordinator Acara, ASTON & LO Siang", "Meja Panitia / LO", "10", 0},
+		{"Ardian Nasution", "TIM_ELOK", "PAGI", "Operational", "Pembaca Doa", "Petugas Doa Pembukaan Pagi 08.35–08.40 WIB", "Meja Ops - 02", "10", 0},
+		{"Dicka Erlangga", "TIM_ELOK", "PAGI", "Operational", "Pembaca PVMV", "Pembaca PVMV resmi 08.20–08.25 WIB", "Meja Ops - 02", "10", 0},
 
-		{"Sekar Rayhannisa", "TIM_ELOK", "PAGI", "Marketing & Sales", "Tim Elok", "", "Meja M&S - 02", "11", 0},
-		{"Shalsa Billa A.", "TIM_ELOK", "PAGI", "Marketing & Sales", "Tim Elok", "", "Meja M&S - 02", "11", 0},
+		{"Gilang Saputra Wilis", "TIM_ELOK", "PAGI", "Operational", "Tim Elok", "", "Meja Ops - 03", "11", 0},
+		{"Padel M. Rizki", "TIM_ELOK", "PAGI", "Operational", "Tim Elok", "", "Meja Ops - 03", "11", 0},
 
-		{"Gia Meilani", "TIM_ELOK", "PAGI", "FHC", "HC Supervisor", "Pemapar Sesi Human Capital", "Meja FHC - 01", "12", 0},
-		{"Pasangan Gia", "PENDAMPING", "SORE", "Pendamping / Keluarga", "Pendamping HC", "Rencana hadir sore", "Meja FHC - 01", "12", 0},
+		{"M. Adam Handika", "TIM_ELOK", "PAGI", "Operational", "Tim Elok", "", "Meja Ops - 03", "12", 0},
+		{"Rizky Muhammad Fajar", "TIM_ELOK", "PAGI", "Operational", "Tim Elok", "", "Meja Ops - 03", "12", 0},
 
-		{"Rohima", "TIM_ELOK", "PAGI", "Marketing & Sales", "Sales Supervisor", "Pemapar Sesi Marketing & Sales", "Meja M&S - 01", "13", 0},
-		{"Yoga", "PENDAMPING", "PAGI", "Pendamping / Keluarga", "Pendamping M&S", "Jam hadir menyusul", "Meja M&S - 01", "13", 0},
+		{"Handika Syaputra", "TIM_ELOK", "PAGI", "Operational", "Tim Elok", "Kamar Trio (Twin + Extra Bed)", "Meja Ops - 04", "13", 0},
+		{"M. Zidhan Apriansyah", "TIM_ELOK", "PAGI", "Operational", "Panitia Inti — Operator & Teknis", "Operator, Website & LO Pembagian Kamar 17.05 WIB", "Meja Operator", "13", 0},
+		{"Ariyanto", "TIM_ELOK", "PAGI", "FHC", "Panitia Inti — Koordinator Acara", "Koordinator Acara, ASTON & LO Siang", "Meja Panitia / LO", "13", 0},
 
-		{"Putri Faizah", "TIM_ELOK", "PAGI", "FHC", "Tim Elok", "", "Meja FHC - 02", "14", 1},
-		{"Azril", "PENDAMPING", "SIANG", "Pendamping / Keluarga", "Pendamping", "Hadir siang bersama anak", "Meja FHC - 02", "14", 0},
+		{"Sekar Rayhannisa", "TIM_ELOK", "PAGI", "Marketing & Sales", "Tim Elok", "", "Meja M&S - 02", "14", 0},
+		{"Shalsa Billa A.", "TIM_ELOK", "PAGI", "Marketing & Sales", "Tim Elok", "", "Meja M&S - 02", "14", 0},
 
 		{"Kiki", "TIM_ELOK", "PAGI", "Marketing & Sales", "Tim Elok", "Kamar Trio (Twin + Extra Bed)", "Meja M&S - 02", "15", 0},
 		{"Tri Yuniati", "TIM_ELOK", "PAGI", "Marketing & Sales", "MC Formal Pagi", "Petugas MC Formal Pembukaan 08.05–08.55 WIB (serah tugas ke Melisa 08.55)", "Meja M&S - 02", "15", 0},
