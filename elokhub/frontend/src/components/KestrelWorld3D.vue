@@ -2399,38 +2399,40 @@ function populateBallroomAnchorsAndAvatar(group: THREE.Group) {
   const space = props.venueData?.active_space
   const tables = props.venueData?.seating_tables || []
   const myTblNorm = normalizeLabel(props.myTableLabel)
+  const mySeatMatch = (props.myTableLabel || '').match(/\b(D0[1-6]|L(?:0[1-9]|10)|R0[1-9]|OP0[1-3]|P0[1-5]|MC01)\b/i)
+  const mySeatCode = mySeatMatch ? mySeatMatch[1]!.toUpperCase() : ''
   const rawPins =
     space?.pins && space.pins.length > 0
       ? space.pins
       : [
           {
-            id: 'M1',
-            code: 'M1',
-            title: 'Meja Direksi',
-            sub: 'Depan Tengah',
-            zone: 'Depan',
-            table_label: 'Meja Direksi - 01',
+            id: 'P_DEPAN',
+            code: 'D1–D6',
+            title: 'Baris Manajemen',
+            sub: 'D01 Dedy · D02 Pandi · D03 Yusuf · D04 Sabirin · D05 Gia · D06 Rohima',
+            zone: 'U-Shape Depan',
+            table_label: 'U-Shape Depan · D03',
             x: 0,
             y: 1.9,
-            z: -3.9,
+            z: 4.35,
           },
           {
-            id: 'OP',
-            code: 'OP',
+            id: 'P_OPR',
+            code: 'OP1–3',
             title: 'Meja Operator',
-            sub: 'Kontrol Panggung',
+            sub: 'OP01 Zidhan · OP02 Ari · OP03 Adinda',
             zone: 'Depan Kiri',
-            table_label: 'Meja Operator',
-            x: -4.6,
+            table_label: 'Meja Operator · OP01',
+            x: -3.9,
             y: 1.9,
-            z: -5.8,
+            z: -5.6,
           },
         ]
 
   activeAnchors = rawPins.map((p) => {
     const tblMatch = tables.find((t) => normalizeLabel(t.table_label) === normalizeLabel(p.table_label))
-    const isMine = Boolean(myTblNorm && normalizeLabel(p.table_label) === myTblNorm)
-    const countTxt = tblMatch?.members?.length ? `${tblMatch.members.length} peserta` : p.sub || p.zone || 'Area Ballroom'
+    const isMine = !mySeatCode && Boolean(myTblNorm && normalizeLabel(p.table_label) === myTblNorm)
+    const countTxt = p.sub || (tblMatch?.members?.length ? `${tblMatch.members.length} peserta` : p.zone || 'Area Ballroom')
     return {
       id: p.id,
       code: p.code,
@@ -2445,6 +2447,48 @@ function populateBallroomAnchorsAndAvatar(group: THREE.Group) {
       wz: p.z,
     }
   })
+
+  const exactSeat = mySeatCode ? OFFICIAL_USHAPE_34_SEATS.find((s) => s.code === mySeatCode) : undefined
+  if (exactSeat) {
+    const seatCode = exactSeat.code || mySeatCode
+    activeAnchors.unshift({
+      id: `MY_SEAT_${seatCode}`,
+      code: seatCode,
+      title: `Kursi Anda · ${seatCode}`,
+      sub: `${exactSeat.label || 'Peserta'} · ${props.myTableLabel || 'Ballroom U-Shape'}`,
+      tag: 'POSISI ANDA',
+      photoUrl: activePhotoUrl.value,
+      isMine: true,
+      isLocked: false,
+      wx: exactSeat.x,
+      wy: 1.95,
+      wz: exactSeat.z,
+    })
+
+    const ring = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.56, 0.64, 0.06, 24),
+      new THREE.MeshStandardMaterial({
+        color: 0xffcb80,
+        emissive: 0xffcb80,
+        emissiveIntensity: 0.72,
+        roughness: 0.25,
+      })
+    )
+    ring.position.set(exactSeat.x, 0.05, exactSeat.z)
+    group.add(ring)
+
+    const outfit = OUTFIT_THEMES[props.kitOutfit]
+    const miniAvatar = createRobloxCharacter({
+      ...outfit,
+      scale: 0.5,
+      alwaysWave: true,
+    })
+    miniAvatar.position.set(exactSeat.x, 0.08, exactSeat.z)
+    miniAvatar.rotation.y = exactSeat.rot + Math.PI
+    group.add(miniAvatar)
+    bobbingAvatars.push({ group: miniAvatar, baseY: 0.08, phase: 0 })
+    return
+  }
 
   const mineAnchor = activeAnchors.find((a) => a.isMine)
   if (mineAnchor) {
@@ -2483,6 +2527,9 @@ function populateBallroomAnchorsAndAvatar(group: THREE.Group) {
 
 // Ballroom seat plan: one slot per participant chair, driven by venue seat_capacity.
 interface SeatSlot {
+  code?: string
+  label?: string
+  color?: number
   x: number
   z: number
   /** Y rotation so the chair's front (local -Z) faces its table. */
@@ -2491,9 +2538,95 @@ interface SeatSlot {
   pad: number
 }
 
-const BALLROOM_DEFAULT_SEATS = 28
+const BALLROOM_DEFAULT_SEATS = 34
 const BALLROOM_MAX_SEATS = 48
 const USHAPE_MAX_SEATS = 41
+
+const SEAT_COL_MGMT = 0x8b6b1e // Manajemen (Yusuf)
+const SEAT_COL_FHC = 0x2563eb  // Finance & Human Capital
+const SEAT_COL_MS = 0x1e7a44   // Marketing & Sales
+const SEAT_COL_OPS = 0xc2571a  // Operational
+const SEAT_COL_STAFF = 0x3f4756 // Panitia, tamu, standby
+
+// Official 34-seat U-Shape 3D Ballroom layout (Sabtu, 2 Januari 2027 · ASTON Jambi)
+const OFFICIAL_USHAPE_34_SEATS: SeatSlot[] = (() => {
+  const out: SeatSlot[] = []
+  // D01-D06: Bottom U-Shape bar facing stage (-Z), left to right
+  const dMeta: [string, string, number][] = [
+    ['D01', 'Dedy', SEAT_COL_OPS],
+    ['D02', 'Pandi', SEAT_COL_MS],
+    ['D03', 'Yusuf', SEAT_COL_MGMT],
+    ['D04', 'Sabirin', SEAT_COL_FHC],
+    ['D05', 'Gia', SEAT_COL_FHC],
+    ['D06', 'Rohima', SEAT_COL_MS],
+  ]
+  dMeta.forEach(([code, label, color], idx) => {
+    const x = -2.25 + idx * 0.9
+    out.push({ code, label, color, x, z: 4.35, rot: 0, pad: 0.78 })
+  })
+
+  // L01-L10: Left wing (L01 bottom -> L10 top near operator), facing right (+X)
+  const lMeta: [string, string, number][] = [
+    ['L01', 'Tri', SEAT_COL_FHC],
+    ['L02', 'Dea', SEAT_COL_FHC],
+    ['L03', 'Kiki', SEAT_COL_OPS],
+    ['L04', 'Shalsa', SEAT_COL_OPS],
+    ['L05', 'Handika', SEAT_COL_OPS],
+    ['L06', 'Panji', SEAT_COL_OPS],
+    ['L07', 'Dicka', SEAT_COL_OPS],
+    ['L08', 'Gilang', SEAT_COL_OPS],
+    ['L09', 'Padel', SEAT_COL_OPS],
+    ['L10', 'Fajar', SEAT_COL_OPS],
+  ]
+  lMeta.forEach(([code, label, color], idx) => {
+    const z = 2.45 - idx * 0.74
+    out.push({ code, label, color, x: -3.15, z, rot: -Math.PI / 2, pad: 0.8 })
+  })
+
+  // R01-R09: Right wing (R01 bottom -> R09 top near stage), facing left (-X)
+  const rMeta: [string, string, number][] = [
+    ['R01', 'Faridah', SEAT_COL_MS],
+    ['R02', 'Melisa', SEAT_COL_MS],
+    ['R03', 'Widi', SEAT_COL_MS],
+    ['R04', 'Gendis', SEAT_COL_MS],
+    ['R05', 'Putri', SEAT_COL_OPS],
+    ['R06', 'Sekar', SEAT_COL_OPS],
+    ['R07', 'Adam', SEAT_COL_OPS],
+    ['R08', 'Ardian', SEAT_COL_OPS],
+    ['R09', 'Sukirman', SEAT_COL_OPS],
+  ]
+  rMeta.forEach(([code, label, color], idx) => {
+    const z = 2.45 - idx * 0.78
+    out.push({ code, label, color, x: 3.15, z, rot: Math.PI / 2, pad: 0.8 })
+  })
+
+  // OP01-OP03: Meja Operator top-left near stage, facing room (+Z)
+  ;[
+    ['OP01', 'Zidhan'],
+    ['OP02', 'Ari'],
+    ['OP03', 'Adinda'],
+  ].forEach(([code, label], idx) => {
+    const x = -4.65 + idx * 0.76
+    out.push({ code, label, color: SEAT_COL_STAFF, x, z: -6.15, rot: Math.PI, pad: 0.56 })
+  })
+
+  // MC01: Standby MC top-right near stage
+  out.push({ code: 'MC01', label: 'Standby MC', color: SEAT_COL_STAFF, x: 3.9, z: -6.05, rot: Math.PI, pad: 0.56 })
+
+  // P01-P05: Panitia & Tamu back-bottom row facing stage (-Z)
+  ;[
+    ['P01', 'Ari'],
+    ['P02', 'Adinda'],
+    ['P03', 'Willy'],
+    ['P04', 'Tamu 1'],
+    ['P05', 'Tamu 2'],
+  ].forEach(([code, label], idx) => {
+    const x = -3.3 + idx * 1.1
+    out.push({ code, label, color: SEAT_COL_STAFF, x, z: 6.95, rot: 0, pad: 0.75 })
+  })
+
+  return out
+})()
 
 function resolveSeatCount(): number {
   const raw = Number(props.venueData?.active_space?.seat_capacity)
@@ -2510,37 +2643,23 @@ function spread(count: number, from: number, to: number): number[] {
   return Array.from({ length: count }, (_, i) => from + ((to - from) * (i + 0.5)) / count)
 }
 
-// U-shape: 3 seats behind the head table, the rest split along both arms, a few at the back table.
+// U-shape: matches the official 34-seat layout by default, scaling cleanly if operator adjusts capacity.
 function planUShapeSeats(total: number): SeatSlot[] {
+  if (total === 34) return OFFICIAL_USHAPE_34_SEATS
+  if (total < 34) return OFFICIAL_USHAPE_34_SEATS.slice(0, total)
   const n = Math.min(total, USHAPE_MAX_SEATS)
-  const head = Math.min(3, n)
-  const rest = n - head
-  let back = rest >= 8 ? (rest % 2 === 0 ? 4 : 3) : 0
-  let sides = rest - back
-  if (sides > 32) {
-    back += sides - 32
-    sides = 32
-  }
-  const left = Math.ceil(sides / 2)
-  const right = sides - left
-  const seats: SeatSlot[] = []
-
-  const headXs = head === 1 ? [0] : spread(head, -1.58, 1.58)
-  headXs.forEach((x) => seats.push({ x, z: -5.25, rot: faceToward(x, -5.25, x, -4.35), pad: 0.62 }))
-
-  for (const [side, count] of [
-    [-1, left],
-    [1, right],
-  ] as const) {
-    spread(count, -4.6, 5.0).forEach((z) => {
-      const x = side * 3.12
-      seats.push({ x, z, rot: faceToward(x, z, side * 2.15, z), pad: 0.8 })
+  const extra = n - 34
+  const out = [...OFFICIAL_USHAPE_34_SEATS]
+  for (let i = 0; i < extra; i++) {
+    out.push({
+      x: 2.2 + i * 0.85,
+      z: 6.95,
+      rot: 0,
+      pad: 0.75,
+      color: SEAT_COL_STAFF,
     })
   }
-
-  const backXs = back === 1 ? [0] : spread(back, -1.62, 1.62)
-  backXs.forEach((x) => seats.push({ x, z: 5.72, rot: faceToward(x, 5.72, x, 4.75), pad: 0.75 }))
-  return seats
+  return out
 }
 
 const ROUND_TABLE_CENTERS: [number, number][] = [
@@ -2604,8 +2723,10 @@ function addInstancedChairs(group: THREE.Group, seats: SeatSlot[], isDay: boolea
     roughness: 0.38,
     metalness: 0.28,
   })
+  const hasCustomColors = seats.some((s) => typeof s.color === 'number')
+  const defaultCushionHex = isDay ? 0x6d28a8 : 0x5b1a8a
   const cushionMat = new THREE.MeshStandardMaterial({
-    color: isDay ? 0x6d28a8 : 0x5b1a8a,
+    color: hasCustomColors ? 0xffffff : defaultCushionHex,
     roughness: 0.72,
   })
   const padMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.6 })
@@ -2619,14 +2740,22 @@ function addInstancedChairs(group: THREE.Group, seats: SeatSlot[], isDay: boolea
   const up = new THREE.Vector3(0, 1, 0)
   const pos = new THREE.Vector3()
   const one = new THREE.Vector3(1, 1, 1)
+  const tmpColor = new THREE.Color()
   seats.forEach((s, i) => {
     q.setFromAxisAngle(up, s.rot)
     m.compose(pos.set(s.x, 0, s.z), q, one)
     frames.setMatrixAt(i, m)
     cushions.setMatrixAt(i, m)
+    if (hasCustomColors) {
+      tmpColor.setHex(s.color ?? defaultCushionHex)
+      cushions.setColorAt(i, tmpColor)
+    }
     m.compose(pos.set(s.x - Math.sin(s.rot) * s.pad, 0.855, s.z - Math.cos(s.rot) * s.pad), q, one)
     pads.setMatrixAt(i, m)
   })
+  if (hasCustomColors && cushions.instanceColor) {
+    cushions.instanceColor.needsUpdate = true
+  }
   for (const mesh of [frames, cushions, pads]) {
     mesh.instanceMatrix.needsUpdate = true
     mesh.computeBoundingSphere()
@@ -2954,19 +3083,43 @@ function buildProceduralBallroom(group: THREE.Group, layout: 'ushape' | 'round' 
   frontRim.position.set(0, 0.18, RD / 2)
   group.add(frontRim)
 
-  // Operator desk with laptop next to the left screen.
+  // Stage Platform (PANGGUNG) + Wooden Podium at front (-Z)
+  const stageDeck = new THREE.Mesh(
+    new THREE.BoxGeometry(4.6, 0.24, 1.55),
+    new THREE.MeshStandardMaterial({ color: 0x4c2882, roughness: 0.78 })
+  )
+  stageDeck.position.set(0, 0.12, -6.55)
+  stageDeck.receiveShadow = true
+  group.add(stageDeck)
+
+  const podium = new THREE.Mesh(
+    new THREE.BoxGeometry(0.54, 1.12, 0.42),
+    new THREE.MeshStandardMaterial({ color: 0x5c361c, roughness: 0.62 })
+  )
+  podium.position.set(1.55, 0.8, -6.3)
+  podium.castShadow = true
+  group.add(podium)
+
+  // Meja Operator (OP01-OP03) at front-left + Standby MC desk (MC01) at front-right
   const deskMat = new THREE.MeshStandardMaterial({ color: 0x191c25, roughness: 0.78 })
-  const opDesk = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.8, 0.62), deskMat)
-  opDesk.position.set(-4.6, 0.4, -5.6)
+  const opDesk = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.8, 0.65), deskMat)
+  opDesk.position.set(-3.9, 0.4, -5.52)
   opDesk.castShadow = true
   group.add(opDesk)
-  const laptop = new THREE.Mesh(
-    new THREE.BoxGeometry(0.42, 0.26, 0.03),
-    new THREE.MeshBasicMaterial({ color: 0x93c5fd })
-  )
-  laptop.position.set(-4.6, 0.95, -5.72)
-  laptop.rotation.x = -0.25
-  group.add(laptop)
+  for (const lx of [-4.5, -3.9, -3.3]) {
+    const laptop = new THREE.Mesh(
+      new THREE.BoxGeometry(0.4, 0.25, 0.03),
+      new THREE.MeshBasicMaterial({ color: 0x93c5fd })
+    )
+    laptop.position.set(lx, 0.94, -5.6)
+    laptop.rotation.x = 0.25
+    group.add(laptop)
+  }
+
+  const mcDesk = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.8, 0.6), deskMat)
+  mcDesk.position.set(3.9, 0.4, -5.45)
+  mcDesk.castShadow = true
+  group.add(mcDesk)
 
   const clothMat = new THREE.MeshStandardMaterial({ color: 0xf3efe6, roughness: 0.82 })
   const skirtMat = new THREE.MeshStandardMaterial({ color: isDay ? 0x4c1d95 : 0x2b1145, roughness: 0.8 })
@@ -2974,23 +3127,18 @@ function buildProceduralBallroom(group: THREE.Group, layout: 'ushape' | 'round' 
   let seats: SeatSlot[] = []
 
   if (layout === 'ushape') {
-    // Head table (3 segments), two long arms, and a closing back table.
-    for (const bx of [-1.06, 0, 1.06]) {
-      addBanquetTable(group, 1.06, 1.05, bx, -4.35, clothMat, skirtMat)
-      addBanquetTable(group, 1.06, 1.05, bx, 4.75, clothMat, skirtMat)
+    // Open-top U-Shape (opening faces stage -Z):
+    // Left arm (L01-L10), Right arm (R01-R09), Bottom closing bar (D01-D06), plus Back Panitia & Tamu table (P01-P05)
+    for (let s = 0; s < 4; s++) {
+      const tz = -3.6 + s * 2.05
+      addBanquetTable(group, 1.0, 2.0, -2.18, tz, clothMat, skirtMat)
+      addBanquetTable(group, 1.0, 2.0, 2.18, tz, clothMat, skirtMat)
     }
-    for (let s = 0; s < 5; s++) {
-      const tz = -3.8 + s * 2.0
-      for (const tx of [-2.15, 2.15]) {
-        addBanquetTable(group, 1.06, 1.96, tx, tz, clothMat, skirtMat)
-      }
+    for (const bx of [-1.62, 0, 1.62]) {
+      addBanquetTable(group, 1.62, 0.98, bx, 3.45, clothMat, skirtMat)
     }
-    const foliage = new THREE.Mesh(
-      new THREE.BoxGeometry(0.62, 0.24, 0.52),
-      new THREE.MeshStandardMaterial({ color: 0x2e6f40, roughness: 0.7 })
-    )
-    foliage.position.set(0, 0.96, -4.35)
-    group.add(foliage)
+    // Panitia & Tamu table behind U-Shape (P01-P05)
+    addBanquetTable(group, 5.5, 0.85, -1.1, 6.12, clothMat, skirtMat)
     seats = planUShapeSeats(seatCount)
   } else if (layout === 'round') {
     for (const t of planRoundTables(seatCount)) {

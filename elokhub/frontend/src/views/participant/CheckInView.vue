@@ -123,7 +123,7 @@ function backToBuilding() {
 const checkinEnabled = computed(() => eventStore.info?.checkin_enabled !== false)
 const activeSession = computed(() => eventStore.info?.active_checkin_session || 'MORNING')
 const activeSessionLabel = computed(() =>
-  activeSession.value === 'NIGHT' ? 'Sesi Malam (19.55 WIB)' : 'Sesi Pagi (07.30 WIB)'
+  activeSession.value === 'NIGHT' ? 'Sesi Malam (20.00 WIB)' : 'Sesi Pagi (07.30 WIB)'
 )
 
 // --- Dynamic attendance QR -------------------------------------------------
