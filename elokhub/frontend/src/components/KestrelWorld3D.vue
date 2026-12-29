@@ -20,6 +20,7 @@ export interface SeatAttendanceEntry {
   seatCode: string
   fullName: string
   division?: string
+  gender?: 'L' | 'P'
   checkedIn: boolean
   participantId?: number
   visible?: boolean
@@ -62,6 +63,8 @@ const props = withDefaults(
     theme?: ElokTheme
     /** Logged-in participant's name; shows their personal avatar (Gedung entrance + Kit). */
     avatarName?: string
+    /** Logged-in participant's gender ('L' male | 'P' female with hijab & skirt). */
+    avatarGender?: 'L' | 'P'
     /** Embed inside a sized parent container instead of fixed full-viewport. */
     embedded?: boolean
     /** Committee-only live attendance overlay on Ballroom seats (kept unset for regular participants). */
@@ -82,6 +85,7 @@ const props = withDefaults(
     hidePins: false,
     theme: undefined,
     avatarName: '',
+    avatarGender: 'L',
     embedded: false,
     attendanceOverlay: null,
   }
@@ -130,6 +134,7 @@ const canvasLabel = computed(() => {
   }
 })
 
+// Official Elok 2027 Dresscode Palettes (Matches official Elok Corp Navy & Jersey Malam guide)
 const OUTFIT_THEMES: Record<
   KitOutfitKey,
   {
@@ -137,33 +142,48 @@ const OUTFIT_THEMES: Record<
     trim: number
     pants: number
     shoes: number
+    hijab: number
     hasCap: boolean
     hasBag: boolean
+    shortSleeve: boolean
+    outfitKey: KitOutfitKey
   }
 > = {
   pagi: {
-    shirt: 0x661190,
-    trim: 0xffcb80,
-    pants: 0xd9c7a7,
-    shoes: 0x1e2028,
+    // ELOK CORP · PAGI–SORE: Kemeja Elok Corp Navy lengan panjang + bawahan krem + sepatu putih
+    shirt: 0x1a264f,
+    trim: 0xe2d4be,
+    pants: 0xe5d7c0,
+    shoes: 0xf8fafc,
+    hijab: 0xe2d4be,
     hasCap: false,
     hasBag: true,
+    shortSleeve: false,
+    outfitKey: 'pagi',
   },
   malam: {
-    shirt: 0x1b2559,
-    trim: 0xffcb80,
-    pants: 0x1f2937,
+    // JERSEY · MALAM: Jersey baseball Elok biru royal garis putih + bawahan krem (P: manset lengan putih + jilbab krem)
+    shirt: 0x18358f,
+    trim: 0xf8fafc,
+    pants: 0xe5d7c0,
     shoes: 0xf8fafc,
-    hasCap: true,
+    hijab: 0xe2d4be,
+    hasCap: false,
     hasBag: false,
+    shortSleeve: true,
+    outfitKey: 'malam',
   },
   minggu: {
+    // MINGGU: Kasual santai nyaman
     shirt: 0x0f766e,
     trim: 0xfde68a,
     pants: 0x334155,
-    shoes: 0x27272a,
+    shoes: 0xf8fafc,
+    hijab: 0xe2d4be,
     hasCap: false,
     hasBag: true,
+    shortSleeve: false,
+    outfitKey: 'minggu',
   },
 }
 
@@ -583,8 +603,12 @@ interface RobloxBuildOpts {
   trim: number
   pants: number
   shoes: number
+  hijab?: number
   skin?: number
   hair?: number
+  gender?: 'L' | 'P'
+  outfitKey?: KitOutfitKey
+  shortSleeve?: boolean
   hasCap?: boolean
   hasBag?: boolean
   scale?: number
@@ -731,8 +755,97 @@ function createNameTagSprite(name: string): THREE.Sprite {
   return sprite
 }
 
+let cachedCorpChestTex: THREE.CanvasTexture | null = null
+let cachedJerseyChestTex: THREE.CanvasTexture | null = null
+
+function createOutfitChestTexture(kind: 'pagi' | 'malam'): THREE.CanvasTexture {
+  if (kind === 'pagi' && cachedCorpChestTex) return cachedCorpChestTex
+  if (kind === 'malam' && cachedJerseyChestTex) return cachedJerseyChestTex
+
+  const c = document.createElement('canvas')
+  c.width = 256
+  c.height = 280
+  const ctx = c.getContext('2d')
+  if (ctx) {
+    if (kind === 'pagi') {
+      // ELOK CORP Navy Long-Sleeve Work Shirt: button placket, dual chest pockets, ELOKCORP logo
+      ctx.fillStyle = '#1A264F'
+      ctx.fillRect(0, 0, c.width, c.height)
+
+      // Subtle center placket + buttons
+      ctx.fillStyle = '#141E40'
+      ctx.fillRect(118, 0, 20, c.height)
+      ctx.fillStyle = '#2B3A6E'
+      for (let y = 44; y <= 244; y += 44) {
+        ctx.beginPath()
+        ctx.arc(128, y, 4.5, 0, Math.PI * 2)
+        ctx.fill()
+      }
+
+      // Left & Right chest flap pockets
+      ctx.strokeStyle = '#2E3F78'
+      ctx.lineWidth = 4
+      ctx.strokeRect(24, 96, 72, 76)
+      ctx.strokeRect(160, 96, 72, 76)
+      ctx.fillStyle = '#223163'
+      ctx.fillRect(24, 96, 72, 22)
+      ctx.fillRect(160, 96, 72, 22)
+
+      // ELOKCORP emblem on right chest (viewer left)
+      ctx.fillStyle = '#E2E8F0'
+      ctx.font = '800 18px Inter, system-ui, sans-serif'
+      ctx.textAlign = 'left'
+      ctx.fillText('ELOKCORP', 24, 72)
+    } else {
+      // JERSEY BASEBALL ELOK: royal blue + crisp white vertical pinstripes & "Elok" script
+      const grad = ctx.createLinearGradient(0, 0, 0, c.height)
+      grad.addColorStop(0, '#1D3FA8')
+      grad.addColorStop(1, '#122975')
+      ctx.fillStyle = grad
+      ctx.fillRect(0, 0, c.width, c.height)
+
+      // Subtle darker vertical jersey texture stripes
+      ctx.fillStyle = 'rgba(255,255,255,0.06)'
+      for (let x = 16; x < c.width; x += 24) {
+        ctx.fillRect(x, 0, 4, c.height)
+      }
+
+      // Signature twin white vertical piping along front button placket
+      ctx.fillStyle = '#F8FAFC'
+      ctx.fillRect(108, 0, 4, c.height)
+      ctx.fillRect(144, 0, 4, c.height)
+      for (let y = 32; y <= 252; y += 38) {
+        ctx.beginPath()
+        ctx.arc(128, y, 4.5, 0, Math.PI * 2)
+        ctx.fill()
+      }
+
+      // Bold slanted white "Elok" baseball wordmark across chest
+      ctx.save()
+      ctx.translate(128, 134)
+      ctx.rotate(-0.11)
+      ctx.fillStyle = '#FFFFFF'
+      ctx.shadowColor = 'rgba(10, 20, 60, 0.55)'
+      ctx.shadowBlur = 8
+      ctx.font = 'italic 900 72px Georgia, serif'
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'middle'
+      ctx.fillText('Elok', 0, 0)
+      ctx.fillRect(-74, 34, 148, 5)
+      ctx.restore()
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(c)
+  tex.colorSpace = THREE.SRGBColorSpace
+  if (kind === 'pagi') cachedCorpChestTex = tex
+  else cachedJerseyChestTex = tex
+  return tex
+}
+
 function createRobloxCharacter(opts: RobloxBuildOpts): THREE.Group {
   const s = opts.scale ?? 1
+  const isFemale = opts.gender === 'P'
   const root = new THREE.Group()
   root.scale.setScalar(s)
 
@@ -742,12 +855,17 @@ function createRobloxCharacter(opts: RobloxBuildOpts): THREE.Group {
     color: opts.hasCap ? 0x661190 : hairHex,
     roughness: 0.6,
   })
+  const hijabMat = new THREE.MeshStandardMaterial({
+    color: opts.hijab ?? 0xe2d4be,
+    roughness: 0.72,
+  })
   const shirtMat = new THREE.MeshStandardMaterial({ color: opts.shirt, roughness: 0.5 })
+  const whiteMansetMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.55 })
   const trimMat = new THREE.MeshStandardMaterial({
     color: opts.trim,
     roughness: 0.35,
     emissive: opts.trim,
-    emissiveIntensity: 0.18,
+    emissiveIntensity: 0.14,
   })
   const pantsMat = new THREE.MeshStandardMaterial({ color: opts.pants, roughness: 0.65 })
   const shoesMat = new THREE.MeshStandardMaterial({ color: opts.shoes, roughness: 0.45 })
@@ -779,47 +897,77 @@ function createRobloxCharacter(opts: RobloxBuildOpts): THREE.Group {
   // Soft-edged blocks give the toy-figure look.
   const block = (w: number, h: number, d: number, r = 0.06) => new RoundedBoxGeometry(w, h, d, 2, r)
 
-  // Legs & Shoes
-  for (const side of [-0.23, 0.23]) {
-    const leg = new THREE.Mesh(block(0.42, 0.86, 0.42), pantsMat)
-    leg.position.set(side, 0.56, 0)
-    leg.castShadow = true
-    root.add(leg)
+  // Lower body: Long flared cream skirt (Rok/Rokcel panjang) for Female; trousers for Male
+  if (isFemale) {
+    const skirt = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.72, 0.96, 20), pantsMat)
+    skirt.position.set(0, 0.58, 0)
+    skirt.scale.set(1.04, 1, 0.78)
+    skirt.castShadow = true
+    root.add(skirt)
+    for (const side of [-0.21, 0.21]) {
+      const shoe = new THREE.Mesh(block(0.38, 0.2, 0.48, 0.07), shoesMat)
+      shoe.position.set(side, 0.1, 0.06)
+      shoe.castShadow = true
+      root.add(shoe)
+    }
+  } else {
+    for (const side of [-0.23, 0.23]) {
+      const leg = new THREE.Mesh(block(0.42, 0.86, 0.42), pantsMat)
+      leg.position.set(side, 0.56, 0)
+      leg.castShadow = true
+      root.add(leg)
 
-    const shoe = new THREE.Mesh(block(0.44, 0.22, 0.54, 0.07), shoesMat)
-    shoe.position.set(side, 0.11, 0.05)
-    shoe.castShadow = true
-    root.add(shoe)
+      const shoe = new THREE.Mesh(block(0.44, 0.22, 0.54, 0.07), shoesMat)
+      shoe.position.set(side, 0.11, 0.05)
+      shoe.castShadow = true
+      root.add(shoe)
+    }
   }
 
-  // Blocky Torso
-  const torso = new THREE.Mesh(block(0.96, 1.06, 0.5, 0.08), shirtMat)
-  torso.position.set(0, 1.5, 0)
+  // Torso (slightly longer tunic silhouette for female Elok Corp / Jersey)
+  const torsoH = isFemale ? 1.12 : 1.06
+  const torso = new THREE.Mesh(block(0.96, torsoH, 0.5, 0.08), shirtMat)
+  torso.position.set(0, isFemale ? 1.48 : 1.5, 0)
   torso.castShadow = true
   root.add(torso)
 
-  // Collar / Emblem Trim (+Z front)
-  const collar = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.15, 0.04), trimMat)
-  collar.position.set(0, 1.88, 0.25)
-  root.add(collar)
+  // Official Elok Corp Navy or Baseball Jersey front chest print
+  if (opts.outfitKey === 'pagi' || opts.outfitKey === 'malam') {
+    const chestPrint = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.9, torsoH - 0.08),
+      new THREE.MeshStandardMaterial({
+        map: createOutfitChestTexture(opts.outfitKey),
+        roughness: 0.55,
+      })
+    )
+    chestPrint.position.set(0, isFemale ? 1.48 : 1.5, 0.254)
+    root.add(chestPrint)
+  } else {
+    const collar = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.15, 0.04), trimMat)
+    collar.position.set(0, 1.88, 0.25)
+    root.add(collar)
+  }
 
-  // Lanyard & ID Card Badge
-  const strapL = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.52, 0.03), lanyardStrapMat)
-  strapL.position.set(-0.1, 1.72, 0.265)
-  strapL.rotation.z = 0.16
-  root.add(strapL)
+  // Lanyard & ID Card Badge (skip obstructing the "Elok" baseball jersey in Kit mode if no name, or hang neatly lower)
+  const showLanyard = Boolean(opts.name || opts.registerHighlight)
+  if (showLanyard) {
+    const strapL = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.48, 0.03), lanyardStrapMat)
+    strapL.position.set(-0.1, 1.72, 0.268)
+    strapL.rotation.z = 0.16
+    root.add(strapL)
 
-  const strapR = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.52, 0.03), lanyardStrapMat)
-  strapR.position.set(0.1, 1.72, 0.265)
-  strapR.rotation.z = -0.16
-  root.add(strapR)
+    const strapR = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.48, 0.03), lanyardStrapMat)
+    strapR.position.set(0.1, 1.72, 0.268)
+    strapR.rotation.z = -0.16
+    root.add(strapR)
 
-  const badge = new THREE.Mesh(
-    opts.name ? new THREE.BoxGeometry(0.32, 0.4, 0.03) : new THREE.BoxGeometry(0.25, 0.3, 0.04),
-    idCardMat
-  )
-  badge.position.set(0, opts.name ? 1.28 : 1.32, 0.275)
-  root.add(badge)
+    const badge = new THREE.Mesh(
+      opts.name ? new THREE.BoxGeometry(0.3, 0.36, 0.03) : new THREE.BoxGeometry(0.24, 0.28, 0.04),
+      idCardMat
+    )
+    badge.position.set(0, isFemale ? 1.2 : 1.26, 0.278)
+    root.add(badge)
+  }
 
   // Backpack / Kit Bag
   if (opts.hasBag) {
@@ -832,32 +980,53 @@ function createRobloxCharacter(opts: RobloxBuildOpts): THREE.Group {
     root.add(bagFlap)
   }
 
-  // Left Arm
-  const leftArm = new THREE.Mesh(block(0.38, 0.94, 0.4), shirtMat)
-  leftArm.position.set(-0.69, 1.48, 0)
-  leftArm.castShadow = true
-  root.add(leftArm)
+  // Arms: short baseball jersey sleeve (with white manset for female, skin forearm for male) vs full long sleeve
+  const buildArmAssembly = (isRight: boolean) => {
+    const g = new THREE.Group()
+    if (opts.shortSleeve) {
+      // Short baseball sleeve on upper arm + white trim band
+      const upper = new THREE.Mesh(block(0.4, 0.46, 0.42), shirtMat)
+      upper.position.set(0, isRight ? -0.22 : 1.7, 0)
+      upper.castShadow = true
+      g.add(upper)
 
-  const leftHand = new THREE.Mesh(block(0.34, 0.22, 0.36, 0.07), skinMat)
-  leftHand.position.set(-0.69, 0.93, 0)
-  root.add(leftHand)
+      const cuff = new THREE.Mesh(new THREE.BoxGeometry(0.41, 0.05, 0.43), trimMat)
+      cuff.position.set(0, isRight ? -0.44 : 1.48, 0)
+      g.add(cuff)
+
+      // Forearm: white manset for female, skin forearm for male
+      const foreMat = isFemale ? whiteMansetMat : skinMat
+      const fore = new THREE.Mesh(block(0.33, 0.46, 0.35), foreMat)
+      fore.position.set(0, isRight ? -0.68 : 1.24, 0)
+      fore.castShadow = true
+      g.add(fore)
+    } else {
+      const fullArm = new THREE.Mesh(block(0.38, 0.94, 0.4), shirtMat)
+      fullArm.position.set(0, isRight ? -0.44 : 1.48, 0)
+      fullArm.castShadow = true
+      g.add(fullArm)
+    }
+
+    const hand = new THREE.Mesh(block(0.32, 0.21, 0.34, 0.07), skinMat)
+    hand.position.set(0, isRight ? -0.99 : 0.93, 0)
+    g.add(hand)
+    return g
+  }
+
+  // Left Arm
+  const leftArmGrp = buildArmAssembly(false)
+  leftArmGrp.position.x = -0.69
+  root.add(leftArmGrp)
 
   // Right Arm pivoted at shoulder
   const rightShoulder = new THREE.Group()
   rightShoulder.position.set(0.69, 1.92, 0)
-  const rightArm = new THREE.Mesh(block(0.38, 0.94, 0.4), shirtMat)
-  rightArm.position.set(0, -0.44, 0)
-  rightArm.castShadow = true
-  rightShoulder.add(rightArm)
-
-  const rightHand = new THREE.Mesh(block(0.34, 0.22, 0.36, 0.07), skinMat)
-  rightHand.position.set(0, -0.99, 0)
-  rightShoulder.add(rightHand)
+  rightShoulder.add(buildArmAssembly(true))
   root.add(rightShoulder)
 
   wavingArms.push({ pivot: rightShoulder, alwaysWave: Boolean(opts.alwaysWave) })
 
-  // Rounded head with a printed face decal, like a classic block avatar.
+  // Rounded head with a printed face decal
   const head = new THREE.Mesh(block(0.72, 0.7, 0.7, 0.16), skinMat)
   head.position.set(0, 2.39, 0)
   head.castShadow = true
@@ -870,22 +1039,48 @@ function createRobloxCharacter(opts: RobloxBuildOpts): THREE.Group {
   face.position.set(0, 2.36, 0.356)
   root.add(face)
 
-  const hairTop = new THREE.Mesh(block(0.78, 0.22, 0.76, 0.08), hairMat)
-  hairTop.position.set(0, 2.78, -0.02)
-  root.add(hairTop)
+  if (isFemale) {
+    // Modest Cream Hijab covering head, neck, shoulders & upper chest ("Jilbab menutup dada")
+    const hijabHood = new THREE.Mesh(block(0.84, 0.8, 0.8, 0.22), hijabMat)
+    hijabHood.position.set(0, 2.43, -0.06)
+    hijabHood.castShadow = true
+    root.add(hijabHood)
 
-  if (opts.hasCap) {
-    const visor = new THREE.Mesh(block(0.68, 0.07, 0.32, 0.03), trimMat)
-    visor.position.set(0, 2.7, 0.44)
-    root.add(visor)
+    // Chin/neck wrap
+    const hijabNeck = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.52, 0.32, 18), hijabMat)
+    hijabNeck.position.set(0, 1.98, 0.04)
+    root.add(hijabNeck)
+
+    // Soft draped front chest cape ("menutup dada")
+    const hijabFrontDrape = new THREE.Mesh(new THREE.ConeGeometry(0.56, 0.62, 16), hijabMat)
+    hijabFrontDrape.rotation.x = Math.PI
+    hijabFrontDrape.scale.set(1.02, 1, 0.52)
+    hijabFrontDrape.position.set(0, 1.72, 0.15)
+    hijabFrontDrape.castShadow = true
+    root.add(hijabFrontDrape)
+
+    // Back drape of hijab
+    const hijabBackDrape = new THREE.Mesh(block(0.82, 0.72, 0.22, 0.09), hijabMat)
+    hijabBackDrape.position.set(0, 1.88, -0.34)
+    root.add(hijabBackDrape)
   } else {
-    const fringe = new THREE.Mesh(block(0.78, 0.16, 0.14, 0.05), hairMat)
-    fringe.position.set(-0.04, 2.66, 0.32)
-    fringe.rotation.z = 0.06
-    root.add(fringe)
-    const back = new THREE.Mesh(block(0.78, 0.42, 0.14, 0.05), hairMat)
-    back.position.set(0, 2.52, -0.34)
-    root.add(back)
+    const hairTop = new THREE.Mesh(block(0.78, 0.22, 0.76, 0.08), hairMat)
+    hairTop.position.set(0, 2.78, -0.02)
+    root.add(hairTop)
+
+    if (opts.hasCap) {
+      const visor = new THREE.Mesh(block(0.68, 0.07, 0.32, 0.03), trimMat)
+      visor.position.set(0, 2.7, 0.44)
+      root.add(visor)
+    } else {
+      const fringe = new THREE.Mesh(block(0.78, 0.16, 0.14, 0.05), hairMat)
+      fringe.position.set(-0.04, 2.66, 0.32)
+      fringe.rotation.z = 0.06
+      root.add(fringe)
+      const back = new THREE.Mesh(block(0.78, 0.42, 0.14, 0.05), hairMat)
+      back.position.set(0, 2.52, -0.34)
+      root.add(back)
+    }
   }
 
   if (opts.name && opts.nameTag) {
@@ -1868,6 +2063,7 @@ function buildGedungScene(group: THREE.Group) {
   if (myName) {
     const meAvatar = createRobloxCharacter({
       ...OUTFIT_THEMES[props.kitOutfit],
+      gender: props.avatarGender,
       scale: 0.9,
       alwaysWave: true,
       name: myName,
@@ -2495,12 +2691,8 @@ function populateBallroomAnchorsAndAvatar(group: THREE.Group) {
         group.add(ring)
 
         const miniAvatar = createRobloxCharacter({
-          shirt: seat.color || 0x10b981,
-          trim: 0xffcb80,
-          pants: 0x1e293b,
-          shoes: 0x111827,
-          hasCap: false,
-          hasBag: false,
+          ...OUTFIT_THEMES[props.kitOutfit],
+          gender: entry?.gender || 'L',
           scale: 0.44,
           alwaysWave: false,
         })
@@ -2636,6 +2828,7 @@ function populateBallroomAnchorsAndAvatar(group: THREE.Group) {
     const outfit = OUTFIT_THEMES[props.kitOutfit]
     const miniAvatar = createRobloxCharacter({
       ...outfit,
+      gender: props.avatarGender,
       scale: 0.5,
       alwaysWave: true,
     })
@@ -2671,6 +2864,7 @@ function populateBallroomAnchorsAndAvatar(group: THREE.Group) {
     const outfit = OUTFIT_THEMES[props.kitOutfit]
     const miniAvatar = createRobloxCharacter({
       ...outfit,
+      gender: props.avatarGender,
       scale: 0.54,
       alwaysWave: true,
     })
@@ -4063,6 +4257,7 @@ function buildKitScene(group: THREE.Group) {
   const name = props.avatarName.trim()
   const heroAvatar = createRobloxCharacter({
     ...outfit,
+    gender: props.avatarGender,
     scale: 1.05,
     alwaysWave: false,
     registerHighlight: true,
@@ -4640,6 +4835,7 @@ watch(
     props.kitOutfit,
     props.hidePins,
     props.avatarName,
+    props.avatarGender,
     attendanceSignature.value,
     props.venueData?.active_space?.seat_capacity,
     props.venueData?.active_space?.id,

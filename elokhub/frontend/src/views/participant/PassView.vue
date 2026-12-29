@@ -103,10 +103,45 @@ const PASS_FLOOR_BUTTONS: { floor: number; label: string; title: string }[] = [
 const OUTFIT_KEYS: KitOutfitKey[] = ['pagi', 'malam', 'minggu']
 
 const OUTFIT_LABELS: Record<KitOutfitKey, string> = {
-  pagi: 'Kemeja Elok Corp + Krem',
-  malam: 'Baseball Jersey Malam',
-  minggu: 'Kasual Santai Minggu',
+  pagi: 'Elok Corp · Pagi–Sore',
+  malam: 'Jersey Baseball · Malam',
+  minggu: 'Kasual Santai · Minggu',
 }
+
+const avatarGender = computed<'L' | 'P'>(() => (pass.value?.gender === 'P' ? 'P' : 'L'))
+
+const activeOutfitBullets = computed<string[]>(() => {
+  const isP = avatarGender.value === 'P'
+  if (kitOutfit.value === 'pagi') {
+    return isP
+      ? ['Kemeja Elok Corp navy', 'Jilbab menutup dada (krem)', 'Rok/rokcel panjang krem']
+      : ['Kemeja Elok Corp navy', 'Lengan panjang', 'Celana panjang krem']
+  }
+  if (kitOutfit.value === 'malam') {
+    return isP
+      ? ['Jersey baseball Elok', 'Manset lengan putih', 'Jilbab menutup dada', 'Rok/rokcel panjang krem']
+      : ['Jersey baseball Elok', 'Celana panjang krem']
+  }
+  return eventStore.info?.dresscode_sunday
+    ? [eventStore.info.dresscode_sunday]
+    : ['Pakaian kasual santai', 'Sepatu nyaman']
+})
+
+const activeOutfitNote = computed(() => {
+  if (kitOutfit.value === 'pagi') return eventStore.info?.dresscode_day || ''
+  if (kitOutfit.value === 'malam') return eventStore.info?.dresscode_night || ''
+  return eventStore.info?.dresscode_sunday || ''
+})
+
+watch(
+  () => eventStore.info?.dresscode_default_outfit,
+  (def) => {
+    if (def === 'pagi' || def === 'malam' || def === 'minggu') {
+      kitOutfit.value = def
+    }
+  },
+  { immediate: true }
+)
 
 const DEFAULT_KIT_ITEMS: VenueKitItem[] = [
   { id: 'corp_shirt', label: 'Kemeja Elok Corp & Jersey Malam', part: 'shirt' },
@@ -393,6 +428,7 @@ onMounted(async () => {
       :kit-highlight="kitHighlight"
       :wave-trigger="waveTrigger"
       :avatar-name="pass?.full_name || ''"
+      :avatar-gender="avatarGender"
       :auto-rotate="mode === 'gedung'"
       :theme="theme"
       @select-pin="handleSelectPin"
@@ -1235,6 +1271,25 @@ onMounted(async () => {
         >
           {{ oKey }}
         </button>
+      </div>
+
+      <!-- Official Gender-Matched Dresscode Guide -->
+      <div class="px-2.5 py-2 rounded-2xl bg-white/6 border border-white/10 space-y-1">
+        <div class="flex items-center justify-between text-[10px] font-extrabold uppercase tracking-wider text-[#FFCB80]">
+          <span>Panduan Outfit · {{ avatarGender === 'P' ? 'Perempuan' : 'Laki-Laki' }}</span>
+        </div>
+        <div class="flex flex-wrap gap-1">
+          <span
+            v-for="(line, idx) in activeOutfitBullets"
+            :key="idx"
+            class="px-2 py-0.5 rounded-full bg-white/10 text-[10px] font-semibold text-zinc-100"
+          >
+            {{ line }}
+          </span>
+        </div>
+        <p v-if="activeOutfitNote" class="text-[10px] text-zinc-400 leading-snug pt-0.5">
+          {{ activeOutfitNote }}
+        </p>
       </div>
 
       <!-- Compact Scrollable Checklist (max-h-[16vh] on mobile so 3D character stays 100% visible!) -->

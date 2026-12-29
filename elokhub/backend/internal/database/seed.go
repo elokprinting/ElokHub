@@ -54,7 +54,7 @@ func SeedInitialData(db *sql.DB) error {
 	if err := migrateOfficial2027RundownAndSeating(db); err != nil {
 		return err
 	}
-	return nil
+	return syncParticipantGenders(db)
 }
 
 func seedSettings(db *sql.DB) error {
@@ -895,4 +895,53 @@ func migrateOfficial2027RundownAndSeating(db *sql.DB) error {
 	}
 
 	return tx.Commit()
+}
+
+// syncParticipantGenders backfills gender ('L' | 'P') for known official participants
+// and seeds default Starting Kit dresscode settings if missing.
+func syncParticipantGenders(db *sql.DB) error {
+	defaults := map[string]string{
+		"dresscode_default_outfit": "pagi",
+		"dresscode_day":            "Kemeja Elok Corp Navy lengan panjang + bawahan krem (Perempuan: jilbab krem menutup dada & rok/rokcel panjang krem)",
+		"dresscode_night":          "Jersey Baseball Elok + celana/rok panjang krem (Perempuan: manset lengan putih & jilbab krem menutup dada)",
+		"dresscode_sunday":         "Kasual santai & sepatu nyaman",
+	}
+	for k, v := range defaults {
+		_, _ = db.Exec(`INSERT OR IGNORE INTO event_settings (key, value) VALUES (?, ?)`, k, v)
+	}
+
+	var migrated string
+	_ = db.QueryRow(`SELECT value FROM event_settings WHERE key = 'participant_gender_seeded_v1'`).Scan(&migrated)
+	if migrated == "true" {
+		return nil
+	}
+
+	femaleNames := []string{
+		"Meiza",
+		"Ema",
+		"Iim",
+		"Yolla",
+		"Faridah Khairunnisa",
+		"Istri Sukirman",
+		"Gia Meilani",
+		"Rohima",
+		"Putri Faizah",
+		"Sekar Rayhannisa",
+		"Shalsa Billa A.",
+		"Kiki",
+		"Tri Yuniati",
+		"Widi Sukmawati",
+		"Melisa Mentari",
+		"Dea Agustin",
+		"Adinda Salsabila",
+		"Gendis Witagorit Saca Raca",
+	}
+	for _, name := range femaleNames {
+		if _, err := db.Exec(`UPDATE participants SET gender = 'P' WHERE full_name = ?`, name); err != nil {
+			return fmt.Errorf("seed gender %s: %w", name, err)
+		}
+	}
+	_, _ = db.Exec(`INSERT INTO event_settings (key, value) VALUES ('participant_gender_seeded_v1', 'true')
+		ON CONFLICT(key) DO UPDATE SET value = 'true'`)
+	return nil
 }

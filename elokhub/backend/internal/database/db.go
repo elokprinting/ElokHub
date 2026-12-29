@@ -52,6 +52,7 @@ func runMigrations(db *sql.DB) error {
 		id INTEGER PRIMARY KEY AUTOINCREMENT,
 		qr_token TEXT UNIQUE NOT NULL,
 		full_name TEXT NOT NULL,
+		gender TEXT NOT NULL DEFAULT 'L',
 		participant_type TEXT NOT NULL DEFAULT 'TIM_ELOK',
 		arrival_slot TEXT NOT NULL DEFAULT 'PAGI',
 		division TEXT NOT NULL,
@@ -351,6 +352,10 @@ func runMigrations(db *sql.DB) error {
 		}
 	}
 
+	// Always ensure new columns exist on existing SQLite files
+	if err := ensureColumn(db, "participants", "gender", "TEXT NOT NULL DEFAULT 'L'"); err != nil {
+		return err
+	}
 	if !hadDeviceBound {
 		// One-time backfill for existing databases: a participant who already
 		// self-checked-in has a device holding their token, so lock the name.
