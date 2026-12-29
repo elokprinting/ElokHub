@@ -212,7 +212,7 @@ const boothForm = ref({
   name: '',
   subtitle: '',
   kind: 'CUSTOM_OVERLAY' as 'BUILTIN_XPANSION' | 'CUSTOM_OVERLAY' | 'CUSTOM_BG',
-  layout_scope: 'ALL' as 'ALL' | 'strip3' | 'strip4' | 'grid2x2',
+  layout_scope: 'ALL' as 'ALL' | 'strip3' | 'strip4' | 'grid2x2' | 'story1',
   border_start: '#B51ED8',
   border_end: '#38BDF8',
   is_default: false,
@@ -1025,7 +1025,7 @@ onUnmounted(() => {
                       {{ tpl.kind === 'BUILTIN_XPANSION' ? 'Resmi 2027' : tpl.kind === 'CUSTOM_OVERLAY' ? 'Overlay PNG' : 'Latar Bingkai' }}
                     </span>
                     <span class="px-1.5 py-0.5 rounded bg-[#F4F2FA] text-[#6B5B7B] border border-[#DCDFF2]">
-                      {{ tpl.layout_scope === 'ALL' ? 'Strip 3 · 4 · Grid 2×2' : tpl.layout_scope === 'strip3' ? 'Khusus Strip 3' : tpl.layout_scope === 'strip4' ? 'Khusus Strip 4' : 'Khusus Grid 2×2' }}
+                      {{ tpl.layout_scope === 'ALL' ? 'Semua Layout' : tpl.layout_scope === 'strip3' ? 'Khusus Strip 3' : tpl.layout_scope === 'strip4' ? 'Khusus Strip 4' : tpl.layout_scope === 'story1' ? 'Khusus IG Story 9:16' : 'Khusus Grid 2×2' }}
                     </span>
                   </div>
                 </div>
@@ -1077,12 +1077,13 @@ onUnmounted(() => {
                 <span class="font-extrabold text-[11px] text-[#2B0942] truncate">Pratinjau: {{ selectedBoothTemplate.name }}</span>
                 <span v-if="boothPreviewRendering" class="text-[10px] font-bold text-[#911CCB]">Render...</span>
               </div>
-              <div class="w-full grid grid-cols-3 gap-1">
+              <div class="w-full grid grid-cols-2 sm:grid-cols-4 gap-1">
                 <button
                   v-for="ly in ([
                     { id: 'strip3', label: 'Strip 3' },
                     { id: 'strip4', label: 'Strip 4' },
                     { id: 'grid2x2', label: 'Grid 2×2' },
+                    { id: 'story1', label: 'IG Story' },
                   ] as const)"
                   :key="ly.id"
                   type="button"
@@ -1376,10 +1377,11 @@ onUnmounted(() => {
             <div :class="boothForm.kind === 'BUILTIN_XPANSION' ? 'col-span-2' : ''">
               <label class="block text-[10px] font-bold text-[#6B5B7B] mb-1">Layout Target</label>
               <select v-model="boothForm.layout_scope" class="w-full p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2] font-semibold">
-                <option value="ALL">Semua (Strip 3, Strip 4 &amp; Grid 2×2)</option>
+                <option value="ALL">Semua Layout</option>
                 <option value="strip3">Khusus Strip 3 Foto (666×2000)</option>
                 <option value="strip4">Khusus Strip 4 Foto (666×2000)</option>
                 <option value="grid2x2">Khusus Grid 2×2 (1333×2000)</option>
+                <option value="story1">Khusus IG Story 9:16 (1125×2000)</option>
               </select>
             </div>
           </div>

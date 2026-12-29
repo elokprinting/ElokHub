@@ -241,7 +241,7 @@ export interface PhotoboothTemplateItem {
   name: string
   subtitle: string
   kind: 'BUILTIN_XPANSION' | 'CUSTOM_OVERLAY' | 'CUSTOM_BG'
-  layout_scope: 'ALL' | 'strip3' | 'strip4' | 'grid2x2'
+  layout_scope: 'ALL' | 'strip3' | 'strip4' | 'grid2x2' | 'story1'
   image_url: string
   border_start: string
   border_end: string

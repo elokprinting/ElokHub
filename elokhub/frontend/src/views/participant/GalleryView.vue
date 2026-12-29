@@ -10,6 +10,7 @@ import {
   DEFAULT_STRIP3_TEMPLATE,
   DEFAULT_STRIP4_TEMPLATE,
   DEFAULT_GRID_TEMPLATE,
+  DEFAULT_IG_STORY_TEMPLATE,
   type PhotoboothLayout,
 } from '../../composables/usePhotobooth'
 import type { PhotoItem, PhotoboothTemplateItem, ReactionCode } from '../../types/elok'
@@ -81,16 +82,23 @@ const pbCanvas = ref<HTMLCanvasElement | null>(null)
 const pbRendering = ref(false)
 const pbError = ref('')
 
-const neededCount = computed(() => (pbLayout.value === 'strip3' ? 3 : 4))
+const neededCount = computed(() => (pbLayout.value === 'story1' ? 1 : pbLayout.value === 'strip3' ? 3 : 4))
+
+watch(neededCount, (maxN) => {
+  if (selectedUrls.value.length > maxN) {
+    selectedUrls.value = selectedUrls.value.slice(0, maxN)
+  }
+})
 
 const availableBoothTemplates = computed<PhotoboothTemplateItem[]>(() => {
   const raw =
     eventStore.photoboothTemplates.length > 0
       ? eventStore.photoboothTemplates
-      : [DEFAULT_STRIP3_TEMPLATE, DEFAULT_STRIP4_TEMPLATE, DEFAULT_GRID_TEMPLATE]
+      : [DEFAULT_STRIP3_TEMPLATE, DEFAULT_STRIP4_TEMPLATE, DEFAULT_GRID_TEMPLATE, DEFAULT_IG_STORY_TEMPLATE]
   const active = raw.filter((t) => t.is_active)
   const matching = active.filter((t) => t.layout_scope === 'ALL' || t.layout_scope === pbLayout.value)
   if (matching.length > 0) return matching
+  if (pbLayout.value === 'story1') return [DEFAULT_IG_STORY_TEMPLATE]
   if (pbLayout.value === 'grid2x2') return [DEFAULT_GRID_TEMPLATE]
   if (pbLayout.value === 'strip4') return [DEFAULT_STRIP4_TEMPLATE]
   return [DEFAULT_STRIP3_TEMPLATE]
@@ -847,12 +855,13 @@ onMounted(async () => {
 
           <div class="pt-2 border-t border-[#DCDFF2] space-y-1.5">
             <label class="font-bold text-[#2B0942] block">Layout</label>
-            <div class="grid grid-cols-3 gap-2">
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
               <button
                 v-for="ly in ([
                   { id: 'strip3', label: 'Strip 3 Foto' },
                   { id: 'strip4', label: 'Strip 4 Foto' },
                   { id: 'grid2x2', label: 'Grid 2×2' },
+                  { id: 'story1', label: 'IG Story 9:16' },
                 ] as const)"
                 :key="ly.id"
                 @click="pbLayout = ly.id"
@@ -915,7 +924,7 @@ onMounted(async () => {
           <canvas
             ref="pbCanvas"
             class="w-full rounded-2xl shadow-lg border border-[#DCDFF2] bg-white"
-            :class="pbLayout === 'grid2x2' ? 'max-w-[320px]' : 'max-w-[260px]'"
+            :class="pbLayout === 'grid2x2' ? 'max-w-[320px]' : pbLayout === 'story1' ? 'max-w-[290px]' : 'max-w-[260px]'"
           ></canvas>
 
           <p v-if="pbError" class="text-xs text-rose-600 font-semibold">{{ pbError }}</p>

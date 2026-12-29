@@ -627,6 +627,16 @@ func seedPhotoboothTemplates(db *sql.DB) error {
 			isDef:     0,
 			sortOrder: 3,
 		},
+		{
+			slug:      "xpansion_ig_story",
+			name:      "Xpansion 2027 — IG Story",
+			subtitle:  "Bingkai Resmi IG Story 9:16 (1 Foto)",
+			kind:      "CUSTOM_OVERLAY",
+			scope:     "story1",
+			imgURL:    "/photobooth/xpansion-ig-story.png",
+			isDef:     0,
+			sortOrder: 4,
+		},
 	}
 
 	// Only seed each official template once (tracked via event_settings marker so committee deletions are respected).

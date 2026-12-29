@@ -1525,18 +1525,19 @@ func TestPhotoboothTemplateCRUD(t *testing.T) {
 	fiberApp, cleanup := setupTestApp(t)
 	defer cleanup()
 
-	// 1. Public endpoint starts with the 3 official Xpansion PNG templates (Strip 3, Strip 4 & Grid 2x2)
+	// 1. Public endpoint starts with the 4 official Xpansion PNG templates (Strip 3, Strip 4, Grid 2x2 & IG Story)
 	code, pubResp := doJSONReq(t, fiberApp, "GET", "/api/public/photobooth/templates", "", nil)
 	if code != http.StatusOK {
 		t.Fatalf("public photobooth templates status=%d", code)
 	}
 	pubList := pubResp["data"].([]interface{})
-	if len(pubList) != 3 {
-		t.Fatalf("expected 3 seeded official photobooth templates, got %d", len(pubList))
+	if len(pubList) != 4 {
+		t.Fatalf("expected 4 seeded official photobooth templates, got %d", len(pubList))
 	}
 	first := pubList[0].(map[string]interface{})
 	second := pubList[1].(map[string]interface{})
 	third := pubList[2].(map[string]interface{})
+	fourth := pubList[3].(map[string]interface{})
 	if first["slug"] != "xpansion_strip3" || first["is_default"] != true || first["image_url"] != "/photobooth/xpansion-strip3.png" {
 		t.Fatalf("unexpected first template: %v", first)
 	}
@@ -1545,6 +1546,9 @@ func TestPhotoboothTemplateCRUD(t *testing.T) {
 	}
 	if third["slug"] != "xpansion_grid2x2" || third["image_url"] != "/photobooth/xpansion-grid2x2.png" {
 		t.Fatalf("unexpected third template: %v", third)
+	}
+	if fourth["slug"] != "xpansion_ig_story" || fourth["layout_scope"] != "story1" || fourth["image_url"] != "/photobooth/xpansion-ig-story.png" {
+		t.Fatalf("unexpected fourth template: %v", fourth)
 	}
 
 	// 2. Admin login
@@ -1591,13 +1595,13 @@ func TestPhotoboothTemplateCRUD(t *testing.T) {
 		t.Fatalf("unexpected created template: %v", created)
 	}
 
-	// 4. Public now returns 4 templates with custom template first (default)
+	// 4. Public now returns 5 templates with custom template first (default)
 	code, pubResp2 := doJSONReq(t, fiberApp, "GET", "/api/public/photobooth/templates", "", nil)
 	if code != http.StatusOK {
 		t.Fatalf("public list after create status=%d", code)
 	}
 	pubList2 := pubResp2["data"].([]interface{})
-	if len(pubList2) != 4 || int64(pubList2[0].(map[string]interface{})["id"].(float64)) != customID {
+	if len(pubList2) != 5 || int64(pubList2[0].(map[string]interface{})["id"].(float64)) != customID {
 		t.Fatalf("expected custom template to be default first, got %v", pubList2)
 	}
 
@@ -1611,8 +1615,8 @@ func TestPhotoboothTemplateCRUD(t *testing.T) {
 		t.Fatalf("public list after delete status=%d", code)
 	}
 	pubList3 := pubResp3["data"].([]interface{})
-	if len(pubList3) != 3 || pubList3[0].(map[string]interface{})["is_default"] != true {
-		t.Fatalf("expected 3 official templates with first restored as default, got %v", pubList3)
+	if len(pubList3) != 4 || pubList3[0].(map[string]interface{})["is_default"] != true {
+		t.Fatalf("expected 4 official templates with first restored as default, got %v", pubList3)
 	}
 }
 
