@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { ref, computed, watch, onMounted, nextTick } from 'vue'
+import { ref, computed, watch, defineAsyncComponent, onMounted, nextTick } from 'vue'
 import { useAdminStore } from '../stores/admin'
 import { confirmAction } from '../composables/useConfirmDialog'
+const CommitteeSeatingMapPanel = defineAsyncComponent(() => import('./CommitteeSeatingMapPanel.vue'))
 import type { VenueKitItem, VenueKitPart, VenuePin, VenueSpace } from '../types/elok'
 import {
   PhBagSimple,
@@ -23,6 +24,7 @@ const emit = defineEmits<{
 const adminStore = useAdminStore()
 
 const showForm = ref(false)
+const showLiveAttendance3D = ref(true)
 const savingSpace = ref(false)
 const uploadingModel = ref(false)
 const uploadingPhoto = ref(false)
@@ -428,6 +430,36 @@ onMounted(async () => {
 
 <template>
   <div class="elok-stagger space-y-4 text-xs">
+    <!-- Live Denah Duduk Absensi 3D (Khusus Panitia) -->
+    <div class="bg-white rounded-2xl border border-[#DCDFF2] p-4 space-y-3 shadow-xs">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="font-extrabold text-sm flex items-center gap-2">
+          <span class="w-8 h-8 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+            <PhMapPin weight="duotone" class="w-4 h-4" />
+          </span>
+          <div>
+            <div>Denah Duduk Live Absensi (Khusus Panitia)</div>
+            <div class="text-[10px] font-semibold text-[#6B5B7B]">
+              Menampilkan seluruh peserta yang sudah absen di kursi Ballroom · Tampilan peserta biasa tetap 1 avatar pribadi
+            </div>
+          </div>
+        </div>
+        <button
+          type="button"
+          class="px-3 py-1.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2] font-bold text-[11px]"
+          @click="showLiveAttendance3D = !showLiveAttendance3D"
+        >
+          {{ showLiveAttendance3D ? 'Sembunyikan 3D' : 'Buka Denah 3D' }}
+        </button>
+      </div>
+
+      <CommitteeSeatingMapPanel
+        v-if="showLiveAttendance3D"
+        height-class="h-[420px] sm:h-[480px]"
+        @notify="(msg, isErr) => emit('notify', msg, isErr)"
+      />
+    </div>
+
     <!-- Daftar Ruang 3D -->
     <div class="bg-white rounded-2xl border border-[#DCDFF2] p-5 space-y-3.5 shadow-xs">
       <div class="flex flex-wrap items-center justify-between gap-2">

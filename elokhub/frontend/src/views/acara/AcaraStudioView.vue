@@ -10,6 +10,7 @@ import { confirmAction } from '../../composables/useConfirmDialog'
 import { apiRequest } from '../../api/client'
 const PushNotifyModal = defineAsyncComponent(() => import('../../components/PushNotifyModal.vue'))
 const HubThemeEditorModal = defineAsyncComponent(() => import('../../components/HubThemeEditorModal.vue'))
+const CommitteeSeatingMapPanel = defineAsyncComponent(() => import('../../components/CommitteeSeatingMapPanel.vue'))
 import {
   PhArrowsClockwise,
   PhBellRinging,
@@ -583,6 +584,7 @@ async function onRundownFilePicked(e: Event) {
 
 // Tab 3: Denah Meja & Divisi (Seating Plan)
 const selectedDivisionSeating = ref('ALL')
+const seatingViewMode = ref<'map3d' | 'cards'>('map3d')
 const seatingGroups = computed(() => {
   const map = new Map<
     string,
@@ -1166,6 +1168,24 @@ onUnmounted(() => {
               </button>
             </template>
             <template v-else-if="activeTab === 'seating'">
+              <div class="inline-flex rounded-lg border border-[#DCDFF2] bg-[#F4F2FA] p-0.5 text-[10px] font-bold">
+                <button
+                  type="button"
+                  class="px-2 py-0.5 rounded-md transition-colors"
+                  :class="seatingViewMode === 'map3d' ? 'bg-[#661190] text-white' : 'text-[#6B5B7B]'"
+                  @click="seatingViewMode = 'map3d'"
+                >
+                  Denah 3D Absen
+                </button>
+                <button
+                  type="button"
+                  class="px-2 py-0.5 rounded-md transition-colors"
+                  :class="seatingViewMode === 'cards' ? 'bg-[#661190] text-white' : 'text-[#6B5B7B]'"
+                  @click="seatingViewMode = 'cards'"
+                >
+                  Daftar Meja
+                </button>
+              </div>
               <select v-model="selectedDivisionSeating" class="px-2 py-1 rounded-lg bg-[#F4F2FA] border border-[#DCDFF2] font-bold text-[11px]">
                 <option value="ALL">Semua Divisi</option>
                 <option v-for="div in divisionOptions" :key="div" :value="div">{{ div }}</option>
@@ -1369,7 +1389,14 @@ onUnmounted(() => {
 
         <!-- TAB 3: MEJA -->
         <template v-else-if="activeTab === 'seating'">
-          <div class="flex-1 overflow-y-auto p-2 grid grid-cols-1 md:grid-cols-2 gap-2 content-start">
+          <div v-if="seatingViewMode === 'map3d'" class="flex-1 overflow-y-auto p-2.5">
+            <CommitteeSeatingMapPanel
+              :division-filter="selectedDivisionSeating"
+              height-class="h-[460px] lg:h-[520px]"
+              @notify="notify"
+            />
+          </div>
+          <div v-else class="flex-1 overflow-y-auto p-2 grid grid-cols-1 md:grid-cols-2 gap-2 content-start">
             <div v-for="g in seatingGroups" :key="g.tableLabel" class="rounded-xl border border-[#DCDFF2] bg-[#F4F2FA]/60 p-2.5 space-y-2">
               <div class="flex items-center justify-between gap-2">
                 <div>
