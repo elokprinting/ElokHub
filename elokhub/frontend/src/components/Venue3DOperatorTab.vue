@@ -90,9 +90,9 @@ const selectedPin = computed(() => {
   return form.value.pins[selectedPinIdx.value]
 })
 
-// Coordinate bounds matching the 3D Ballroom room (RW=12.8, RD=16.8)
-const WORLD_X_HALF = 6.4
-const WORLD_Z_HALF = 8.4
+// Coordinate bounds matching the spacious 3D Ballroom room (RW=16.8, RD=22.8)
+const WORLD_X_HALF = 8.4
+const WORLD_Z_HALF = 11.4
 
 function drawFloorEditor() {
   const canvas = pinCanvasRef.value
