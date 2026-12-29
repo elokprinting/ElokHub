@@ -283,20 +283,31 @@ const cpuCores =
   typeof navigator !== 'undefined' && typeof navigator.hardwareConcurrency === 'number'
     ? navigator.hardwareConcurrency
     : 4
-const isLowEndDevice = isMobileDevice && (deviceMemGB <= 4 || cpuCores <= 4)
+const isLowEndDevice = isMobileDevice && (deviceMemGB <= 3 || cpuCores <= 4)
 
-// Rendering budget: tight pixel cap on mobile/low-end phones, up to 1.5x / 2.6 MP on desktop
-const MAX_PIXEL_RATIO = isLowEndDevice ? 1.0 : isMobileDevice ? 1.2 : 1.5
-const MAX_CANVAS_PIXELS = isLowEndDevice ? 480_000 : isMobileDevice ? 900_000 : 2_600_000
-const MIN_FRAME_MS = isLowEndDevice ? 42 : isMobileDevice ? 33 : 0 // ~24fps low-end, ~30fps mobile, uncapped desktop
+// Ballroom & Kamar (Teman Sekamar) ALWAYS render at full crisp quality (never downscaled/blurry).
+// Other modes (Gedung, Parkir, Makan, Kit) use a lighter budget on mobile to save battery & RAM.
+function isCrispDetailMode(m: KestrelMode): boolean {
+  return m === 'ballroom' || m === 'kamar'
+}
+
+const LITE_MAX_PIXEL_RATIO = isLowEndDevice ? 0.9 : isMobileDevice ? 1.1 : 1.5
+const LITE_MAX_CANVAS_PIXELS = isLowEndDevice ? 450_000 : isMobileDevice ? 850_000 : 2_600_000
+const MIN_FRAME_MS_LITE = isLowEndDevice ? 42 : isMobileDevice ? 33 : 0 // ~24-30fps on non-detail mobile modes
+const MIN_FRAME_MS_CRISP = isMobileDevice ? 22 : 0 // smooth ~45fps on Ballroom & Kamar mobile
 let qualityScale = 1
 let perfWindow = { frames: 0, slow: 0 }
 let shadowFrame = 0
 let lastRenderMs = 0
 
 function targetPixelRatio(w: number, h: number): number {
-  const dpr = Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO)
-  const byPixels = Math.sqrt(MAX_CANVAS_PIXELS / Math.max(1, w * h))
+  if (isCrispDetailMode(props.mode)) {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2.0)
+    const byPixels = Math.sqrt(3_200_000 / Math.max(1, w * h))
+    return Math.max(1.0, Math.min(dpr, byPixels))
+  }
+  const dpr = Math.min(window.devicePixelRatio || 1, LITE_MAX_PIXEL_RATIO)
+  const byPixels = Math.sqrt(LITE_MAX_CANVAS_PIXELS / Math.max(1, w * h))
   return Math.max(0.55, Math.min(dpr, byPixels) * qualityScale)
 }
 
@@ -308,9 +319,9 @@ function applyRenderSize() {
   renderer.setSize(w, h, false)
 }
 
-// Every ~2 s: drop resolution if most frames were slow, restore it when there is headroom.
+// Every ~2 s: drop resolution only on non-detail modes if frames are slow; Ballroom & Kamar stay crisp.
 function adaptQuality(dt: number) {
-  if (sceneTx || worldIntroElapsed >= 0) return
+  if (sceneTx || worldIntroElapsed >= 0 || isCrispDetailMode(props.mode)) return
   perfWindow.frames++
   const slowThreshold = isLowEndDevice ? 1 / 18 : isMobileDevice ? 1 / 24 : 1 / 40
   if (dt > slowThreshold) perfWindow.slow++
@@ -3970,7 +3981,13 @@ function rebuildActiveScene() {
   hoveredPin.value = null
   lastPinKey = ''
   builtMode = props.mode
-  if (renderer) renderer.shadowMap.needsUpdate = true
+  const crisp = isCrispDetailMode(props.mode)
+  if (dirLight) dirLight.castShadow = crisp || !isLowEndDevice
+  if (renderer) {
+    renderer.shadowMap.enabled = crisp || !isLowEndDevice
+    renderer.shadowMap.needsUpdate = true
+    applyRenderSize()
+  }
 
   if (worldRoot) {
     scene.remove(worldRoot)
@@ -4348,8 +4365,9 @@ function animate(nowMs: number) {
   rafId = requestAnimationFrame(animate)
   if (!renderer || !scene || !camera) return
 
-  // Cap FPS on mobile/older devices (and throttle further when a modal covers the screen)
-  const minInterval = props.hidePins && isMobileDevice ? 120 : MIN_FRAME_MS
+  // Cap FPS on mobile (higher responsiveness for Ballroom & Kamar; lower on other modes)
+  const baseMinMs = isCrispDetailMode(props.mode) ? MIN_FRAME_MS_CRISP : MIN_FRAME_MS_LITE
+  const minInterval = props.hidePins && isMobileDevice ? 120 : baseMinMs
   if (minInterval > 0 && lastRenderMs && nowMs - lastRenderMs < minInterval) return
   lastRenderMs = nowMs
 
@@ -4568,10 +4586,11 @@ onMounted(() => {
     renderer = new THREE.WebGLRenderer({
       canvas: canvasRef.value,
       alpha: true,
-      antialias: !isLowEndDevice,
-      powerPreference: isLowEndDevice ? 'low-power' : isMobileDevice ? 'default' : 'high-performance',
+      antialias: true,
+      powerPreference: isMobileDevice ? 'default' : 'high-performance',
     })
-    renderer.shadowMap.enabled = !isLowEndDevice
+    const initialCrisp = isCrispDetailMode(props.mode)
+    renderer.shadowMap.enabled = initialCrisp || !isLowEndDevice
     // The scene is mostly static: shadows are re-rendered on demand, not every frame.
     renderer.shadowMap.autoUpdate = false
     renderer.shadowMap.type = isMobileDevice ? THREE.BasicShadowMap : THREE.PCFSoftShadowMap
@@ -4593,8 +4612,8 @@ onMounted(() => {
 
   dirLight = new THREE.DirectionalLight(0xffe6bd, 1.48)
   dirLight.position.set(16, 28, 22)
-  dirLight.castShadow = !isLowEndDevice
-  const shadowSize = isMobileDevice ? 512 : 1024
+  dirLight.castShadow = isCrispDetailMode(props.mode) || !isLowEndDevice
+  const shadowSize = isMobileDevice ? 768 : 1024
   dirLight.shadow.mapSize.set(shadowSize, shadowSize)
   dirLight.shadow.camera.near = 1
   dirLight.shadow.camera.far = 90
