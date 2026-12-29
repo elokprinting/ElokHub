@@ -2399,7 +2399,7 @@ function populateBallroomAnchorsAndAvatar(group: THREE.Group) {
   const space = props.venueData?.active_space
   const tables = props.venueData?.seating_tables || []
   const myTblNorm = normalizeLabel(props.myTableLabel)
-  const mySeatMatch = (props.myTableLabel || '').match(/\b(D0[1-6]|L(?:0[1-9]|10)|R0[1-9]|OP0[1-3]|P0[1-5]|MC01)\b/i)
+  const mySeatMatch = (props.myTableLabel || '').match(/\b(D0[1-6]|L(?:0[1-9]|10)|R0[1-9]|OP01|P0[1-5]|MC01)\b/i)
   const mySeatCode = mySeatMatch ? mySeatMatch[1]!.toUpperCase() : ''
   const rawPins =
     space?.pins && space.pins.length > 0
@@ -2409,7 +2409,7 @@ function populateBallroomAnchorsAndAvatar(group: THREE.Group) {
             id: 'P_DEPAN',
             code: 'D1–D6',
             title: 'Baris Manajemen',
-            sub: 'D01 Dedy · D02 Pandi · D03 Yusuf · D04 Sabirin · D05 Gia · D06 Rohima',
+            sub: 'D01 Gia · D02 Sabirin · D03 Yusuf · D04 Dedy · D05 Pandi · D06 Rohima',
             zone: 'U-Shape Depan',
             table_label: 'U-Shape Depan · D03',
             x: 0,
@@ -2418,14 +2418,14 @@ function populateBallroomAnchorsAndAvatar(group: THREE.Group) {
           },
           {
             id: 'P_OPR',
-            code: 'OP1–3',
-            title: 'Meja Operator',
-            sub: 'OP01 Zidhan · OP02 Ari · OP03 Adinda',
-            zone: 'Depan Kiri',
+            code: 'OP01',
+            title: 'Meja Operator & Equalizer',
+            sub: 'OP01 Zidhan · Equalizer ASTON',
+            zone: 'Depan Kanan',
             table_label: 'Meja Operator · OP01',
-            x: -3.9,
+            x: 2.6,
             y: 1.9,
-            z: -5.6,
+            z: -5.45,
           },
         ]
 
@@ -2448,7 +2448,7 @@ function populateBallroomAnchorsAndAvatar(group: THREE.Group) {
     }
   })
 
-  const exactSeat = mySeatCode ? OFFICIAL_USHAPE_34_SEATS.find((s) => s.code === mySeatCode) : undefined
+  const exactSeat = mySeatCode ? OFFICIAL_USHAPE_32_SEATS.find((s) => s.code === mySeatCode) : undefined
   if (exactSeat) {
     const seatCode = exactSeat.code || mySeatCode
     activeAnchors.unshift({
@@ -2538,7 +2538,7 @@ interface SeatSlot {
   pad: number
 }
 
-const BALLROOM_DEFAULT_SEATS = 34
+const BALLROOM_DEFAULT_SEATS = 32
 const BALLROOM_MAX_SEATS = 48
 const USHAPE_MAX_SEATS = 41
 
@@ -2548,16 +2548,16 @@ const SEAT_COL_MS = 0x1e7a44   // Marketing & Sales
 const SEAT_COL_OPS = 0xc2571a  // Operational
 const SEAT_COL_STAFF = 0x3f4756 // Panitia, tamu, standby
 
-// Official 34-seat U-Shape 3D Ballroom layout (Sabtu, 2 Januari 2027 · ASTON Jambi)
-const OFFICIAL_USHAPE_34_SEATS: SeatSlot[] = (() => {
+// Official 32-seat U-Shape 2D/3D Ballroom layout (Sabtu, 2 Januari 2027 · ASTON Jambi)
+const OFFICIAL_USHAPE_32_SEATS: SeatSlot[] = (() => {
   const out: SeatSlot[] = []
   // D01-D06: Bottom U-Shape bar facing stage (-Z), left to right
   const dMeta: [string, string, number][] = [
-    ['D01', 'Dedy', SEAT_COL_OPS],
-    ['D02', 'Pandi', SEAT_COL_MS],
+    ['D01', 'Gia', SEAT_COL_FHC],
+    ['D02', 'Sabirin', SEAT_COL_FHC],
     ['D03', 'Yusuf', SEAT_COL_MGMT],
-    ['D04', 'Sabirin', SEAT_COL_FHC],
-    ['D05', 'Gia', SEAT_COL_FHC],
+    ['D04', 'Dedy', SEAT_COL_OPS],
+    ['D05', 'Pandi', SEAT_COL_MS],
     ['D06', 'Rohima', SEAT_COL_MS],
   ]
   dMeta.forEach(([code, label, color], idx) => {
@@ -2565,7 +2565,7 @@ const OFFICIAL_USHAPE_34_SEATS: SeatSlot[] = (() => {
     out.push({ code, label, color, x, z: 4.35, rot: 0, pad: 0.78 })
   })
 
-  // L01-L10: Left wing (L01 bottom -> L10 top near operator), facing right (+X)
+  // L01-L10: Left wing (L01 bottom -> L10 top near MC01), facing right (+X)
   const lMeta: [string, string, number][] = [
     ['L01', 'Tri', SEAT_COL_FHC],
     ['L02', 'Dea', SEAT_COL_FHC],
@@ -2575,15 +2575,15 @@ const OFFICIAL_USHAPE_34_SEATS: SeatSlot[] = (() => {
     ['L06', 'Panji', SEAT_COL_OPS],
     ['L07', 'Dicka', SEAT_COL_OPS],
     ['L08', 'Gilang', SEAT_COL_OPS],
-    ['L09', 'Padel', SEAT_COL_OPS],
-    ['L10', 'Fajar', SEAT_COL_OPS],
+    ['L09', 'Fajar', SEAT_COL_OPS],
+    ['L10', 'Padel', SEAT_COL_OPS],
   ]
   lMeta.forEach(([code, label, color], idx) => {
     const z = 2.45 - idx * 0.74
     out.push({ code, label, color, x: -3.15, z, rot: -Math.PI / 2, pad: 0.8 })
   })
 
-  // R01-R09: Right wing (R01 bottom -> R09 top near stage), facing left (-X)
+  // R01-R09: Right wing (R01 bottom -> R09 top near Operator OP01), facing left (-X)
   const rMeta: [string, string, number][] = [
     ['R01', 'Faridah', SEAT_COL_MS],
     ['R02', 'Melisa', SEAT_COL_MS],
@@ -2600,18 +2600,11 @@ const OFFICIAL_USHAPE_34_SEATS: SeatSlot[] = (() => {
     out.push({ code, label, color, x: 3.15, z, rot: Math.PI / 2, pad: 0.8 })
   })
 
-  // OP01-OP03: Meja Operator top-left near stage, facing room (+Z)
-  ;[
-    ['OP01', 'Zidhan'],
-    ['OP02', 'Ari'],
-    ['OP03', 'Adinda'],
-  ].forEach(([code, label], idx) => {
-    const x = -4.65 + idx * 0.76
-    out.push({ code, label, color: SEAT_COL_STAFF, x, z: -6.15, rot: Math.PI, pad: 0.56 })
-  })
+  // MC01: Standby MC front-left near left screen
+  out.push({ code: 'MC01', label: 'Standby MC', color: SEAT_COL_STAFF, x: -3.9, z: -5.45, rot: Math.PI, pad: 0.56 })
 
-  // MC01: Standby MC top-right near stage
-  out.push({ code: 'MC01', label: 'Standby MC', color: SEAT_COL_STAFF, x: 3.9, z: -6.05, rot: Math.PI, pad: 0.56 })
+  // OP01: Meja Operator front-right near Equalizer ASTON (Zidhan)
+  out.push({ code: 'OP01', label: 'Zidhan', color: SEAT_COL_STAFF, x: 2.6, z: -5.45, rot: 0, pad: 0.58 })
 
   // P01-P05: Panitia & Tamu back-bottom row facing stage (-Z)
   ;[
@@ -2643,13 +2636,13 @@ function spread(count: number, from: number, to: number): number[] {
   return Array.from({ length: count }, (_, i) => from + ((to - from) * (i + 0.5)) / count)
 }
 
-// U-shape: matches the official 34-seat layout by default, scaling cleanly if operator adjusts capacity.
+// U-shape: matches the official 32-seat layout by default, scaling cleanly if operator adjusts capacity.
 function planUShapeSeats(total: number): SeatSlot[] {
-  if (total === 34) return OFFICIAL_USHAPE_34_SEATS
-  if (total < 34) return OFFICIAL_USHAPE_34_SEATS.slice(0, total)
+  if (total === 32) return OFFICIAL_USHAPE_32_SEATS
+  if (total < 32) return OFFICIAL_USHAPE_32_SEATS.slice(0, total)
   const n = Math.min(total, USHAPE_MAX_SEATS)
-  const extra = n - 34
-  const out = [...OFFICIAL_USHAPE_34_SEATS]
+  const extra = n - 32
+  const out = [...OFFICIAL_USHAPE_32_SEATS]
   for (let i = 0; i < extra; i++) {
     out.push({
       x: 2.2 + i * 0.85,
@@ -3083,7 +3076,7 @@ function buildProceduralBallroom(group: THREE.Group, layout: 'ushape' | 'round' 
   frontRim.position.set(0, 0.18, RD / 2)
   group.add(frontRim)
 
-  // Stage Platform (PANGGUNG) + Wooden Podium at front (-Z)
+  // Stage Platform (PANGGUNG) + Wooden Podium on LEFT side at front (-Z)
   const stageDeck = new THREE.Mesh(
     new THREE.BoxGeometry(4.6, 0.24, 1.55),
     new THREE.MeshStandardMaterial({ color: 0x4c2882, roughness: 0.78 })
@@ -3096,30 +3089,37 @@ function buildProceduralBallroom(group: THREE.Group, layout: 'ushape' | 'round' 
     new THREE.BoxGeometry(0.54, 1.12, 0.42),
     new THREE.MeshStandardMaterial({ color: 0x5c361c, roughness: 0.62 })
   )
-  podium.position.set(1.55, 0.8, -6.3)
+  podium.position.set(-1.55, 0.8, -6.3)
   podium.castShadow = true
   group.add(podium)
 
-  // Meja Operator (OP01-OP03) at front-left + Standby MC desk (MC01) at front-right
+  // Standby MC desk (MC01) front-left + Operator desk (OP01) & Equalizer ASTON front-right
   const deskMat = new THREE.MeshStandardMaterial({ color: 0x191c25, roughness: 0.78 })
-  const opDesk = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.8, 0.65), deskMat)
-  opDesk.position.set(-3.9, 0.4, -5.52)
-  opDesk.castShadow = true
-  group.add(opDesk)
-  for (const lx of [-4.5, -3.9, -3.3]) {
-    const laptop = new THREE.Mesh(
-      new THREE.BoxGeometry(0.4, 0.25, 0.03),
-      new THREE.MeshBasicMaterial({ color: 0x93c5fd })
-    )
-    laptop.position.set(lx, 0.94, -5.6)
-    laptop.rotation.x = 0.25
-    group.add(laptop)
-  }
-
   const mcDesk = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.8, 0.6), deskMat)
-  mcDesk.position.set(3.9, 0.4, -5.45)
+  mcDesk.position.set(-3.9, 0.4, -4.9)
   mcDesk.castShadow = true
   group.add(mcDesk)
+
+  const opDesk = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.8, 0.65), deskMat)
+  opDesk.position.set(2.6, 0.4, -6.02)
+  opDesk.castShadow = true
+  group.add(opDesk)
+  const laptop = new THREE.Mesh(
+    new THREE.BoxGeometry(0.46, 0.28, 0.03),
+    new THREE.MeshBasicMaterial({ color: 0x93c5fd })
+  )
+  laptop.position.set(2.6, 0.94, -6.02)
+  laptop.rotation.x = -0.25
+  group.add(laptop)
+
+  // Equalizer ASTON console right next to Operator on front-right
+  const eqRack = new THREE.Mesh(
+    new THREE.BoxGeometry(1.1, 0.95, 0.52),
+    new THREE.MeshStandardMaterial({ color: 0x262936, roughness: 0.65 })
+  )
+  eqRack.position.set(4.35, 0.48, -6.45)
+  eqRack.castShadow = true
+  group.add(eqRack)
 
   const clothMat = new THREE.MeshStandardMaterial({ color: 0xf3efe6, roughness: 0.82 })
   const skirtMat = new THREE.MeshStandardMaterial({ color: isDay ? 0x4c1d95 : 0x2b1145, roughness: 0.8 })
