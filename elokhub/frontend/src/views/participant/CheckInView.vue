@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, defineAsyncComponent, onMounted, onUnmounted } from 'vue'
 import { useRouter, useRoute, RouterLink } from 'vue-router'
 import { useParticipantStore } from '../../stores/participant'
 import { useEventStore } from '../../stores/event'
-import { useTheme } from '../../composables/useTheme'
+import { useTheme, useLiteMode } from '../../composables/useTheme'
 import { apiRequest } from '../../api/client'
-import KestrelWorld3D, { type KestrelMode } from '../../components/KestrelWorld3D.vue'
+import type { KestrelMode } from '../../components/KestrelWorld3D.vue'
+const KestrelWorld3D = defineAsyncComponent(() => import('../../components/KestrelWorld3D.vue'))
 import type { ParticipantLookupItem, PublicVenue3DPayload } from '../../types/elok'
 import {
   PhMagnifyingGlass,
@@ -22,6 +23,9 @@ import {
   PhMoon,
   PhQrCode,
   PhIdentificationCard,
+  PhCube,
+  PhLightning,
+  PhBuildings,
 } from '@phosphor-icons/vue'
 
 const router = useRouter()
@@ -29,6 +33,7 @@ const route = useRoute()
 const participantStore = useParticipantStore()
 const eventStore = useEventStore()
 const { theme, isDark, toggleTheme } = useTheme()
+const { isLiteMode, toggleLiteMode } = useLiteMode()
 
 const search = ref('')
 const list = ref<ParticipantLookupItem[]>([])
@@ -312,8 +317,9 @@ onUnmounted(() => {
     class="relative min-h-[100dvh] w-full overflow-hidden transition-colors duration-300"
     :class="isDark ? 'text-slate-100 kestrel-sky-bg' : 'text-[#2B0942] kestrel-sky-light'"
   >
-    <!-- FULL-SCREEN INTERACTIVE 12-FLOOR 3D ASTON JAMBI HOTEL + DENAH (Clickable!) -->
+    <!-- FULL-SCREEN INTERACTIVE 12-FLOOR 3D ASTON JAMBI HOTEL + DENAH (Lazy-loaded, skipped in Mode Ringan!) -->
     <KestrelWorld3D
+      v-if="!isLiteMode"
       :mode="worldMode"
       :floor="worldFloor"
       :venue-data="venueData"
@@ -327,9 +333,52 @@ onUnmounted(() => {
       @select-pin="(id) => (selectedPinId = id)"
     />
 
+    <!-- LIGHTWEIGHT 2D FALLBACK BACKDROP (Zero WebGL for older/budget phones) -->
+    <div
+      v-else
+      class="fixed inset-0 flex flex-col items-center justify-center px-6 pb-40 pt-20 text-center select-none pointer-events-none"
+    >
+      <div
+        class="pointer-events-auto max-w-sm w-full rounded-3xl p-5 border space-y-2.5 shadow-lg"
+        :class="
+          isDark
+            ? 'bg-[#121622]/90 border-white/10 text-zinc-200'
+            : 'bg-white/90 border-[#DCDFF2] text-[#2B0942]'
+        "
+      >
+        <div
+          class="w-11 h-11 mx-auto rounded-2xl flex items-center justify-center"
+          :class="isDark ? 'bg-[#911CCB]/25 text-[#FFCB80]' : 'bg-[#F3E8FF] text-[#661190]'"
+        >
+          <PhBuildings :size="24" weight="duotone" />
+        </div>
+        <div class="text-[10px] font-extrabold uppercase tracking-[0.18em]" :class="isDark ? 'text-[#FFCB80]' : 'text-[#911CCB]'">
+          Mode Ringan · Cepat di Semua HP
+        </div>
+        <div class="text-base font-extrabold">
+          {{ eventStore.info?.event_title || 'Annual Meeting Elok 2027' }}
+        </div>
+        <p class="text-xs leading-relaxed" :class="isDark ? 'text-zinc-400' : 'text-[#6B5B7B]'">
+          {{ eventStore.info?.venue_name || 'ASTON Hotel Jambi' }} · Grafis 3D dinonaktifkan sementara agar proses presensi lebih ringan.
+        </p>
+        <button
+          type="button"
+          class="mt-1 px-3.5 py-1.5 rounded-full text-[11px] font-extrabold inline-flex items-center gap-1.5 transition-colors"
+          :class="
+            isDark
+              ? 'bg-white/10 hover:bg-white/20 text-[#FFCB80]'
+              : 'bg-[#F3E8FF] hover:bg-[#E9D5FF] text-[#661190]'
+          "
+          @click="toggleLiteMode"
+        >
+          <PhCube :size="14" weight="duotone" /> Tampilkan Gedung 3D
+        </button>
+      </div>
+    </div>
+
     <!-- RIGHT-EDGE VERTICAL DENAH / FLOOR SWITCHER -->
     <aside
-      v-if="!showPicker"
+      v-if="!showPicker && !isLiteMode"
       class="fixed right-3 sm:right-4 top-1/2 -translate-y-1/2 z-20 rounded-2xl p-1 flex flex-col gap-1 shadow-2xl"
       :class="isDark ? 'kestrel-glass' : 'kestrel-glass-light'"
     >
@@ -398,6 +447,26 @@ onUnmounted(() => {
       </div>
 
       <div class="flex items-center gap-1.5 sm:gap-2 pointer-events-auto shrink-0">
+        <button
+          type="button"
+          :title="isLiteMode ? 'Aktifkan Denah 3D' : 'Aktifkan Mode Ringan (hemat RAM/baterai)'"
+          class="px-2.5 py-1.5 rounded-full text-[11px] font-extrabold flex items-center gap-1 transition-all"
+          :class="
+            isLiteMode
+              ? isDark
+                ? 'bg-emerald-500/20 border border-emerald-400/50 text-emerald-200'
+                : 'bg-emerald-100 border border-emerald-300 text-emerald-800'
+              : isDark
+                ? 'kestrel-glass text-zinc-100 hover:border-[#FFCB80]/60'
+                : 'kestrel-glass-light text-[#661190] hover:border-[#661190]/40 shadow-xs'
+          "
+          @click="toggleLiteMode"
+        >
+          <PhLightning v-if="isLiteMode" :size="14" weight="duotone" />
+          <PhCube v-else :size="14" weight="duotone" />
+          <span>{{ isLiteMode ? 'Ringan' : '3D' }}</span>
+        </button>
+
         <button
           type="button"
           :title="isDark ? 'Ganti ke Tema Terang' : 'Ganti ke Tema Gelap'"

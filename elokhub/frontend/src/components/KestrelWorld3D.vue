@@ -271,18 +271,33 @@ let starsPoints: THREE.Points | null = null
 let rafId = 0
 let lastFrameMs = 0
 
-// Rendering budget: device pixel ratio capped at 1.5 and ~2.6 MP total, then scaled down
-// further on devices that cannot hold the frame rate.
-const MAX_PIXEL_RATIO = 1.5
-const MAX_CANVAS_PIXELS = 2_600_000
+// Adaptive device profile so older / budget smartphones stay cool and responsive
+const isMobileDevice =
+  typeof window !== 'undefined' &&
+  (window.innerWidth <= 820 || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || ''))
+const deviceMemGB =
+  typeof navigator !== 'undefined' && typeof (navigator as any).deviceMemory === 'number'
+    ? (navigator as any).deviceMemory
+    : 4
+const cpuCores =
+  typeof navigator !== 'undefined' && typeof navigator.hardwareConcurrency === 'number'
+    ? navigator.hardwareConcurrency
+    : 4
+const isLowEndDevice = isMobileDevice && (deviceMemGB <= 4 || cpuCores <= 4)
+
+// Rendering budget: tight pixel cap on mobile/low-end phones, up to 1.5x / 2.6 MP on desktop
+const MAX_PIXEL_RATIO = isLowEndDevice ? 1.0 : isMobileDevice ? 1.2 : 1.5
+const MAX_CANVAS_PIXELS = isLowEndDevice ? 480_000 : isMobileDevice ? 900_000 : 2_600_000
+const MIN_FRAME_MS = isLowEndDevice ? 42 : isMobileDevice ? 33 : 0 // ~24fps low-end, ~30fps mobile, uncapped desktop
 let qualityScale = 1
 let perfWindow = { frames: 0, slow: 0 }
 let shadowFrame = 0
+let lastRenderMs = 0
 
 function targetPixelRatio(w: number, h: number): number {
   const dpr = Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO)
   const byPixels = Math.sqrt(MAX_CANVAS_PIXELS / Math.max(1, w * h))
-  return Math.max(0.6, Math.min(dpr, byPixels) * qualityScale)
+  return Math.max(0.55, Math.min(dpr, byPixels) * qualityScale)
 }
 
 function applyRenderSize() {
@@ -297,11 +312,13 @@ function applyRenderSize() {
 function adaptQuality(dt: number) {
   if (sceneTx || worldIntroElapsed >= 0) return
   perfWindow.frames++
-  if (dt > 1 / 40) perfWindow.slow++
-  if (perfWindow.frames < 120) return
+  const slowThreshold = isLowEndDevice ? 1 / 18 : isMobileDevice ? 1 / 24 : 1 / 40
+  if (dt > slowThreshold) perfWindow.slow++
+  const sampleTarget = isMobileDevice ? 60 : 120
+  if (perfWindow.frames < sampleTarget) return
   const slowShare = perfWindow.slow / perfWindow.frames
   const prev = qualityScale
-  if (slowShare > 0.5) qualityScale = Math.max(0.55, qualityScale - 0.15)
+  if (slowShare > 0.45) qualityScale = Math.max(0.5, qualityScale - 0.15)
   else if (slowShare < 0.05) qualityScale = Math.min(1, qualityScale + 0.1)
   perfWindow = { frames: 0, slow: 0 }
   if (qualityScale !== prev) applyRenderSize()
@@ -4331,9 +4348,14 @@ function animate(nowMs: number) {
   rafId = requestAnimationFrame(animate)
   if (!renderer || !scene || !camera) return
 
+  // Cap FPS on mobile/older devices (and throttle further when a modal covers the screen)
+  const minInterval = props.hidePins && isMobileDevice ? 120 : MIN_FRAME_MS
+  if (minInterval > 0 && lastRenderMs && nowMs - lastRenderMs < minInterval) return
+  lastRenderMs = nowMs
+
   const t = (nowMs - clockStart) * 0.001
   const rawDtMs = lastFrameMs ? nowMs - lastFrameMs : 1000 / 60
-  const dt = Math.min(0.05, rawDtMs / 1000)
+  const dt = Math.min(0.08, rawDtMs / 1000)
   lastFrameMs = nowMs
 
   const still = prefersReducedMotion.value
@@ -4429,7 +4451,9 @@ function animate(nowMs: number) {
 
   // Shadows: refresh while a scene settles, otherwise a few times per second (avatars bob, arms wave).
   shadowFrame++
-  if (worldIntroElapsed >= 0 || sceneTx || shadowFrame % 15 === 0) renderer.shadowMap.needsUpdate = true
+  if (renderer.shadowMap.enabled && (worldIntroElapsed >= 0 || sceneTx || shadowFrame % (isMobileDevice ? 30 : 15) === 0)) {
+    renderer.shadowMap.needsUpdate = true
+  }
   renderer.render(scene, camera)
   updateProjectedPins()
 }
@@ -4544,13 +4568,13 @@ onMounted(() => {
     renderer = new THREE.WebGLRenderer({
       canvas: canvasRef.value,
       alpha: true,
-      antialias: true,
-      powerPreference: 'high-performance',
+      antialias: !isLowEndDevice,
+      powerPreference: isLowEndDevice ? 'low-power' : isMobileDevice ? 'default' : 'high-performance',
     })
-    renderer.shadowMap.enabled = true
+    renderer.shadowMap.enabled = !isLowEndDevice
     // The scene is mostly static: shadows are re-rendered on demand, not every frame.
     renderer.shadowMap.autoUpdate = false
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap
+    renderer.shadowMap.type = isMobileDevice ? THREE.BasicShadowMap : THREE.PCFSoftShadowMap
     renderer.toneMapping = THREE.ACESFilmicToneMapping
     renderer.toneMappingExposure = 1.14
   } catch {
@@ -4569,8 +4593,9 @@ onMounted(() => {
 
   dirLight = new THREE.DirectionalLight(0xffe6bd, 1.48)
   dirLight.position.set(16, 28, 22)
-  dirLight.castShadow = true
-  dirLight.shadow.mapSize.set(1024, 1024)
+  dirLight.castShadow = !isLowEndDevice
+  const shadowSize = isMobileDevice ? 512 : 1024
+  dirLight.shadow.mapSize.set(shadowSize, shadowSize)
   dirLight.shadow.camera.near = 1
   dirLight.shadow.camera.far = 90
   const d = 24

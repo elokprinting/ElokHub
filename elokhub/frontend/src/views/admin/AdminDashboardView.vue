@@ -1,13 +1,14 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, defineAsyncComponent, onMounted, onUnmounted } from 'vue'
 import { useRouter, RouterLink } from 'vue-router'
 import QRCode from 'qrcode'
 import { useAdminStore } from '../../stores/admin'
 import { useEventStore } from '../../stores/event'
 import { usePanitiaTheme } from '../../composables/useTheme'
 import { useCheckinQR } from '../../composables/useCheckinQR'
+import { confirmAction } from '../../composables/useConfirmDialog'
 import { apiRequest } from '../../api/client'
-import HubThemeEditorModal from '../../components/HubThemeEditorModal.vue'
+const HubThemeEditorModal = defineAsyncComponent(() => import('../../components/HubThemeEditorModal.vue'))
 import type { QuizPayload } from '../../types/elok'
 import {
   PhShieldCheck,
@@ -246,7 +247,13 @@ async function loadAll() {
 }
 
 async function rotateCheckinQR() {
-  if (!window.confirm('Ganti QR Absen sekarang?\n\nQR lama (termasuk screenshot yang beredar) langsung tidak berlaku.')) return
+  const ok = await confirmAction({
+    title: 'Ganti QR Absen Sekarang?',
+    message: 'QR lama (termasuk screenshot yang beredar) langsung tidak berlaku.',
+    confirmLabel: 'Ganti QR',
+    variant: 'warning',
+  })
+  if (!ok) return
   try {
     notify((await checkinQR.rotateNow()) || 'QR absen diganti.')
   } catch (e: any) {
@@ -327,11 +334,14 @@ async function openParticipantQR(p: any) {
 async function resetParticipantDevice() {
   const p = qrPreviewParticipant.value
   if (!p) return
-  const ok = window.confirm(
-    `Pindahkan kartu ${p.full_name} ke HP baru?\n\n` +
-      'HP lama langsung tidak bisa membuka kartu ini lagi. ' +
-      'Setelah itu minta peserta scan QR pribadi yang muncul.'
-  )
+  const ok = await confirmAction({
+    title: `Pindahkan Kartu ${p.full_name}?`,
+    message:
+      'HP lama langsung tidak bisa membuka kartu ini lagi.\n\n' +
+      'Setelah itu minta peserta scan QR pribadi yang muncul.',
+    confirmLabel: 'Pindahkan Perangkat',
+    variant: 'warning',
+  })
   if (!ok) return
   resettingDevice.value = true
   try {
@@ -407,7 +417,13 @@ async function submitParticipant() {
 }
 
 async function removeParticipant(p: any) {
-  if (!confirm(`Hapus peserta "${p.full_name}"?`)) return
+  const ok = await confirmAction({
+    title: 'Hapus Peserta?',
+    message: `Hapus peserta "${p.full_name}" dari daftar?`,
+    confirmLabel: 'Hapus',
+    variant: 'danger',
+  })
+  if (!ok) return
   try {
     await adminStore.deleteParticipant(p.id)
     notify(`Peserta ${p.full_name} dihapus`)
@@ -491,7 +507,13 @@ async function handleMaterialSubmit() {
 }
 
 async function deleteMaterial(id: number) {
-  if (!window.confirm('Hapus materi/bahan ini?')) return
+  const ok = await confirmAction({
+    title: 'Hapus Materi?',
+    message: 'Materi/bahan ini akan dihapus dari daftar publik & panitia.',
+    confirmLabel: 'Hapus',
+    variant: 'danger',
+  })
+  if (!ok) return
   try {
     await apiRequest(`/api/admin/materials/${id}`, { method: 'DELETE' }, adminStore.token)
     await Promise.all([adminStore.fetchMaterials(), adminStore.fetchDashboard()])
@@ -578,7 +600,13 @@ async function togglePhotoApprove(ph: any) {
 }
 
 async function deletePhoto(id: number) {
-  if (!window.confirm('Pindahkan foto ini ke Sampah?\n\nFoto hilang dari Galeri & Photo Wall, tapi masih bisa dipulihkan.')) return
+  const ok = await confirmAction({
+    title: 'Pindahkan Foto ke Sampah?',
+    message: 'Foto hilang dari Galeri & Photo Wall, tapi masih bisa dipulihkan.',
+    confirmLabel: 'Pindahkan',
+    variant: 'warning',
+  })
+  if (!ok) return
   try {
     await apiRequest(`/api/admin/photos/${id}`, { method: 'DELETE' }, adminStore.token)
     await Promise.all([
@@ -604,7 +632,13 @@ async function restoreTrashedPhoto(id: number) {
 }
 
 async function purgeTrashedPhoto(id: number) {
-  if (!window.confirm('Hapus foto ini PERMANEN?\n\nFile foto dihapus dari server dan tidak bisa dikembalikan.')) return
+  const ok = await confirmAction({
+    title: 'Hapus Foto Permanen?',
+    message: 'File foto dihapus dari server dan tidak bisa dikembalikan.',
+    confirmLabel: 'Hapus Permanen',
+    variant: 'danger',
+  })
+  if (!ok) return
   try {
     await adminStore.purgePhoto(id)
     notify('Foto dihapus permanen.')

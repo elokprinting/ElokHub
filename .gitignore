@@ -29,6 +29,7 @@ elokhub/backend/*.exe
 elokhub/backend/tmp/
 elokhub/dist-rumahweb/
 elokhub/elokhub-rumahweb-deploy.zip
+elokhub/elokhub-update-lite.zip
 elokhub/frontend/node_modules/
 elokhub/frontend/dist/
 .DS_Store

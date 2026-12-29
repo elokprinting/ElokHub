@@ -3,6 +3,7 @@ import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useParticipantStore } from '../../stores/participant'
 import { useEventStore } from '../../stores/event'
 import { useTheme } from '../../composables/useTheme'
+import { confirmAction } from '../../composables/useConfirmDialog'
 import { apiRequest } from '../../api/client'
 import type { QuizPayload } from '../../types/elok'
 import {
@@ -136,7 +137,13 @@ function cancelEditNote() {
 }
 
 async function removeNote(id: number) {
-  if (!window.confirm('Hapus catatan sesi ini?')) return
+  const ok = await confirmAction({
+    title: 'Hapus Catatan Sesi?',
+    message: 'Catatan sesi ini akan dihapus permanen.',
+    confirmLabel: 'Hapus',
+    variant: 'danger',
+  })
+  if (!ok) return
   noteMsg.value = ''
   noteIsError.value = false
   try {

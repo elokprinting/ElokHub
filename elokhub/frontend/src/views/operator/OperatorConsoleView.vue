@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, defineAsyncComponent, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAdminStore } from '../../stores/admin'
 import { useEventStore } from '../../stores/event'
@@ -16,11 +16,11 @@ import {
 import stageBgPpt from '../../assets/brand/stage_bg_ppt.png'
 import elokOfficialLogo from '../../assets/brand/elok_official_logo.png'
 import xpansionHeroImg from '../../assets/brand/xpansion_hero.png'
-import Venue3DOperatorTab from '../../components/Venue3DOperatorTab.vue'
-import SoundDeskOperatorTab from '../../components/SoundDeskOperatorTab.vue'
 import StageMonitorPreview from '../../components/StageMonitorPreview.vue'
-import PushNotifyModal from '../../components/PushNotifyModal.vue'
-import HubThemeEditorModal from '../../components/HubThemeEditorModal.vue'
+const Venue3DOperatorTab = defineAsyncComponent(() => import('../../components/Venue3DOperatorTab.vue'))
+const SoundDeskOperatorTab = defineAsyncComponent(() => import('../../components/SoundDeskOperatorTab.vue'))
+const PushNotifyModal = defineAsyncComponent(() => import('../../components/PushNotifyModal.vue'))
+const HubThemeEditorModal = defineAsyncComponent(() => import('../../components/HubThemeEditorModal.vue'))
 import {
   PhAperture,
   PhArrowCounterClockwise,

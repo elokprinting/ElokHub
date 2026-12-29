@@ -95,3 +95,60 @@ export function usePanitiaTheme() {
     toggleTheme,
   }
 }
+
+// =============================================================================
+// LIGHTWEIGHT ("MODE RINGAN") PERFORMANCE PROFILE FOR OLDER / BUDGET PHONES
+// Disables WebGL 3D canvas (avoids downloading Three.js + GPU pressure) while
+// keeping every participant feature (Check-in, Pass, Denah info, Rundown,
+// Galeri, Photobooth, Quiz) fast and responsive.
+// =============================================================================
+const LITE_MODE_KEY = 'elokhub_lite_mode'
+
+function detectInitialLiteMode(): boolean {
+  if (typeof window === 'undefined') return false
+  try {
+    const saved = localStorage.getItem(LITE_MODE_KEY)
+    if (saved === '1' || saved === 'true') return true
+    if (saved === '0' || saved === 'false') return false
+  } catch {
+    // ignore storage errors
+  }
+  const nav = navigator as any
+  if (nav?.connection?.saveData) return true
+  const isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '')
+  const mem = typeof nav?.deviceMemory === 'number' ? nav.deviceMemory : 4
+  const cores = typeof navigator?.hardwareConcurrency === 'number' ? navigator.hardwareConcurrency : 4
+  // Auto-enable Lite Mode on very old / low-RAM budget phones (<= 2 GB RAM or <= 2 cores)
+  return isMobile && (mem <= 2 || cores <= 2)
+}
+
+const currentLiteMode = ref<boolean>(detectInitialLiteMode())
+
+function syncLiteClass(enabled: boolean) {
+  if (typeof document === 'undefined') return
+  document.documentElement.classList.toggle('elok-lite-mode', enabled)
+}
+
+syncLiteClass(currentLiteMode.value)
+
+export function useLiteMode() {
+  function setLiteMode(next: boolean) {
+    currentLiteMode.value = Boolean(next)
+    syncLiteClass(currentLiteMode.value)
+    try {
+      localStorage.setItem(LITE_MODE_KEY, currentLiteMode.value ? '1' : '0')
+    } catch {
+      // ignore storage errors
+    }
+  }
+
+  function toggleLiteMode() {
+    setLiteMode(!currentLiteMode.value)
+  }
+
+  return {
+    isLiteMode: currentLiteMode,
+    setLiteMode,
+    toggleLiteMode,
+  }
+}

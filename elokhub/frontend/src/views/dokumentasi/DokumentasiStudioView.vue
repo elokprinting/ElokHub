@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, nextTick, defineAsyncComponent, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAdminStore } from '../../stores/admin'
 import { useEventStore } from '../../stores/event'
 import { usePanitiaTheme } from '../../composables/useTheme'
-import HubThemeEditorModal from '../../components/HubThemeEditorModal.vue'
+import { confirmAction } from '../../composables/useConfirmDialog'
+const HubThemeEditorModal = defineAsyncComponent(() => import('../../components/HubThemeEditorModal.vue'))
 import {
   renderPhotoboothCanvas,
   createSampleBoothImages,
@@ -174,7 +175,13 @@ function openEditDocCheck(it: any) {
 }
 
 async function deleteDocCheck(it: any) {
-  if (!window.confirm(`Hapus target momen "${it.title}"?`)) return
+  const ok = await confirmAction({
+    title: 'Hapus Target Momen?',
+    message: `Hapus target momen "${it.title}"?`,
+    confirmLabel: 'Hapus',
+    variant: 'danger',
+  })
+  if (!ok) return
   try {
     await adminStore.deleteAcaraChecklist(it.id)
     notify('Target momen dokumentasi dihapus')
@@ -318,7 +325,13 @@ async function toggleBoothActive(tpl: PhotoboothTemplateItem) {
 }
 
 async function removeBoothTemplate(tpl: PhotoboothTemplateItem) {
-  if (!window.confirm(`Hapus template photobooth "${tpl.name}"?`)) return
+  const ok = await confirmAction({
+    title: 'Hapus Template Photobooth?',
+    message: `Hapus template photobooth "${tpl.name}"?`,
+    confirmLabel: 'Hapus',
+    variant: 'danger',
+  })
+  if (!ok) return
   try {
     await adminStore.deletePhotoboothTemplate(tpl.id)
     if (selectedBoothId.value === tpl.id) selectedBoothId.value = null
@@ -488,7 +501,13 @@ async function savePhotoEdit() {
 }
 
 async function removePhoto(ph: any) {
-  if (!confirm(`Pindahkan foto oleh ${ph.uploader_name} ke Sampah?\n\nFoto bisa dipulihkan dari Admin → Dokumentasi → Sampah.`)) return
+  const ok = await confirmAction({
+    title: 'Pindahkan Foto ke Sampah?',
+    message: `Pindahkan foto oleh ${ph.uploader_name} ke Sampah?\n\nFoto bisa dipulihkan dari Admin → Dokumentasi → Sampah.`,
+    confirmLabel: 'Pindahkan',
+    variant: 'warning',
+  })
+  if (!ok) return
   try {
     await adminStore.deletePhotoAdmin(ph.id)
     notify('Foto dipindahkan ke Sampah')
@@ -565,7 +584,13 @@ async function toggleResWall(r: any) {
 }
 
 async function removeRes(r: any) {
-  if (!confirm(`Hapus resolusi dari ${r.participant_name}?`)) return
+  const ok = await confirmAction({
+    title: 'Hapus Resolusi?',
+    message: `Hapus resolusi dari ${r.participant_name}?`,
+    confirmLabel: 'Hapus',
+    variant: 'danger',
+  })
+  if (!ok) return
   try {
     await adminStore.deleteResolution(r.id)
     notify('Resolusi dihapus')
@@ -1025,7 +1050,7 @@ onUnmounted(() => {
                       {{ tpl.kind === 'BUILTIN_XPANSION' ? 'Resmi 2027' : tpl.kind === 'CUSTOM_OVERLAY' ? 'Overlay PNG' : 'Latar Bingkai' }}
                     </span>
                     <span class="px-1.5 py-0.5 rounded bg-[#F4F2FA] text-[#6B5B7B] border border-[#DCDFF2]">
-                      {{ tpl.layout_scope === 'ALL' ? 'Semua Layout' : tpl.layout_scope === 'strip3' ? 'Khusus Strip 3' : tpl.layout_scope === 'strip4' ? 'Khusus Strip 4' : tpl.layout_scope === 'story1' ? 'Khusus IG Story 9:16' : 'Khusus Grid 2×2' }}
+                      {{ tpl.layout_scope === 'ALL' ? 'Semua Layout' : tpl.layout_scope === 'strip3' ? 'Khusus Strip 3' : tpl.layout_scope === 'strip4' ? 'Khusus Strip 4' : tpl.layout_scope === 'story1' ? 'Khusus Add Yours IG' : 'Khusus Grid 2×2' }}
                     </span>
                   </div>
                 </div>
@@ -1083,7 +1108,7 @@ onUnmounted(() => {
                     { id: 'strip3', label: 'Strip 3' },
                     { id: 'strip4', label: 'Strip 4' },
                     { id: 'grid2x2', label: 'Grid 2×2' },
-                    { id: 'story1', label: 'IG Story' },
+                    { id: 'story1', label: 'Add Yours IG' },
                   ] as const)"
                   :key="ly.id"
                   type="button"
@@ -1381,7 +1406,7 @@ onUnmounted(() => {
                 <option value="strip3">Khusus Strip 3 Foto (666×2000)</option>
                 <option value="strip4">Khusus Strip 4 Foto (666×2000)</option>
                 <option value="grid2x2">Khusus Grid 2×2 (1333×2000)</option>
-                <option value="story1">Khusus IG Story 9:16 (1125×2000)</option>
+                <option value="story1">Khusus Add Yours IG 9:16 (1125×2000)</option>
               </select>
             </div>
           </div>
