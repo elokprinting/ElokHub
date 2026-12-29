@@ -4,11 +4,15 @@ IndexIgnore *
 <IfModule mod_rewrite.c>
     RewriteEngine On
 
+    # Allow AutoSSL / Let's Encrypt HTTP DCV validation & auto-renewal
+    RewriteCond %{REQUEST_URI} !^/\.well-known/
+
     # Force HTTPS (Wajib untuk Web Push Notification & Kamera Instan HP)
     RewriteCond %{HTTPS} !=on
     RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
 
-    # Forward all requests to local ElokHub Go server (port 8088)
+    # Forward all other requests to local ElokHub Go server (port 8088)
+    RewriteCond %{REQUEST_URI} !^/\.well-known/
     RewriteRule ^(.*)$ http://127.0.0.1:8088/$1 [P,L]
 </IfModule>
 

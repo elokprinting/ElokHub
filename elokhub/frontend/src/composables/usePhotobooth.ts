@@ -1,6 +1,6 @@
 import type { PhotoboothTemplateItem } from '../types/elok'
 
-export type PhotoboothLayout = 'strip3' | 'strip4' | 'grid2x2'
+export type PhotoboothLayout = 'strip3' | 'strip4' | 'grid2x2' | 'story1'
 
 export interface PhotoboothOptions {
   imageUrls: string[]
@@ -13,6 +13,7 @@ export interface PhotoboothOptions {
 export const OFFICIAL_STRIP3_URL = '/photobooth/xpansion-strip3.png'
 export const OFFICIAL_STRIP4_URL = '/photobooth/xpansion-strip4.png'
 export const OFFICIAL_GRID2X2_URL = '/photobooth/xpansion-grid2x2.png'
+export const OFFICIAL_IG_STORY_URL = '/photobooth/xpansion-ig-story.png'
 
 export const DEFAULT_STRIP3_TEMPLATE: PhotoboothTemplateItem = {
   id: 0,
@@ -57,6 +58,21 @@ export const DEFAULT_GRID_TEMPLATE: PhotoboothTemplateItem = {
   is_active: true,
   is_default: false,
   sort_order: 3,
+}
+
+export const DEFAULT_IG_STORY_TEMPLATE: PhotoboothTemplateItem = {
+  id: 0,
+  slug: 'xpansion_ig_story',
+  name: 'Xpansion 2027 — IG Story',
+  subtitle: 'Bingkai Resmi IG Story 9:16 (1 Foto)',
+  kind: 'CUSTOM_OVERLAY',
+  layout_scope: 'story1',
+  image_url: OFFICIAL_IG_STORY_URL,
+  border_start: '#B51ED8',
+  border_end: '#38BDF8',
+  is_active: true,
+  is_default: false,
+  sort_order: 4,
 }
 
 export const DEFAULT_PHOTOBOOTH_TEMPLATE = DEFAULT_STRIP3_TEMPLATE
@@ -158,6 +174,17 @@ function getCanvasGeometry(layout: PhotoboothLayout) {
         { x: 55, y: 1245, w: 556, h: 329 },
       ],
       slotsBottomY: 1574,
+    }
+  }
+  if (layout === 'story1') {
+    // Official IG Story 9:16 (1125×2000): 1 full-bleed photo behind transparent PNG overlay
+    return {
+      isGrid: true,
+      W: 1125,
+      H: 2000,
+      slotRadius: 0,
+      slots: [{ x: 0, y: 0, w: 1125, h: 2000 }],
+      slotsBottomY: 1465,
     }
   }
   // Official Grid 2×2 (1333×2000):

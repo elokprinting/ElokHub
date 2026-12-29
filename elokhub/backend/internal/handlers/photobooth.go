@@ -46,7 +46,7 @@ func sanitizeBoothKind(raw string) string {
 
 func sanitizeBoothLayoutScope(raw string) string {
 	switch strings.TrimSpace(raw) {
-	case "strip3", "strip4", "grid2x2":
+	case "strip3", "strip4", "grid2x2", "story1":
 		return strings.TrimSpace(raw)
 	default:
 		return "ALL"
@@ -61,7 +61,8 @@ func (h *Handler) ensureBuiltinBoothTemplate() {
 			VALUES
 				('xpansion_strip3', 'Xpansion 2027 — Strip 3', 'Bingkai Resmi ASTON Jambi (3 Foto)', 'CUSTOM_OVERLAY', 'strip3', '/photobooth/xpansion-strip3.png', '#B51ED8', '#38BDF8', 1, 1, 1),
 				('xpansion_strip4', 'Xpansion 2027 — Strip 4', 'Bingkai Resmi ASTON Jambi (4 Foto)', 'CUSTOM_OVERLAY', 'strip4', '/photobooth/xpansion-strip4.png', '#B51ED8', '#38BDF8', 1, 0, 2),
-				('xpansion_grid2x2', 'Xpansion 2027 — Grid 2×2', 'Bingkai Resmi ASTON Jambi (Grid 4 Foto)', 'CUSTOM_OVERLAY', 'grid2x2', '/photobooth/xpansion-grid2x2.png', '#B51ED8', '#38BDF8', 1, 0, 3)`)
+				('xpansion_grid2x2', 'Xpansion 2027 — Grid 2×2', 'Bingkai Resmi ASTON Jambi (Grid 4 Foto)', 'CUSTOM_OVERLAY', 'grid2x2', '/photobooth/xpansion-grid2x2.png', '#B51ED8', '#38BDF8', 1, 0, 3),
+				('xpansion_ig_story', 'Xpansion 2027 — IG Story', 'Bingkai Resmi IG Story 9:16 (1 Foto)', 'CUSTOM_OVERLAY', 'story1', '/photobooth/xpansion-ig-story.png', '#B51ED8', '#38BDF8', 1, 0, 4)`)
 	}
 }
 

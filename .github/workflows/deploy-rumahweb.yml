@@ -1,0 +1,82 @@
+name: Build & Publish Rumahweb Deploy Branch
+
+on:
+  push:
+    branches:
+      - main
+      - feat/secure-checkin-photo-trash
+    paths:
+      - 'elokhub/frontend/**'
+      - 'elokhub/backend/**'
+      - 'elokhub/deploy/rumahweb/**'
+      - '.github/workflows/deploy-rumahweb.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: deploy-rumahweb-branch
+  cancel-in-progress: true
+
+jobs:
+  build-and-publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: elokhub/frontend/package-lock.json
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: elokhub/backend/go.mod
+
+      - name: Build Frontend (Vue 3 + Vite)
+        working-directory: elokhub/frontend
+        run: |
+          npm ci
+          npm run build
+
+      - name: Build Backend (Go Linux amd64)
+        working-directory: elokhub/backend
+        env:
+          CGO_ENABLED: '0'
+          GOOS: linux
+          GOARCH: amd64
+        run: |
+          mkdir -p ../../deploy-stage
+          go build -ldflags="-s -w" -o ../../deploy-stage/elokhub-linux ./cmd/server
+
+      - name: Assemble deploy-stage directory
+        run: |
+          cp -r elokhub/frontend/dist deploy-stage/dist
+          cp elokhub/deploy/rumahweb/keepalive.sh deploy-stage/keepalive.sh
+          cp elokhub/deploy/rumahweb/update.sh deploy-stage/update.sh
+          cp elokhub/deploy/rumahweb/.env.rumahweb deploy-stage/env.example
+          cp elokhub/deploy/rumahweb/.htaccess deploy-stage/htaccess_untuk_subdomain_hub.txt
+
+          # Normalize shell scripts & config to LF
+          sed -i 's/\r$//' deploy-stage/keepalive.sh deploy-stage/update.sh deploy-stage/env.example deploy-stage/htaccess_untuk_subdomain_hub.txt
+          chmod +x deploy-stage/elokhub-linux deploy-stage/keepalive.sh deploy-stage/update.sh
+
+          printf '.env\nstorage/\nelokhub.log\n*.zip\n' > deploy-stage/.gitignore
+
+      - name: Force-push single-commit deploy branch
+        working-directory: deploy-stage
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git init -b deploy
+          git config user.name "ZDHAN-Maker"
+          git config user.email "uprise419@gmail.com"
+          git add -A
+          git commit -m "deploy: build from ${GITHUB_REF_NAME}@${GITHUB_SHA::7}"
+          git remote add origin "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git push --force origin deploy

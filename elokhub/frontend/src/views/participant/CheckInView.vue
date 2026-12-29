@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useRouter, useRoute, RouterLink } from 'vue-router'
 import { useParticipantStore } from '../../stores/participant'
 import { useEventStore } from '../../stores/event'
@@ -34,6 +34,9 @@ const search = ref('')
 const list = ref<ParticipantLookupItem[]>([])
 const loadingList = ref(true)
 const showPicker = ref(false)
+const showReturningCheckInModal = ref(false)
+const autoOpenedForCode = ref('')
+const passReady = ref(!participantStore.token || Boolean(participantStore.pass))
 const selectedPerson = ref<ParticipantLookupItem | null>(null)
 const submitting = ref(false)
 const errMsg = ref('')
@@ -120,7 +123,7 @@ function backToBuilding() {
 const checkinEnabled = computed(() => eventStore.info?.checkin_enabled !== false)
 const activeSession = computed(() => eventStore.info?.active_checkin_session || 'MORNING')
 const activeSessionLabel = computed(() =>
-  activeSession.value === 'NIGHT' ? 'Sesi Malam (19.55 WIB)' : 'Sesi Pagi (07.30 WIB)'
+  activeSession.value === 'NIGHT' ? 'Sesi Malam (20.00 WIB)' : 'Sesi Pagi (07.30 WIB)'
 )
 
 // --- Dynamic attendance QR -------------------------------------------------
@@ -181,6 +184,7 @@ async function checkInMyPass() {
   try {
     const res = await participantStore.checkInWithToken(checkinCode.value)
     successMsg.value = res.message
+    showReturningCheckInModal.value = false
     setTimeout(() => router.push('/'), 900)
   } catch (e: any) {
     errMsg.value = e.message || 'Gagal mencatat presensi'
@@ -188,6 +192,35 @@ async function checkInMyPass() {
     submitting.value = false
   }
 }
+
+// Auto-open the name picker (or returning-pass confirmation) right after
+// scanning a valid attendance QR (/checkin?k=<code>). When visiting without a
+// QR code, keep the 3D building unobstructed on mobile.
+watch(
+  [canCheckIn, passReady, myPass, myActiveSessionDone, checkinCode],
+  ([valid, ready, pass, done, code]) => {
+    if (!valid || !ready || !code || autoOpenedForCode.value === code) return
+    autoOpenedForCode.value = code
+    if (!pass) {
+      showPicker.value = true
+    } else if (!done) {
+      showReturningCheckInModal.value = true
+    }
+  },
+  { immediate: true }
+)
+
+watch(
+  () => route.query.k,
+  (nextK) => {
+    const clean = String(nextK || '').trim()
+    if (clean !== checkinCode.value) {
+      checkinCode.value = clean
+      autoOpenedForCode.value = ''
+      verifyCheckinCode()
+    }
+  }
+)
 
 const BOUND_NAME_MSG = 'Nama ini sudah terdaftar di HP lain. Jika ini nama Anda, hubungi LO untuk pindah perangkat.'
 
@@ -254,7 +287,14 @@ onMounted(() => {
   loadData()
   verifyCheckinCode()
   if (participantStore.token && !participantStore.pass) {
-    participantStore.refreshPass().catch(() => {})
+    participantStore
+      .refreshPass()
+      .catch(() => {})
+      .finally(() => {
+        passReady.value = true
+      })
+  } else {
+    passReady.value = true
   }
   eventStore.connectSSE({
     onSettingsUpdated: loadData,
@@ -810,6 +850,80 @@ onUnmounted(() => {
               @click="confirmCheckIn"
             >
               {{ submitting ? 'Menyimpan...' : 'Masuk 3D & Absen' }}
+            </button>
+          </div>
+        </div>
+      </div>
+    </Transition>
+
+    <!-- RETURNING PHONE QR CHECK-IN MODAL (Sesi Berikutnya) -->
+    <Transition name="elok-modal">
+      <div
+        v-if="showReturningCheckInModal && myPass && canCheckIn && !myActiveSessionDone"
+        class="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-end sm:items-center justify-center p-4"
+        @click.self="showReturningCheckInModal = false"
+      >
+        <div
+          class="w-full max-w-sm rounded-3xl p-5 space-y-4 shadow-2xl"
+          :class="isDark ? 'kestrel-glass text-white' : 'kestrel-glass-light text-[#2B0942]'"
+        >
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <div
+                class="text-[10px] font-extrabold uppercase tracking-[0.15em]"
+                :class="isDark ? 'text-[#FFCB80]' : 'text-[#911CCB]'"
+              >
+                Presensi QR Terdeteksi
+              </div>
+              <h2 class="text-lg font-extrabold mt-0.5">{{ myPass.full_name }}</h2>
+              <p class="text-xs" :class="isDark ? 'text-zinc-400' : 'text-[#6B5B7B]'">
+                {{ myPass.division }} · HP ini sudah terkunci atas nama Anda
+              </p>
+            </div>
+            <button
+              type="button"
+              class="p-1.5 rounded-full transition-colors"
+              :class="
+                isDark
+                  ? 'bg-white/10 hover:bg-white hover:text-[#0A0D14] text-zinc-300'
+                  : 'bg-[#F4F2FA] hover:bg-[#661190] hover:text-white text-[#6B5B7B]'
+              "
+              @click="showReturningCheckInModal = false"
+            >
+              <PhX :size="16" weight="bold" />
+            </button>
+          </div>
+
+          <p
+            class="text-xs p-3 rounded-2xl leading-relaxed"
+            :class="isDark ? 'text-zinc-300 bg-white/6 border border-white/10' : 'text-[#2B0942] bg-[#F4F2FA]'"
+          >
+            Catat kehadiran untuk
+            <strong :class="isDark ? 'text-[#FFCB80]' : 'text-[#661190]'">{{ activeSessionLabel }}</strong>
+            sekarang?
+          </p>
+
+          <div class="flex gap-2.5">
+            <button
+              type="button"
+              class="flex-1 py-2.5 rounded-full border text-xs font-bold"
+              :class="isDark ? 'border-white/15 text-zinc-300 hover:text-white' : 'border-[#DCDFF2] text-[#6B5B7B]'"
+              @click="showReturningCheckInModal = false"
+            >
+              Nanti
+            </button>
+            <button
+              type="button"
+              :disabled="submitting"
+              class="flex-2 py-2.5 px-4 rounded-full text-xs font-extrabold shadow-lg disabled:opacity-60 transition-colors"
+              :class="
+                isDark
+                  ? 'bg-white text-[#0A0D14] hover:bg-[#FFCB80]'
+                  : 'elok-purple-grad text-white hover:brightness-105'
+              "
+              @click="checkInMyPass"
+            >
+              {{ submitting ? 'Menyimpan...' : 'Absen Sekarang' }}
             </button>
           </div>
         </div>
