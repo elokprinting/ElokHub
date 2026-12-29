@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useEventStore } from '../../stores/event'
 import { useParticipantStore } from '../../stores/participant'
 import { useTheme } from '../../composables/useTheme'
+import { confirmAction } from '../../composables/useConfirmDialog'
 import { apiRequest } from '../../api/client'
 import {
   renderPhotoboothCanvas,
@@ -281,7 +282,13 @@ const trashingPhotoId = ref<number | null>(null)
 
 async function deleteMyPhoto(ph: PhotoItem) {
   if (!isMyPhoto(ph) || trashingPhotoId.value) return
-  if (!confirm('Hapus foto ini?\n\nFoto akan hilang dari Galeri dan layar Photo Wall.')) return
+  const ok = await confirmAction({
+    title: 'Hapus Foto Ini?',
+    message: 'Foto akan hilang dari Galeri dan layar Photo Wall.',
+    confirmLabel: 'Hapus',
+    variant: 'danger',
+  })
+  if (!ok) return
   trashingPhotoId.value = ph.id
   try {
     await participantStore.trashPhoto(ph.id)
@@ -499,6 +506,7 @@ onMounted(async () => {
                     :src="storyThumb(cat)!"
                     class="w-full h-full object-cover rounded-full"
                     loading="lazy"
+                    decoding="async"
                   />
                   <div
                     v-else
@@ -591,6 +599,7 @@ onMounted(async () => {
               :src="ph.url"
               class="w-full h-full object-cover transition-transform duration-700 hover:scale-[1.015]"
               loading="lazy"
+              decoding="async"
               :alt="ph.caption || 'Momen Elok 2027'"
             />
 
@@ -793,6 +802,7 @@ onMounted(async () => {
                 :src="ph.url"
                 class="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
                 loading="lazy"
+                decoding="async"
               />
               <span
                 class="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-md text-[9px] font-extrabold"
@@ -861,7 +871,7 @@ onMounted(async () => {
                   { id: 'strip3', label: 'Strip 3 Foto' },
                   { id: 'strip4', label: 'Strip 4 Foto' },
                   { id: 'grid2x2', label: 'Grid 2×2' },
-                  { id: 'story1', label: 'IG Story 9:16' },
+                  { id: 'story1', label: 'Add Yours IG' },
                 ] as const)"
                 :key="ly.id"
                 @click="pbLayout = ly.id"

@@ -5,6 +5,7 @@ import { useParticipantStore } from './stores/participant'
 import { useEventStore } from './stores/event'
 import MobileBottomDock from './components/MobileBottomDock.vue'
 import PushAlertOverlay from './components/PushAlertOverlay.vue'
+import ConfirmDialogModal from './components/ConfirmDialogModal.vue'
 
 const route = useRoute()
 const participantStore = useParticipantStore()
@@ -55,9 +56,26 @@ function getDockOrder(path: string): number | null {
 
 const transitionName = ref('elok-page')
 
+function isPanitiaPath(p: string): boolean {
+  return (
+    p === '/admin' ||
+    p.startsWith('/admin/') ||
+    p === '/acara' ||
+    p.startsWith('/acara/') ||
+    p === '/operator' ||
+    p.startsWith('/operator/') ||
+    p === '/dokumentasi' ||
+    p.startsWith('/dokumentasi/')
+  )
+}
+
 watch(
   () => route.path,
   (newPath, oldPath) => {
+    if (isPanitiaPath(newPath) || (oldPath && isPanitiaPath(oldPath))) {
+      transitionName.value = 'elok-fast'
+      return
+    }
     const nextIdx = getDockOrder(newPath)
     const prevIdx = oldPath ? getDockOrder(oldPath) : null
     if (nextIdx !== null && prevIdx !== null && nextIdx !== prevIdx) {
@@ -90,4 +108,5 @@ const showParticipantDock = computed(() => {
   </Transition>
 
   <PushAlertOverlay />
+  <ConfirmDialogModal />
 </template>

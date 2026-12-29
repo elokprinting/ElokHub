@@ -306,7 +306,7 @@ func seedParticipantsAndRooms(db *sql.DB) error {
 	}
 
 	// Exact 36 adults (28 Tim Elok + 8 Pendamping) across 17 rooms (01-09 Keluarga, 10-13 Laki-Laki, 14-17 Perempuan)
-	// and U-Shape 3D Ballroom Seating (D01-D06 Manajemen, L01-L10 Kiri, R01-R09 Kanan, OP01-OP03 Operator, P01-P05 Panitia & Tamu)
+	// and U-Shape 32-seat Ballroom Seating (D01-D06 Manajemen, L01-L10 Kiri, R01-R09 Kanan, OP01 Operator Kanan, MC01 Standby Kiri, P01-P05 Panitia & Tamu)
 	people := []struct {
 		name, pType, arrival, div, role, notes, tableLbl, roomNum string
 		kids                                                      int
@@ -314,13 +314,13 @@ func seedParticipantsAndRooms(db *sql.DB) error {
 		{"Yusuf", "TIM_ELOK", "PAGI", "Direksi", "Direktur", "Sambutan Pembukaan, Evaluasi 2026 & Action Plan 2027", "U-Shape Depan · D03", "01", 2},
 		{"Meiza", "PENDAMPING", "PAGI", "Pendamping / Keluarga", "Pendamping Direktur", "Sekamar orang tua dengan 2 anak", "Area Keluarga & Tamu", "01", 0},
 
-		{"Rd. Ahmad Sabirin", "TIM_ELOK", "PAGI", "FHC", "Manager Finance & Human Capital", "PIC Perusahaan & Koordinator Paparan FHC", "U-Shape Depan · D04", "02", 1},
+		{"Rd. Ahmad Sabirin", "TIM_ELOK", "PAGI", "FHC", "Manager Finance & Human Capital", "PIC Perusahaan & Koordinator Paparan FHC", "U-Shape Depan · D02", "02", 1},
 		{"Ema", "PENDAMPING", "PAGI", "Pendamping / Keluarga", "Pendamping FHC", "Sekamar orang tua dengan 1 anak", "Area Keluarga & Tamu", "02", 0},
 
-		{"Pandi Saputra", "TIM_ELOK", "PAGI", "Marketing & Sales", "Koordinator Marketing & Sales", "Koordinator Paparan M&S & Video Malam", "U-Shape Depan · D02", "03", 2},
+		{"Pandi Saputra", "TIM_ELOK", "PAGI", "Marketing & Sales", "Koordinator Marketing & Sales", "Koordinator Paparan M&S & Video Malam", "U-Shape Depan · D05", "03", 2},
 		{"Iim", "PENDAMPING", "PAGI", "Pendamping / Keluarga", "Pendamping M&S", "Sekamar orang tua dengan 2 anak", "Area Keluarga & Tamu", "03", 0},
 
-		{"M. Dedy Heriansyah", "TIM_ELOK", "PAGI", "Operational", "Koordinator Operational", "Koordinator Paparan Logistik, Produksi, Desainer & IT", "U-Shape Depan · D01", "04", 1},
+		{"M. Dedy Heriansyah", "TIM_ELOK", "PAGI", "Operational", "Koordinator Operational", "Koordinator Paparan Logistik, Produksi, Desainer & IT", "U-Shape Depan · D04", "04", 1},
 		{"Yolla", "PENDAMPING", "SIANG", "Pendamping / Keluarga", "Pendamping Operational", "Hadir siang bersama anak", "Area Keluarga & Tamu", "04", 0},
 
 		{"Panji Septiyan", "TIM_ELOK", "PAGI", "Operational", "Tim Elok", "", "U-Shape Kiri · L06", "05", 0},
@@ -329,7 +329,7 @@ func seedParticipantsAndRooms(db *sql.DB) error {
 		{"Sukirman", "TIM_ELOK", "PAGI", "Operational", "Tim Elok", "", "U-Shape Kanan · R09", "06", 0},
 		{"Istri Sukirman", "PENDAMPING", "SORE", "Pendamping / Keluarga", "Pendamping", "Rencana hadir sore", "Area Keluarga & Tamu", "06", 0},
 
-		{"Gia Meilani", "TIM_ELOK", "PAGI", "FHC", "HC Supervisor", "Pemapar Sesi Human Capital", "U-Shape Depan · D05", "07", 0},
+		{"Gia Meilani", "TIM_ELOK", "PAGI", "FHC", "HC Supervisor", "Pemapar Sesi Human Capital", "U-Shape Depan · D01", "07", 0},
 		{"Pasangan Gia", "PENDAMPING", "SORE", "Pendamping / Keluarga", "Pendamping HC", "Rencana hadir sore", "Area Keluarga & Tamu", "07", 0},
 
 		{"Rohima", "TIM_ELOK", "PAGI", "Marketing & Sales", "Sales Supervisor", "Pemapar Sesi Marketing & Sales", "U-Shape Depan · D06", "08", 0},
@@ -342,14 +342,14 @@ func seedParticipantsAndRooms(db *sql.DB) error {
 		{"Dicka Erlangga", "TIM_ELOK", "PAGI", "Operational", "Pembaca PVMV", "Pembaca PVMV resmi 08.20–08.25 WIB", "U-Shape Kiri · L07", "10", 0},
 
 		{"Gilang Saputra Wilis", "TIM_ELOK", "PAGI", "Operational", "Tim Elok", "", "U-Shape Kiri · L08", "11", 0},
-		{"Padel M. Rizki", "TIM_ELOK", "PAGI", "Operational", "Tim Elok", "", "U-Shape Kiri · L09", "11", 0},
+		{"Padel M. Rizki", "TIM_ELOK", "PAGI", "Operational", "Tim Elok", "", "U-Shape Kiri · L10", "11", 0},
 
 		{"M. Adam Handika", "TIM_ELOK", "PAGI", "Operational", "Tim Elok", "", "U-Shape Kanan · R07", "12", 0},
-		{"Rizky Muhammad Fajar", "TIM_ELOK", "PAGI", "Operational", "Tim Elok", "", "U-Shape Kiri · L10", "12", 0},
+		{"Rizky Muhammad Fajar", "TIM_ELOK", "PAGI", "Operational", "Tim Elok", "", "U-Shape Kiri · L09", "12", 0},
 
 		{"Handika Syaputra", "TIM_ELOK", "PAGI", "Operational", "Tim Elok", "Kamar Trio (Twin + Extra Bed)", "U-Shape Kiri · L05", "13", 0},
 		{"M. Zidhan Apriansyah", "TIM_ELOK", "PAGI", "Operational", "Panitia Inti — Operator & Teknis", "Operator, Website & LO Pembagian Kamar 17.05 WIB", "Meja Operator · OP01", "13", 0},
-		{"Ariyanto", "TIM_ELOK", "PAGI", "FHC", "Panitia Inti — Koordinator Acara", "Koordinator Acara, ASTON & LO Siang", "Panitia & Operator · P01 / OP02", "13", 0},
+		{"Ariyanto", "TIM_ELOK", "PAGI", "FHC", "Panitia Inti — Koordinator Acara", "Koordinator Acara, ASTON & LO Siang", "Panitia & Tamu · P01", "13", 0},
 
 		{"Sekar Rayhannisa", "TIM_ELOK", "PAGI", "Marketing & Sales", "Tim Elok", "", "U-Shape Kanan · R06", "14", 0},
 		{"Shalsa Billa A.", "TIM_ELOK", "PAGI", "Marketing & Sales", "Tim Elok", "", "U-Shape Kiri · L04", "14", 0},
@@ -361,7 +361,7 @@ func seedParticipantsAndRooms(db *sql.DB) error {
 		{"Melisa Mentari", "TIM_ELOK", "PAGI", "FHC", "MC Evaluasi & Siang", "Petugas MC Evaluasi & Siang 08.55–17.05 WIB", "U-Shape Kanan · R02", "16", 0},
 		{"Dea Agustin", "TIM_ELOK", "PAGI", "FHC", "Dirigen", "Petugas Dirigen Indonesia Raya 3 Stanza 08.10–08.16 WIB", "U-Shape Kiri · L02", "16", 0},
 
-		{"Adinda Salsabila", "TIM_ELOK", "PAGI", "FHC", "Panitia Inti — Timekeeper & Publikasi", "LO Pagi & Timekeeper Seluruh Sesi", "Panitia & Operator · P02 / OP03", "17", 0},
+		{"Adinda Salsabila", "TIM_ELOK", "PAGI", "FHC", "Panitia Inti — Timekeeper & Publikasi", "LO Pagi & Timekeeper Seluruh Sesi", "Panitia & Tamu · P02", "17", 0},
 		{"Gendis Witagorit Saca Raca", "TIM_ELOK", "PAGI", "Marketing & Sales", "Tim Elok", "", "U-Shape Kanan · R04", "17", 0},
 	}
 
@@ -520,8 +520,23 @@ func seedDokumentasiChecklists(db *sql.DB) error {
 	return nil
 }
 
-// DefaultBallroomSeats is the official U-Shape 3D Ballroom chair count (34 kursi: 31 orang + 3 standby).
-const DefaultBallroomSeats = 34
+// DefaultBallroomSeats is the official U-Shape Ballroom chair count (32 kursi: 31 orang + 1 standby).
+const DefaultBallroomSeats = 32
+
+func official2027UShapePins() []models.VenuePin {
+	return []models.VenuePin{
+		{ID: "P_STAGE", Code: "PANGGUNG", Title: "Panggung & Podium", Sub: "Layar XPANSION & Podium Kiri", Zone: "Depan", TableLabel: "", X: 0.0, Y: 2.3, Z: -7.1},
+		{ID: "P_MC", Code: "MC01", Title: "Standby MC", Sub: "MC01 · Sisi Kiri Depan", Zone: "Depan Kiri", TableLabel: "", X: -3.9, Y: 1.9, Z: -5.45},
+		{ID: "P_OPR", Code: "OP01", Title: "Meja Operator & Equalizer", Sub: "OP01 Zidhan · Equalizer ASTON", Zone: "Depan Kanan", TableLabel: "Meja Operator · OP01", X: 2.6, Y: 1.9, Z: -5.45},
+		{ID: "P_DEPAN", Code: "D1–D6", Title: "Baris Manajemen", Sub: "D01 Gia · D02 Sabirin · D03 Yusuf · D04 Dedy · D05 Pandi · D06 Rohima", Zone: "U-Shape Depan", TableLabel: "U-Shape Depan · D03", X: 0.0, Y: 1.9, Z: 4.35},
+		{ID: "P_KIRI_A", Code: "L6–L10", Title: "Sayap Kiri Atas", Sub: "L06 Panji · L07 Dicka · L08 Gilang · L09 Fajar · L10 Padel", Zone: "Sayap Kiri", TableLabel: "U-Shape Kiri · L08", X: -3.15, Y: 1.9, Z: -2.4},
+		{ID: "P_KIRI_B", Code: "L1–L5", Title: "Sayap Kiri Bawah", Sub: "L01 Tri · L02 Dea · L03 Kiki · L04 Shalsa · L05 Handika", Zone: "Sayap Kiri", TableLabel: "U-Shape Kiri · L03", X: -3.15, Y: 1.9, Z: 1.2},
+		{ID: "P_KANAN_A", Code: "R6–R9", Title: "Sayap Kanan Atas", Sub: "R06 Sekar · R07 Adam · R08 Ardian · R09 Sukirman", Zone: "Sayap Kanan", TableLabel: "U-Shape Kanan · R08", X: 3.15, Y: 1.9, Z: -2.2},
+		{ID: "P_KANAN_B", Code: "R1–R5", Title: "Sayap Kanan Bawah", Sub: "R01 Faridah · R02 Melisa · R03 Widi · R04 Gendis · R05 Putri", Zone: "Sayap Kanan", TableLabel: "U-Shape Kanan · R03", X: 3.15, Y: 1.9, Z: 1.2},
+		{ID: "P_PANITIA", Code: "P1–P5", Title: "Panitia & Tamu", Sub: "P01 Ari · P02 Adinda · P03 Willy · P04 Tamu 1 · P05 Tamu 2", Zone: "Belakang", TableLabel: "Panitia & Tamu · P01", X: -1.1, Y: 1.9, Z: 6.8},
+		{ID: "P_PINTU", Code: "PINTU", Title: "Pintu 1 & Pintu 2", Sub: "Akses Masuk Ballroom ASTON", Zone: "Sisi Kanan", TableLabel: "", X: 5.9, Y: 2.0, Z: -0.2},
+	}
+}
 
 func seedVenueSpaces(db *sql.DB) error {
 	if err := migrateBallroomSeatDefault(db); err != nil {
@@ -537,18 +552,7 @@ func seedVenueSpaces(db *sql.DB) error {
 		return err
 	}
 	if count == 0 {
-		pins := []models.VenuePin{
-			{ID: "P_STAGE", Code: "PANGGUNG", Title: "Panggung & 3 Layar", Sub: "Layar XPANSION & Podium", Zone: "Depan", TableLabel: "", X: 0.0, Y: 2.3, Z: -7.1},
-			{ID: "P_OPR", Code: "OP1–3", Title: "Meja Operator", Sub: "OP01 Zidhan · OP02 Ari · OP03 Adinda", Zone: "Depan Kiri", TableLabel: "Meja Operator · OP01", X: -3.9, Y: 1.9, Z: -5.6},
-			{ID: "P_MC", Code: "MC01", Title: "Standby MC", Sub: "MC01 Sisi Kanan Panggung", Zone: "Depan Kanan", TableLabel: "", X: 3.9, Y: 1.9, Z: -5.6},
-			{ID: "P_DEPAN", Code: "D1–D6", Title: "Baris Manajemen", Sub: "D01 Dedy · D02 Pandi · D03 Yusuf · D04 Sabirin · D05 Gia · D06 Rohima", Zone: "U-Shape Depan", TableLabel: "U-Shape Depan · D03", X: 0.0, Y: 1.9, Z: 4.35},
-			{ID: "P_KIRI_A", Code: "L6–L10", Title: "Sayap Kiri Atas", Sub: "L06 Panji · L07 Dicka · L08 Gilang · L09 Padel · L10 Fajar", Zone: "Sayap Kiri", TableLabel: "U-Shape Kiri · L08", X: -3.15, Y: 1.9, Z: -2.4},
-			{ID: "P_KIRI_B", Code: "L1–L5", Title: "Sayap Kiri Bawah", Sub: "L01 Tri · L02 Dea · L03 Kiki · L04 Shalsa · L05 Handika", Zone: "Sayap Kiri", TableLabel: "U-Shape Kiri · L03", X: -3.15, Y: 1.9, Z: 1.2},
-			{ID: "P_KANAN_A", Code: "R6–R9", Title: "Sayap Kanan Atas", Sub: "R06 Sekar · R07 Adam · R08 Ardian · R09 Sukirman", Zone: "Sayap Kanan", TableLabel: "U-Shape Kanan · R08", X: 3.15, Y: 1.9, Z: -2.2},
-			{ID: "P_KANAN_B", Code: "R1–R5", Title: "Sayap Kanan Bawah", Sub: "R01 Faridah · R02 Melisa · R03 Widi · R04 Gendis · R05 Putri", Zone: "Sayap Kanan", TableLabel: "U-Shape Kanan · R03", X: 3.15, Y: 1.9, Z: 1.2},
-			{ID: "P_PANITIA", Code: "P1–P5", Title: "Panitia & Tamu", Sub: "P01 Ari · P02 Adinda · P03 Willy · P04 Tamu 1 · P05 Tamu 2", Zone: "Belakang", TableLabel: "Panitia & Operator · P01 / OP02", X: -1.1, Y: 1.9, Z: 6.8},
-			{ID: "P_PINTU", Code: "PINTU", Title: "Pintu 1 & Pintu 2", Sub: "Akses Masuk Ballroom ASTON", Zone: "Sisi Kanan", TableLabel: "", X: 5.9, Y: 2.0, Z: -0.2},
-		}
+		pins := official2027UShapePins()
 		kitItems := []models.VenueKitItem{
 			{ID: "shirt", Label: "Kemeja Elok Corp & Baseball Jersey", Part: "shirt"},
 			{ID: "pants", Label: "Bawahan Krem (Non-Jeans)", Part: "pants"},
@@ -771,10 +775,10 @@ func seedAudioTracks(db *sql.DB) error {
 }
 
 // migrateOfficial2027RundownAndSeating runs once on existing databases to apply
-// the finalized 2-3 Jan 2027 Rundown, U-Shape 34-seat Ballroom map, and 01-17
+// the finalized 2-3 Jan 2027 Rundown, U-Shape 32-seat Ballroom map, and 01-17
 // room grouping without touching attendance records, QR tokens, photos, or settings.
 func migrateOfficial2027RundownAndSeating(db *sql.DB) error {
-	res, err := db.Exec(`INSERT OR IGNORE INTO event_settings (key, value) VALUES ('official_2027_rundown_ushape_v2', 'true')`)
+	res, err := db.Exec(`INSERT OR IGNORE INTO event_settings (key, value) VALUES ('official_2027_rundown_ushape_v3', 'true')`)
 	if err != nil {
 		return fmt.Errorf("mark official 2027 rundown/ushape migration: %w", err)
 	}
@@ -782,10 +786,12 @@ func migrateOfficial2027RundownAndSeating(db *sql.DB) error {
 		return nil
 	}
 
-	// If this database was just freshly seeded with the new U-Shape labels, nothing to migrate.
-	var yusufSeat string
-	_ = db.QueryRow(`SELECT table_label FROM participants WHERE full_name = 'Yusuf'`).Scan(&yusufSeat)
-	if yusufSeat == "U-Shape Depan · D03" {
+	// If this database was just freshly seeded with the final 32-seat U-Shape labels, nothing to migrate.
+	var giaSeat string
+	_ = db.QueryRow(`SELECT table_label FROM participants WHERE full_name = 'Gia Meilani'`).Scan(&giaSeat)
+	var currentSeats int
+	_ = db.QueryRow(`SELECT seat_capacity FROM venue_spaces WHERE name = 'Ballroom ASTON'`).Scan(&currentSeats)
+	if giaSeat == "U-Shape Depan · D01" && currentSeats == DefaultBallroomSeats {
 		return nil
 	}
 
@@ -816,21 +822,21 @@ func migrateOfficial2027RundownAndSeating(db *sql.DB) error {
 		}
 	}
 
-	// 2. Update participants' U-Shape seat & grouped room number (preserving QR tokens & check-ins)
+	// 2. Update participants' U-Shape 32-seat & grouped room number (preserving QR tokens & check-ins)
 	seatAndRoom := map[string][2]string{
 		"Yusuf":                      {"U-Shape Depan · D03", "01"},
 		"Meiza":                      {"Area Keluarga & Tamu", "01"},
-		"Rd. Ahmad Sabirin":          {"U-Shape Depan · D04", "02"},
+		"Rd. Ahmad Sabirin":          {"U-Shape Depan · D02", "02"},
 		"Ema":                        {"Area Keluarga & Tamu", "02"},
-		"Pandi Saputra":              {"U-Shape Depan · D02", "03"},
+		"Pandi Saputra":              {"U-Shape Depan · D05", "03"},
 		"Iim":                        {"Area Keluarga & Tamu", "03"},
-		"M. Dedy Heriansyah":         {"U-Shape Depan · D01", "04"},
+		"M. Dedy Heriansyah":         {"U-Shape Depan · D04", "04"},
 		"Yolla":                      {"Area Keluarga & Tamu", "04"},
 		"Panji Septiyan":             {"U-Shape Kiri · L06", "05"},
 		"Faridah Khairunnisa":        {"U-Shape Kanan · R01", "05"},
 		"Sukirman":                   {"U-Shape Kanan · R09", "06"},
 		"Istri Sukirman":             {"Area Keluarga & Tamu", "06"},
-		"Gia Meilani":                {"U-Shape Depan · D05", "07"},
+		"Gia Meilani":                {"U-Shape Depan · D01", "07"},
 		"Pasangan Gia":               {"Area Keluarga & Tamu", "07"},
 		"Rohima":                     {"U-Shape Depan · D06", "08"},
 		"Yoga":                       {"Area Keluarga & Tamu", "08"},
@@ -839,12 +845,12 @@ func migrateOfficial2027RundownAndSeating(db *sql.DB) error {
 		"Ardian Nasution":            {"U-Shape Kanan · R08", "10"},
 		"Dicka Erlangga":             {"U-Shape Kiri · L07", "10"},
 		"Gilang Saputra Wilis":       {"U-Shape Kiri · L08", "11"},
-		"Padel M. Rizki":             {"U-Shape Kiri · L09", "11"},
+		"Padel M. Rizki":             {"U-Shape Kiri · L10", "11"},
 		"M. Adam Handika":            {"U-Shape Kanan · R07", "12"},
-		"Rizky Muhammad Fajar":       {"U-Shape Kiri · L10", "12"},
+		"Rizky Muhammad Fajar":       {"U-Shape Kiri · L09", "12"},
 		"Handika Syaputra":           {"U-Shape Kiri · L05", "13"},
 		"M. Zidhan Apriansyah":       {"Meja Operator · OP01", "13"},
-		"Ariyanto":                   {"Panitia & Operator · P01 / OP02", "13"},
+		"Ariyanto":                   {"Panitia & Tamu · P01", "13"},
 		"Sekar Rayhannisa":           {"U-Shape Kanan · R06", "14"},
 		"Shalsa Billa A.":            {"U-Shape Kiri · L04", "14"},
 		"Kiki":                       {"U-Shape Kiri · L03", "15"},
@@ -852,7 +858,7 @@ func migrateOfficial2027RundownAndSeating(db *sql.DB) error {
 		"Widi Sukmawati":             {"U-Shape Kanan · R03", "15"},
 		"Melisa Mentari":             {"U-Shape Kanan · R02", "16"},
 		"Dea Agustin":                {"U-Shape Kiri · L02", "16"},
-		"Adinda Salsabila":           {"Panitia & Operator · P02 / OP03", "17"},
+		"Adinda Salsabila":           {"Panitia & Tamu · P02", "17"},
 		"Gendis Witagorit Saca Raca": {"U-Shape Kanan · R04", "17"},
 	}
 	for name, sr := range seatAndRoom {
@@ -882,20 +888,8 @@ func migrateOfficial2027RundownAndSeating(db *sql.DB) error {
 		}
 	}
 
-	// 4. Update default Ballroom ASTON space to 34-seat U-Shape with updated zone pins
-	pins := []models.VenuePin{
-		{ID: "P_STAGE", Code: "PANGGUNG", Title: "Panggung & 3 Layar", Sub: "Layar XPANSION & Podium", Zone: "Depan", TableLabel: "", X: 0.0, Y: 2.3, Z: -7.1},
-		{ID: "P_OPR", Code: "OP1–3", Title: "Meja Operator", Sub: "OP01 Zidhan · OP02 Ari · OP03 Adinda", Zone: "Depan Kiri", TableLabel: "Meja Operator · OP01", X: -3.9, Y: 1.9, Z: -5.6},
-		{ID: "P_MC", Code: "MC01", Title: "Standby MC", Sub: "MC01 Sisi Kanan Panggung", Zone: "Depan Kanan", TableLabel: "", X: 3.9, Y: 1.9, Z: -5.6},
-		{ID: "P_DEPAN", Code: "D1–D6", Title: "Baris Manajemen", Sub: "D01 Dedy · D02 Pandi · D03 Yusuf · D04 Sabirin · D05 Gia · D06 Rohima", Zone: "U-Shape Depan", TableLabel: "U-Shape Depan · D03", X: 0.0, Y: 1.9, Z: 4.35},
-		{ID: "P_KIRI_A", Code: "L6–L10", Title: "Sayap Kiri Atas", Sub: "L06 Panji · L07 Dicka · L08 Gilang · L09 Padel · L10 Fajar", Zone: "Sayap Kiri", TableLabel: "U-Shape Kiri · L08", X: -3.15, Y: 1.9, Z: -2.4},
-		{ID: "P_KIRI_B", Code: "L1–L5", Title: "Sayap Kiri Bawah", Sub: "L01 Tri · L02 Dea · L03 Kiki · L04 Shalsa · L05 Handika", Zone: "Sayap Kiri", TableLabel: "U-Shape Kiri · L03", X: -3.15, Y: 1.9, Z: 1.2},
-		{ID: "P_KANAN_A", Code: "R6–R9", Title: "Sayap Kanan Atas", Sub: "R06 Sekar · R07 Adam · R08 Ardian · R09 Sukirman", Zone: "Sayap Kanan", TableLabel: "U-Shape Kanan · R08", X: 3.15, Y: 1.9, Z: -2.2},
-		{ID: "P_KANAN_B", Code: "R1–R5", Title: "Sayap Kanan Bawah", Sub: "R01 Faridah · R02 Melisa · R03 Widi · R04 Gendis · R05 Putri", Zone: "Sayap Kanan", TableLabel: "U-Shape Kanan · R03", X: 3.15, Y: 1.9, Z: 1.2},
-		{ID: "P_PANITIA", Code: "P1–P5", Title: "Panitia & Tamu", Sub: "P01 Ari · P02 Adinda · P03 Willy · P04 Tamu 1 · P05 Tamu 2", Zone: "Belakang", TableLabel: "Panitia & Operator · P01 / OP02", X: -1.1, Y: 1.9, Z: 6.8},
-		{ID: "P_PINTU", Code: "PINTU", Title: "Pintu 1 & Pintu 2", Sub: "Akses Masuk Ballroom ASTON", Zone: "Sisi Kanan", TableLabel: "", X: 5.9, Y: 2.0, Z: -0.2},
-	}
-	pinsJSON, _ := json.Marshal(pins)
+	// 4. Update default Ballroom ASTON space to 32-seat U-Shape with updated zone pins
+	pinsJSON, _ := json.Marshal(official2027UShapePins())
 	if _, err := tx.Exec(`UPDATE venue_spaces SET layout_type = 'ushape', seat_capacity = ?, pins_json = ? WHERE name = 'Ballroom ASTON'`, DefaultBallroomSeats, string(pinsJSON)); err != nil {
 		return fmt.Errorf("migrate Ballroom ASTON space: %w", err)
 	}

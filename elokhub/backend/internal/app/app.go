@@ -15,6 +15,7 @@ import (
 	"elokhub/backend/internal/realtime"
 
 	"github.com/gofiber/fiber/v2"
+	"github.com/gofiber/fiber/v2/middleware/compress"
 	"github.com/gofiber/fiber/v2/middleware/cors"
 	"github.com/gofiber/fiber/v2/middleware/logger"
 	"github.com/gofiber/fiber/v2/middleware/recover"
@@ -38,6 +39,16 @@ func NewFiberApp(db *sql.DB, cfg *config.Config, hub *realtime.Hub) *fiber.App {
 
 	app.Use(recover.New())
 	app.Use(logger.New())
+	app.Use(compress.New(compress.Config{
+		Level: compress.LevelDefault,
+		Next: func(c *fiber.Ctx) bool {
+			p := c.Path()
+			if p == "/api/public/stream" || strings.HasSuffix(p, ".zip") || strings.HasSuffix(p, ".mp3") || strings.HasSuffix(p, ".png") || strings.HasSuffix(p, ".jpg") || strings.HasSuffix(p, ".jpeg") || strings.HasSuffix(p, ".webp") {
+				return true
+			}
+			return false
+		},
+	}))
 	app.Use(middleware.SecurityHeaders())
 	app.Use(cors.New(cors.Config{
 		AllowOrigins:     buildAllowedOrigins(cfg.FrontendOrigin, cfg.Port),
@@ -259,11 +270,23 @@ func NewFiberApp(db *sql.DB, cfg *config.Config, hub *realtime.Hub) *fiber.App {
 	if cfg.FrontendDistDir != "" {
 		indexPath := filepath.Join(cfg.FrontendDistDir, "index.html")
 		if _, err := os.Stat(indexPath); err == nil {
+			app.Use(func(c *fiber.Ctx) error {
+				p := c.Path()
+				if strings.HasPrefix(p, "/assets/") {
+					c.Set("Cache-Control", "public, max-age=31536000, immutable")
+				} else if strings.HasPrefix(p, "/photobooth/") || strings.HasPrefix(p, "/audio/") || strings.HasSuffix(p, ".png") || strings.HasSuffix(p, ".jpg") {
+					c.Set("Cache-Control", "public, max-age=604800")
+				} else if p == "/" || p == "/index.html" {
+					c.Set("Cache-Control", "no-cache")
+				}
+				return c.Next()
+			})
 			app.Static("/", cfg.FrontendDistDir)
 			app.Use(func(c *fiber.Ctx) error {
 				if strings.HasPrefix(c.Path(), "/api") || strings.HasPrefix(c.Path(), "/uploads") {
 					return c.Next()
 				}
+				c.Set("Cache-Control", "no-cache")
 				return c.SendFile(indexPath)
 			})
 		}

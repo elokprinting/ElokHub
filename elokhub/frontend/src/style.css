@@ -22,8 +22,8 @@
    * --elok-tempo       : halaman peserta (HP), admin, operator, acara, dokumentasi
    * --elok-stage-tempo : layar panggung (Stage Master, Timer, Wall, Quiz)
    */
-  --elok-tempo: 1.35;
-  --elok-stage-tempo: 1.3;
+  --elok-tempo: 0.78;
+  --elok-stage-tempo: 1.2;
 
   --elok-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --elok-ease-in-out: cubic-bezier(0.45, 0, 0.55, 1);
@@ -66,17 +66,26 @@ html, body {
    ============================================================================ */
 
 /* 1. Route Page Transitions */
+.elok-fast-enter-active {
+  transition: opacity 0.12s ease-out;
+}
+.elok-fast-leave-active {
+  transition: opacity 0.06s ease-in;
+}
+.elok-fast-enter-from,
+.elok-fast-leave-to {
+  opacity: 0;
+}
+
 .elok-page-enter-active {
   transition:
-    opacity calc(0.65s * var(--elok-tempo)) var(--elok-ease-out),
-    transform calc(0.68s * var(--elok-tempo)) var(--elok-ease-out);
-  will-change: opacity, transform;
+    opacity calc(0.28s * var(--elok-tempo)) var(--elok-ease-out),
+    transform calc(0.3s * var(--elok-tempo)) var(--elok-ease-out);
 }
 .elok-page-leave-active {
   transition:
-    opacity calc(0.38s * var(--elok-tempo)) var(--elok-ease-in-out),
-    transform calc(0.4s * var(--elok-tempo)) var(--elok-ease-in-out);
-  will-change: opacity, transform;
+    opacity calc(0.14s * var(--elok-tempo)) var(--elok-ease-in-out),
+    transform calc(0.14s * var(--elok-tempo)) var(--elok-ease-in-out);
 }
 .elok-page-enter-from {
   opacity: 0;
@@ -609,6 +618,30 @@ textarea:focus {
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   border: 1px solid rgba(43, 9, 66, 0.10);
+}
+
+/* Lighter GPU compositing on older/budget mobile devices */
+@media (max-width: 768px) {
+  .kestrel-glass {
+    background: rgba(12, 15, 24, 0.90);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+  }
+  .kestrel-glass-soft {
+    background: rgba(12, 15, 24, 0.80);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+  }
+  .kestrel-glass-light {
+    background: rgba(255, 255, 255, 0.94);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+  }
+  .kestrel-glass-soft-light {
+    background: rgba(255, 255, 255, 0.88);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+  }
 }
 
 /* Auto-adapt Kestrel 3D floating cards when Light Mode (.kestrel-sky-light) is active */
@@ -1217,4 +1250,28 @@ textarea:focus {
 }
 .panitia-studio ::-webkit-scrollbar-thumb:hover {
   background: rgba(148, 163, 184, 0.42);
+}
+
+/* =============================================================================
+   MODE RINGAN (OLD / BUDGET PHONES): ZERO BACKDROP BLUR & MINIMAL ANIMATION
+   ============================================================================= */
+.elok-lite-mode .kestrel-glass,
+.elok-lite-mode .kestrel-glass-soft,
+.elok-lite-mode .kestrel-glass-light,
+.elok-lite-mode .kestrel-glass-soft-light {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+.elok-lite-mode .kestrel-glass,
+.elok-lite-mode .kestrel-glass-soft {
+  background: rgba(16, 20, 30, 0.94) !important;
+}
+.elok-lite-mode .kestrel-glass-light,
+.elok-lite-mode .kestrel-glass-soft-light {
+  background: rgba(255, 255, 255, 0.96) !important;
+}
+.elok-lite-mode .elok-card-in,
+.elok-lite-mode .elok-float,
+.elok-lite-mode .elok-sheen::after {
+  animation: none !important;
 }

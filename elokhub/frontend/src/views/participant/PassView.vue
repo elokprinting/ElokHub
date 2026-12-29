@@ -1,15 +1,14 @@
 <script setup lang="ts">
-import { ref, computed, watch, onMounted } from 'vue'
+import { ref, computed, watch, defineAsyncComponent, onMounted } from 'vue'
 import { useRouter, useRoute, RouterLink } from 'vue-router'
 import { apiRequest } from '../../api/client'
 import { useParticipantStore } from '../../stores/participant'
 import { useEventStore } from '../../stores/event'
-import { useTheme } from '../../composables/useTheme'
-import KestrelWorld3D, {
-  AVATAR_PIN_ID,
-  type KestrelMode,
-  type KitOutfitKey,
-} from '../../components/KestrelWorld3D.vue'
+import { useTheme, useLiteMode } from '../../composables/useTheme'
+import { confirmAction } from '../../composables/useConfirmDialog'
+import type { KestrelMode, KitOutfitKey } from '../../components/KestrelWorld3D.vue'
+const KestrelWorld3D = defineAsyncComponent(() => import('../../components/KestrelWorld3D.vue'))
+const AVATAR_PIN_ID = 'BLD_ME'
 import type { PublicVenue3DPayload, VenueKitItem, VenueKitPart } from '../../types/elok'
 import {
   PhCheckCircle,
@@ -37,6 +36,9 @@ import {
   PhSun,
   PhMoon,
   PhQrCode,
+  PhCube,
+  PhLightning,
+  PhBuildings,
 } from '@phosphor-icons/vue'
 
 const router = useRouter()
@@ -44,8 +46,9 @@ const route = useRoute()
 const participantStore = useParticipantStore()
 const eventStore = useEventStore()
 const { theme, isDark, toggleTheme } = useTheme()
+const { isLiteMode, toggleLiteMode } = useLiteMode()
 
-const worldRef = ref<InstanceType<typeof KestrelWorld3D> | null>(null)
+const worldRef = ref<any>(null)
 const mode = ref<KestrelMode>('gedung')
 const floor = ref<number>(2)
 const compassYaw = ref(0)
@@ -299,13 +302,16 @@ function jumpToMyRoom() {
   drawerOpen.value = true
 }
 
-function switchParticipant() {
+async function switchParticipant() {
   const name = pass.value?.full_name || 'peserta ini'
-  const ok = confirm(
-    `Keluar dari kartu akses ${name}?\n\n` +
-      'Nama ini sudah terkunci ke HP ini dan tidak bisa dipilih lagi dari daftar. ' +
-      'Untuk membuka kartu akses ini lagi, Anda perlu bantuan LO (Pindah Perangkat).'
-  )
+  const ok = await confirmAction({
+    title: `Keluar dari Kartu ${name}?`,
+    message:
+      'Nama ini sudah terkunci ke HP ini dan tidak bisa dipilih lagi dari daftar.\n\n' +
+      'Untuk membuka kartu akses ini lagi, Anda perlu bantuan LO (Pindah Perangkat).',
+    confirmLabel: 'Keluar Kartu',
+    variant: 'warning',
+  })
   if (!ok) return
   participantStore.clearSession()
   router.push('/checkin')
@@ -371,8 +377,9 @@ onMounted(async () => {
     class="relative min-h-[100dvh] w-full overflow-hidden transition-colors duration-300"
     :class="isDark ? 'text-slate-100 kestrel-sky-bg' : 'text-[#2B0942] kestrel-sky-light'"
   >
-    <!-- FULL-SCREEN KESTREL WHARF 3D WORLD -->
+    <!-- FULL-SCREEN KESTREL WHARF 3D WORLD (Lazy-loaded, skipped completely in Mode Ringan) -->
     <KestrelWorld3D
+      v-if="!isLiteMode"
       ref="worldRef"
       :mode="mode"
       :floor="floor"
@@ -392,6 +399,49 @@ onMounted(async () => {
       @select-floor="selectFloor"
       @compass-yaw="(y) => (compassYaw = y)"
     />
+
+    <!-- LIGHTWEIGHT 2D FALLBACK BACKDROP (Zero WebGL, instant load for older smartphones) -->
+    <div
+      v-else
+      class="fixed inset-0 flex flex-col items-center justify-center px-6 pb-40 pt-24 text-center select-none pointer-events-none"
+    >
+      <div
+        class="pointer-events-auto max-w-sm w-full rounded-3xl p-5 border space-y-2.5 shadow-lg"
+        :class="
+          isDark
+            ? 'bg-[#121622]/90 border-white/10 text-zinc-200'
+            : 'bg-white/90 border-[#DCDFF2] text-[#2B0942]'
+        "
+      >
+        <div
+          class="w-11 h-11 mx-auto rounded-2xl flex items-center justify-center"
+          :class="isDark ? 'bg-[#911CCB]/25 text-[#FFCB80]' : 'bg-[#F3E8FF] text-[#661190]'"
+        >
+          <PhBuildings :size="24" weight="duotone" />
+        </div>
+        <div class="text-[10px] font-extrabold uppercase tracking-[0.18em]" :class="isDark ? 'text-[#FFCB80]' : 'text-[#911CCB]'">
+          Mode Ringan Aktif · Hemat Baterai &amp; RAM
+        </div>
+        <div class="text-base font-extrabold">
+          {{ eventStore.info?.venue_name || 'ASTON Hotel Jambi' }}
+        </div>
+        <p class="text-xs leading-relaxed" :class="isDark ? 'text-zinc-400' : 'text-[#6B5B7B]'">
+          Grafis 3D dinonaktifkan agar HP tetap ringan dan cepat. Seluruh fitur kartu akses, kursi, kamar, rundown, dan galeri tetap aktif penuh.
+        </p>
+        <button
+          type="button"
+          class="mt-1 px-3.5 py-1.5 rounded-full text-[11px] font-extrabold inline-flex items-center gap-1.5 transition-colors"
+          :class="
+            isDark
+              ? 'bg-white/10 hover:bg-white/20 text-[#FFCB80]'
+              : 'bg-[#F3E8FF] hover:bg-[#E9D5FF] text-[#661190]'
+          "
+          @click="toggleLiteMode"
+        >
+          <PhCube :size="14" weight="duotone" /> Aktifkan Denah 3D
+        </button>
+      </div>
+    </div>
 
     <!-- TOP KESTREL WHARF HUD BAR (Zero-overlap 2-row on mobile, 1-row on desktop!) -->
     <header class="fixed top-0 inset-x-0 z-30 px-3 pt-2.5 sm:p-4 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 pointer-events-none">
@@ -466,8 +516,27 @@ onMounted(async () => {
         </button>
       </nav>
 
-      <!-- Top-Right: Theme Toggle, Switch Participant & Committee Login -->
+      <!-- Top-Right: Lite/3D Mode, Theme Toggle, Switch Participant & Committee Login -->
       <div class="flex items-center gap-1.5 pointer-events-auto order-2 sm:order-3">
+        <button
+          type="button"
+          :title="isLiteMode ? 'Aktifkan Denah 3D' : 'Aktifkan Mode Ringan (untuk HP lama)'"
+          class="px-2.5 h-8 rounded-full text-[11px] font-extrabold flex items-center gap-1 transition-colors"
+          :class="
+            isLiteMode
+              ? isDark
+                ? 'bg-emerald-500/20 border border-emerald-400/50 text-emerald-200'
+                : 'bg-emerald-100 border border-emerald-300 text-emerald-800'
+              : isDark
+                ? 'kestrel-glass text-zinc-200 hover:border-white/40'
+                : 'kestrel-glass-light text-[#661190] hover:border-[#661190]/40 shadow-xs'
+          "
+          @click="toggleLiteMode"
+        >
+          <PhLightning v-if="isLiteMode" :size="14" weight="duotone" />
+          <PhCube v-else :size="14" weight="duotone" />
+          <span>{{ isLiteMode ? 'Ringan' : '3D' }}</span>
+        </button>
         <button
           type="button"
           :title="isDark ? 'Tema Terang' : 'Tema Gelap'"

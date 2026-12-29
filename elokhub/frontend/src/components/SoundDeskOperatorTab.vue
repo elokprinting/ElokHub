@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useAdminStore } from '../stores/admin'
+import { confirmAction } from '../composables/useConfirmDialog'
 import {
   useSoundEngine,
   OFFICIAL_ELOK_TRACKS,
@@ -236,7 +237,13 @@ async function saveEdit() {
 }
 
 async function removeTrack(track: AudioTrack) {
-  if (!confirm(`Hapus audio "${track.title}"?`)) return
+  const ok = await confirmAction({
+    title: 'Hapus Audio?',
+    message: `Audio "${track.title}" akan dihapus dari daftar soundboard.`,
+    confirmLabel: 'Hapus Audio',
+    danger: true,
+  })
+  if (!ok) return
   try {
     if (sound.activeBgmTrack.value?.id === track.id) {
       sound.stopBgm(0.15)

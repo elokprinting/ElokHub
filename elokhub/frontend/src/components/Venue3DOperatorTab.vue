@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, nextTick } from 'vue'
 import { useAdminStore } from '../stores/admin'
+import { confirmAction } from '../composables/useConfirmDialog'
 import type { VenueKitItem, VenueKitPart, VenuePin, VenueSpace } from '../types/elok'
 import {
   PhBagSimple,
@@ -61,7 +62,7 @@ const form = ref<{
   name: '',
   source_type: 'TEMPLATE',
   layout_type: 'ushape',
-  seat_capacity: 34,
+  seat_capacity: 32,
   floor_label: 'Lantai 2',
   model_url: '',
   photo_url: '',
@@ -268,7 +269,7 @@ function openCreateForm() {
     name: '',
     source_type: 'TEMPLATE',
     layout_type: 'ushape',
-    seat_capacity: 34,
+    seat_capacity: 32,
     floor_label: 'Lantai 2',
     model_url: '',
     photo_url: '',
@@ -394,7 +395,13 @@ async function handleActivate(sp: VenueSpace) {
 }
 
 async function handleDelete(sp: VenueSpace) {
-  if (!confirm(`Hapus ruang "${sp.name}"?`)) return
+  const ok = await confirmAction({
+    title: 'Hapus Ruang 3D?',
+    message: `Ruang "${sp.name}" akan dihapus permanen dari daftar Ruang 3D.`,
+    confirmLabel: 'Hapus Ruang',
+    danger: true,
+  })
+  if (!ok) return
   try {
     await adminStore.deleteVenueSpace(sp.id)
     if (form.value.id === sp.id) showForm.value = false

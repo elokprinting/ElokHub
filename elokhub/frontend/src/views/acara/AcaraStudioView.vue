@@ -1,14 +1,15 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, defineAsyncComponent, onMounted, onUnmounted } from 'vue'
 import { useRouter, RouterLink } from 'vue-router'
 import QRCode from 'qrcode'
 import { useAdminStore } from '../../stores/admin'
 import { useEventStore } from '../../stores/event'
 import { usePanitiaTheme } from '../../composables/useTheme'
 import { useCheckinQR } from '../../composables/useCheckinQR'
+import { confirmAction } from '../../composables/useConfirmDialog'
 import { apiRequest } from '../../api/client'
-import PushNotifyModal from '../../components/PushNotifyModal.vue'
-import HubThemeEditorModal from '../../components/HubThemeEditorModal.vue'
+const PushNotifyModal = defineAsyncComponent(() => import('../../components/PushNotifyModal.vue'))
+const HubThemeEditorModal = defineAsyncComponent(() => import('../../components/HubThemeEditorModal.vue'))
 import {
   PhArrowsClockwise,
   PhBellRinging,
@@ -318,7 +319,13 @@ async function submitParticipant() {
 }
 
 async function removeParticipant(p: any) {
-  if (!confirm(`Hapus ${p.full_name} dari daftar peserta?`)) return
+  const ok = await confirmAction({
+    title: 'Hapus Peserta?',
+    message: `Hapus "${p.full_name}" dari daftar peserta?`,
+    confirmLabel: 'Hapus',
+    variant: 'danger',
+  })
+  if (!ok) return
   try {
     await adminStore.deleteParticipant(p.id)
     notify(`${p.full_name} dihapus`)
@@ -330,12 +337,17 @@ async function removeParticipant(p: any) {
 async function onParticipantFilePicked(e: Event) {
   const file = (e.target as HTMLInputElement).files?.[0]
   if (!file) return
-  if (
-    pImportMode.value === 'replace' &&
-    !confirm('Mode Ganti Semua akan menghapus data peserta & presensi sebelumnya. Lanjutkan?')
-  ) {
-    if (pImportRef.value) pImportRef.value.value = ''
-    return
+  if (pImportMode.value === 'replace') {
+    const ok = await confirmAction({
+      title: 'Ganti Semua Peserta?',
+      message: 'Mode Ganti Semua akan menghapus data peserta & presensi sebelumnya. Lanjutkan?',
+      confirmLabel: 'Ya, Ganti Semua',
+      variant: 'danger',
+    })
+    if (!ok) {
+      if (pImportRef.value) pImportRef.value.value = ''
+      return
+    }
   }
   importingParticipants.value = true
   try {
@@ -539,7 +551,13 @@ async function submitNewRundown() {
 }
 
 async function removeRundownRow(r: any) {
-  if (!confirm(`Hapus sesi "${r.title}" dari rundown?`)) return
+  const ok = await confirmAction({
+    title: 'Hapus Sesi Rundown?',
+    message: `Hapus sesi "${r.title}" dari rundown?`,
+    confirmLabel: 'Hapus',
+    variant: 'danger',
+  })
+  if (!ok) return
   try {
     await adminStore.deleteRundownItem(r.id)
     notify('Sesi rundown dihapus')
@@ -723,7 +741,13 @@ async function toggleChecklist(it: any) {
 }
 
 async function removeChecklist(it: any) {
-  if (!confirm(`Hapus item "${it.title}"?`)) return
+  const ok = await confirmAction({
+    title: 'Hapus Item Checklist?',
+    message: `Hapus item "${it.title}"?`,
+    confirmLabel: 'Hapus',
+    variant: 'danger',
+  })
+  if (!ok) return
   try {
     await adminStore.deleteAcaraChecklist(it.id)
     notify('Item checklist dihapus')
