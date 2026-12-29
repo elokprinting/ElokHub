@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { ref, computed, watch, onMounted } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { useEventStore } from '../stores/event'
 import { useParticipantStore } from '../stores/participant'
 import { useTheme } from '../composables/useTheme'
 import { usePushNotifications, playAlertChime } from '../composables/usePushNotifications'
-import { PhBellRinging, PhBell, PhCheckCircle, PhX, PhWarning } from '@phosphor-icons/vue'
+import { PhBellRinging, PhBell, PhCheckCircle, PhDotsSixVertical, PhX, PhWarning } from '@phosphor-icons/vue'
 
 const route = useRoute()
 const eventStore = useEventStore()
@@ -17,6 +17,84 @@ const dismissedPrompt = ref(false)
 const showIOSTip = ref(false)
 const activeAlert = ref<any>(null)
 const lastHandledAlertId = ref(0)
+
+// Draggable notification pill state (touch + mouse, saved to localStorage)
+const POS_STORAGE_KEY = 'elokhub_notif_pill_pos'
+const bannerRef = ref<HTMLDivElement | null>(null)
+const bannerPos = ref<{ x: number; y: number } | null>(null)
+const isDraggingBanner = ref(false)
+let dragStartPointer = { x: 0, y: 0 }
+let dragStartBox = { x: 0, y: 0 }
+let dragMoved = false
+
+function clampBannerPos(x: number, y: number) {
+  const bw = bannerRef.value?.offsetWidth || 240
+  const bh = bannerRef.value?.offsetHeight || 56
+  const maxX = Math.max(8, window.innerWidth - bw - 8)
+  const maxY = Math.max(8, window.innerHeight - bh - 8)
+  return {
+    x: Math.min(maxX, Math.max(8, Math.round(x))),
+    y: Math.min(maxY, Math.max(8, Math.round(y))),
+  }
+}
+
+function onBannerPointerDown(e: PointerEvent) {
+  // Let the close button click immediately without starting a drag
+  if ((e.target as HTMLElement | null)?.closest('[data-no-drag]')) return
+  const el = bannerRef.value
+  if (!el) return
+  const rect = el.getBoundingClientRect()
+  isDraggingBanner.value = true
+  dragMoved = false
+  dragStartPointer = { x: e.clientX, y: e.clientY }
+  dragStartBox = { x: rect.left, y: rect.top }
+  el.setPointerCapture(e.pointerId)
+}
+
+function onBannerPointerMove(e: PointerEvent) {
+  if (!isDraggingBanner.value) return
+  const dx = e.clientX - dragStartPointer.x
+  const dy = e.clientY - dragStartPointer.y
+  if (!dragMoved && Math.hypot(dx, dy) > 6) {
+    dragMoved = true
+  }
+  if (dragMoved) {
+    bannerPos.value = clampBannerPos(dragStartBox.x + dx, dragStartBox.y + dy)
+  }
+}
+
+function onBannerPointerUp(e: PointerEvent) {
+  if (!isDraggingBanner.value) return
+  isDraggingBanner.value = false
+  try {
+    bannerRef.value?.releasePointerCapture(e.pointerId)
+  } catch {
+    // ignore
+  }
+  if (dragMoved && bannerPos.value) {
+    try {
+      localStorage.setItem(POS_STORAGE_KEY, JSON.stringify(bannerPos.value))
+    } catch {
+      // ignore
+    }
+  }
+}
+
+function onWindowResize() {
+  if (bannerPos.value) {
+    bannerPos.value = clampBannerPos(bannerPos.value.x, bannerPos.value.y)
+  }
+}
+
+const bannerInlineStyle = computed(() => {
+  if (!bannerPos.value) return {}
+  return {
+    left: `${bannerPos.value.x}px`,
+    top: `${bannerPos.value.y}px`,
+    right: 'auto',
+    bottom: 'auto',
+  }
+})
 
 const isParticipantRoute = computed(() => {
   const p = route.path
@@ -65,6 +143,10 @@ function matchesCurrentParticipant(alert: any): boolean {
 }
 
 async function handleEnableClick() {
+  if (dragMoved) {
+    dragMoved = false
+    return
+  }
   if (push.isIOS.value && !push.isStandalone.value) {
     showIOSTip.value = true
     return
@@ -112,31 +194,56 @@ onMounted(() => {
     if (sessionStorage.getItem('elokhub_push_prompt_dismissed') === '1') {
       dismissedPrompt.value = true
     }
+    const rawPos = localStorage.getItem(POS_STORAGE_KEY)
+    if (rawPos) {
+      const parsed = JSON.parse(rawPos)
+      if (typeof parsed?.x === 'number' && typeof parsed?.y === 'number') {
+        bannerPos.value = clampBannerPos(parsed.x, parsed.y)
+      }
+    }
   } catch {
     // ignore
   }
+  window.addEventListener('resize', onWindowResize)
   if (isParticipantRoute.value) {
     eventStore.connectSSE()
     push.initAndSync(participantStore.token || '')
   }
 })
+
+onUnmounted(() => {
+  window.removeEventListener('resize', onWindowResize)
+})
 </script>
 
 <template>
-  <!-- SUBTLE 1-TAP PUSH OPT-IN PILL (Unobtrusive, stays out of the way of 3D view) -->
+  <!-- DRAGGABLE 1-TAP PUSH OPT-IN PILL (Can be dragged anywhere so it never blocks the 3D view) -->
   <Transition name="elok-reveal">
     <div
       v-if="showEnableBanner"
-      class="fixed bottom-[154px] sm:bottom-[104px] right-3 sm:right-5 z-35 max-w-[260px]"
+      ref="bannerRef"
+      :style="bannerInlineStyle"
+      class="fixed bottom-[154px] sm:bottom-[104px] right-3 sm:right-5 z-35 max-w-[265px] touch-none select-none"
+      :class="isDraggingBanner ? 'cursor-grabbing scale-[1.02]' : 'cursor-grab'"
+      @pointerdown="onBannerPointerDown"
+      @pointermove="onBannerPointerMove"
+      @pointerup="onBannerPointerUp"
+      @pointercancel="onBannerPointerUp"
     >
       <div
-        class="rounded-2xl p-2.5 shadow-2xl border flex items-center gap-2 text-xs"
+        class="rounded-2xl p-2 shadow-2xl border flex items-center gap-1.5 text-xs transition-shadow"
         :class="
           isDark
             ? 'kestrel-glass text-white border-[#FFCB80]/35'
             : 'kestrel-glass-light text-[#2B0942] border-[#911CCB]/25'
         "
       >
+        <span
+          class="pl-0.5 pr-0.5 opacity-55 shrink-0 flex items-center"
+          title="Geser posisi notifikasi"
+        >
+          <PhDotsSixVertical :size="14" weight="bold" />
+        </span>
         <button
           type="button"
           :disabled="push.enabling.value"
@@ -156,15 +263,16 @@ onMounted(() => {
               class="block text-[10px] leading-tight truncate"
               :class="isDark ? 'text-zinc-300' : 'text-[#6B5B7B]'"
             >
-              Info &amp; panggilan panitia
+              Geser atau ketuk
             </span>
           </span>
         </button>
         <button
           type="button"
+          data-no-drag
           class="p-1 rounded-full shrink-0 opacity-70 hover:opacity-100"
           title="Nanti saja"
-          @click="dismissPrompt"
+          @click.stop="dismissPrompt"
         >
           <PhX :size="13" weight="bold" />
         </button>

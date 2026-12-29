@@ -128,6 +128,7 @@ const showParticipantModal = ref(false)
 const participantForm = ref<any>({
   id: 0,
   full_name: '',
+  gender: 'L',
   participant_type: 'TIM_ELOK',
   arrival_slot: 'PAGI',
   division: 'Operational',
@@ -384,6 +385,7 @@ function openAddParticipant() {
   participantForm.value = {
     id: 0,
     full_name: '',
+    gender: 'L',
     participant_type: 'TIM_ELOK',
     arrival_slot: 'PAGI',
     division: 'Operational',
@@ -1737,7 +1739,11 @@ onUnmounted(() => {
           <button @click="showParticipantModal = false" class="p-1 rounded-lg bg-[#F4F2FA]"><PhX :size="16" /></button>
         </div>
         <input v-model="participantForm.full_name" placeholder="Nama Lengkap" class="w-full p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" />
-        <div class="grid grid-cols-2 gap-2">
+        <div class="grid grid-cols-3 gap-2">
+          <select v-model="participantForm.gender" class="p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]" title="Gender untuk Avatar 3D">
+            <option value="L">Laki-Laki</option>
+            <option value="P">Perempuan</option>
+          </select>
           <select v-model="participantForm.participant_type" class="p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]">
             <option value="TIM_ELOK">Tim Elok</option>
             <option value="PENDAMPING">Pendamping / Keluarga</option>

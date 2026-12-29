@@ -20,6 +20,7 @@ export interface SeatAttendanceEntry {
   seatCode: string
   fullName: string
   division?: string
+  gender?: 'L' | 'P'
   checkedIn: boolean
   participantId?: number
   visible?: boolean
@@ -62,6 +63,8 @@ const props = withDefaults(
     theme?: ElokTheme
     /** Logged-in participant's name; shows their personal avatar (Gedung entrance + Kit). */
     avatarName?: string
+    /** Logged-in participant's gender ('L' male | 'P' female with hijab & skirt). */
+    avatarGender?: 'L' | 'P'
     /** Embed inside a sized parent container instead of fixed full-viewport. */
     embedded?: boolean
     /** Committee-only live attendance overlay on Ballroom seats (kept unset for regular participants). */
@@ -82,6 +85,7 @@ const props = withDefaults(
     hidePins: false,
     theme: undefined,
     avatarName: '',
+    avatarGender: 'L',
     embedded: false,
     attendanceOverlay: null,
   }
@@ -130,6 +134,7 @@ const canvasLabel = computed(() => {
   }
 })
 
+// Official Elok 2027 Dresscode Palettes (Matches official Elok Corp Navy & Jersey Malam guide)
 const OUTFIT_THEMES: Record<
   KitOutfitKey,
   {
@@ -137,33 +142,48 @@ const OUTFIT_THEMES: Record<
     trim: number
     pants: number
     shoes: number
+    hijab: number
     hasCap: boolean
     hasBag: boolean
+    shortSleeve: boolean
+    outfitKey: KitOutfitKey
   }
 > = {
   pagi: {
-    shirt: 0x661190,
-    trim: 0xffcb80,
-    pants: 0xd9c7a7,
-    shoes: 0x1e2028,
+    // ELOK CORP · PAGI–SORE: Kemeja Elok Corp Navy lengan panjang + bawahan krem + sepatu putih
+    shirt: 0x1a264f,
+    trim: 0xe2d4be,
+    pants: 0xe5d7c0,
+    shoes: 0xf8fafc,
+    hijab: 0xe2d4be,
     hasCap: false,
     hasBag: true,
+    shortSleeve: false,
+    outfitKey: 'pagi',
   },
   malam: {
-    shirt: 0x1b2559,
-    trim: 0xffcb80,
-    pants: 0x1f2937,
+    // JERSEY · MALAM: Jersey baseball Elok biru royal garis putih + bawahan krem (P: manset lengan putih + jilbab krem)
+    shirt: 0x18358f,
+    trim: 0xf8fafc,
+    pants: 0xe5d7c0,
     shoes: 0xf8fafc,
-    hasCap: true,
+    hijab: 0xe2d4be,
+    hasCap: false,
     hasBag: false,
+    shortSleeve: true,
+    outfitKey: 'malam',
   },
   minggu: {
+    // MINGGU: Kasual santai nyaman
     shirt: 0x0f766e,
     trim: 0xfde68a,
     pants: 0x334155,
-    shoes: 0x27272a,
+    shoes: 0xf8fafc,
+    hijab: 0xe2d4be,
     hasCap: false,
     hasBag: true,
+    shortSleeve: false,
+    outfitKey: 'minggu',
   },
 }
 
@@ -194,7 +214,8 @@ function getPitchBounds(m: KestrelMode): [number, number] {
 function getDistBounds(m: KestrelMode): [number, number] {
   if (m === 'kit') return [4.2, 14.0]
   if (m === 'gedung') return [17.0, 64.0]
-  if (m === 'ballroom' || m === 'makan' || m === 'parkir') return [10.5, 34.0]
+  if (m === 'ballroom') return [12.0, 44.0]
+  if (m === 'makan' || m === 'parkir') return [10.5, 34.0]
   return [9.5, 30.0]
 }
 
@@ -242,7 +263,16 @@ function resetCameraToFront() {
         tz: 2.0,
       })
     }
-  } else if (props.mode === 'ballroom' || props.mode === 'makan' || props.mode === 'parkir') {
+  } else if (props.mode === 'ballroom') {
+    Object.assign(camTarget, {
+      yaw: 0.22,
+      pitch: 0.56,
+      dist: isPortrait ? 31.5 : 24.8,
+      tx: 0,
+      ty: 1.0,
+      tz: 0.4,
+    })
+  } else if (props.mode === 'makan' || props.mode === 'parkir') {
     Object.assign(camTarget, {
       yaw: props.mode === 'parkir' ? 0.28 : 0.22,
       pitch: 0.54,
@@ -573,8 +603,12 @@ interface RobloxBuildOpts {
   trim: number
   pants: number
   shoes: number
+  hijab?: number
   skin?: number
   hair?: number
+  gender?: 'L' | 'P'
+  outfitKey?: KitOutfitKey
+  shortSleeve?: boolean
   hasCap?: boolean
   hasBag?: boolean
   scale?: number
@@ -721,8 +755,97 @@ function createNameTagSprite(name: string): THREE.Sprite {
   return sprite
 }
 
+let cachedCorpChestTex: THREE.CanvasTexture | null = null
+let cachedJerseyChestTex: THREE.CanvasTexture | null = null
+
+function createOutfitChestTexture(kind: 'pagi' | 'malam'): THREE.CanvasTexture {
+  if (kind === 'pagi' && cachedCorpChestTex) return cachedCorpChestTex
+  if (kind === 'malam' && cachedJerseyChestTex) return cachedJerseyChestTex
+
+  const c = document.createElement('canvas')
+  c.width = 256
+  c.height = 280
+  const ctx = c.getContext('2d')
+  if (ctx) {
+    if (kind === 'pagi') {
+      // ELOK CORP Navy Long-Sleeve Work Shirt: button placket, dual chest pockets, ELOKCORP logo
+      ctx.fillStyle = '#1A264F'
+      ctx.fillRect(0, 0, c.width, c.height)
+
+      // Subtle center placket + buttons
+      ctx.fillStyle = '#141E40'
+      ctx.fillRect(118, 0, 20, c.height)
+      ctx.fillStyle = '#2B3A6E'
+      for (let y = 44; y <= 244; y += 44) {
+        ctx.beginPath()
+        ctx.arc(128, y, 4.5, 0, Math.PI * 2)
+        ctx.fill()
+      }
+
+      // Left & Right chest flap pockets
+      ctx.strokeStyle = '#2E3F78'
+      ctx.lineWidth = 4
+      ctx.strokeRect(24, 96, 72, 76)
+      ctx.strokeRect(160, 96, 72, 76)
+      ctx.fillStyle = '#223163'
+      ctx.fillRect(24, 96, 72, 22)
+      ctx.fillRect(160, 96, 72, 22)
+
+      // ELOKCORP emblem on right chest (viewer left)
+      ctx.fillStyle = '#E2E8F0'
+      ctx.font = '800 18px Inter, system-ui, sans-serif'
+      ctx.textAlign = 'left'
+      ctx.fillText('ELOKCORP', 24, 72)
+    } else {
+      // JERSEY BASEBALL ELOK: royal blue + crisp white vertical pinstripes & "Elok" script
+      const grad = ctx.createLinearGradient(0, 0, 0, c.height)
+      grad.addColorStop(0, '#1D3FA8')
+      grad.addColorStop(1, '#122975')
+      ctx.fillStyle = grad
+      ctx.fillRect(0, 0, c.width, c.height)
+
+      // Subtle darker vertical jersey texture stripes
+      ctx.fillStyle = 'rgba(255,255,255,0.06)'
+      for (let x = 16; x < c.width; x += 24) {
+        ctx.fillRect(x, 0, 4, c.height)
+      }
+
+      // Signature twin white vertical piping along front button placket
+      ctx.fillStyle = '#F8FAFC'
+      ctx.fillRect(108, 0, 4, c.height)
+      ctx.fillRect(144, 0, 4, c.height)
+      for (let y = 32; y <= 252; y += 38) {
+        ctx.beginPath()
+        ctx.arc(128, y, 4.5, 0, Math.PI * 2)
+        ctx.fill()
+      }
+
+      // Bold slanted white "Elok" baseball wordmark across chest
+      ctx.save()
+      ctx.translate(128, 134)
+      ctx.rotate(-0.11)
+      ctx.fillStyle = '#FFFFFF'
+      ctx.shadowColor = 'rgba(10, 20, 60, 0.55)'
+      ctx.shadowBlur = 8
+      ctx.font = 'italic 900 72px Georgia, serif'
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'middle'
+      ctx.fillText('Elok', 0, 0)
+      ctx.fillRect(-74, 34, 148, 5)
+      ctx.restore()
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(c)
+  tex.colorSpace = THREE.SRGBColorSpace
+  if (kind === 'pagi') cachedCorpChestTex = tex
+  else cachedJerseyChestTex = tex
+  return tex
+}
+
 function createRobloxCharacter(opts: RobloxBuildOpts): THREE.Group {
   const s = opts.scale ?? 1
+  const isFemale = opts.gender === 'P'
   const root = new THREE.Group()
   root.scale.setScalar(s)
 
@@ -732,12 +855,17 @@ function createRobloxCharacter(opts: RobloxBuildOpts): THREE.Group {
     color: opts.hasCap ? 0x661190 : hairHex,
     roughness: 0.6,
   })
+  const hijabMat = new THREE.MeshStandardMaterial({
+    color: opts.hijab ?? 0xe2d4be,
+    roughness: 0.72,
+  })
   const shirtMat = new THREE.MeshStandardMaterial({ color: opts.shirt, roughness: 0.5 })
+  const whiteMansetMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.55 })
   const trimMat = new THREE.MeshStandardMaterial({
     color: opts.trim,
     roughness: 0.35,
     emissive: opts.trim,
-    emissiveIntensity: 0.18,
+    emissiveIntensity: 0.14,
   })
   const pantsMat = new THREE.MeshStandardMaterial({ color: opts.pants, roughness: 0.65 })
   const shoesMat = new THREE.MeshStandardMaterial({ color: opts.shoes, roughness: 0.45 })
@@ -769,47 +897,77 @@ function createRobloxCharacter(opts: RobloxBuildOpts): THREE.Group {
   // Soft-edged blocks give the toy-figure look.
   const block = (w: number, h: number, d: number, r = 0.06) => new RoundedBoxGeometry(w, h, d, 2, r)
 
-  // Legs & Shoes
-  for (const side of [-0.23, 0.23]) {
-    const leg = new THREE.Mesh(block(0.42, 0.86, 0.42), pantsMat)
-    leg.position.set(side, 0.56, 0)
-    leg.castShadow = true
-    root.add(leg)
+  // Lower body: Long flared cream skirt (Rok/Rokcel panjang) for Female; trousers for Male
+  if (isFemale) {
+    const skirt = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.72, 0.96, 20), pantsMat)
+    skirt.position.set(0, 0.58, 0)
+    skirt.scale.set(1.04, 1, 0.78)
+    skirt.castShadow = true
+    root.add(skirt)
+    for (const side of [-0.21, 0.21]) {
+      const shoe = new THREE.Mesh(block(0.38, 0.2, 0.48, 0.07), shoesMat)
+      shoe.position.set(side, 0.1, 0.06)
+      shoe.castShadow = true
+      root.add(shoe)
+    }
+  } else {
+    for (const side of [-0.23, 0.23]) {
+      const leg = new THREE.Mesh(block(0.42, 0.86, 0.42), pantsMat)
+      leg.position.set(side, 0.56, 0)
+      leg.castShadow = true
+      root.add(leg)
 
-    const shoe = new THREE.Mesh(block(0.44, 0.22, 0.54, 0.07), shoesMat)
-    shoe.position.set(side, 0.11, 0.05)
-    shoe.castShadow = true
-    root.add(shoe)
+      const shoe = new THREE.Mesh(block(0.44, 0.22, 0.54, 0.07), shoesMat)
+      shoe.position.set(side, 0.11, 0.05)
+      shoe.castShadow = true
+      root.add(shoe)
+    }
   }
 
-  // Blocky Torso
-  const torso = new THREE.Mesh(block(0.96, 1.06, 0.5, 0.08), shirtMat)
-  torso.position.set(0, 1.5, 0)
+  // Torso (slightly longer tunic silhouette for female Elok Corp / Jersey)
+  const torsoH = isFemale ? 1.12 : 1.06
+  const torso = new THREE.Mesh(block(0.96, torsoH, 0.5, 0.08), shirtMat)
+  torso.position.set(0, isFemale ? 1.48 : 1.5, 0)
   torso.castShadow = true
   root.add(torso)
 
-  // Collar / Emblem Trim (+Z front)
-  const collar = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.15, 0.04), trimMat)
-  collar.position.set(0, 1.88, 0.25)
-  root.add(collar)
+  // Official Elok Corp Navy or Baseball Jersey front chest print
+  if (opts.outfitKey === 'pagi' || opts.outfitKey === 'malam') {
+    const chestPrint = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.9, torsoH - 0.08),
+      new THREE.MeshStandardMaterial({
+        map: createOutfitChestTexture(opts.outfitKey),
+        roughness: 0.55,
+      })
+    )
+    chestPrint.position.set(0, isFemale ? 1.48 : 1.5, 0.254)
+    root.add(chestPrint)
+  } else {
+    const collar = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.15, 0.04), trimMat)
+    collar.position.set(0, 1.88, 0.25)
+    root.add(collar)
+  }
 
-  // Lanyard & ID Card Badge
-  const strapL = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.52, 0.03), lanyardStrapMat)
-  strapL.position.set(-0.1, 1.72, 0.265)
-  strapL.rotation.z = 0.16
-  root.add(strapL)
+  // Lanyard & ID Card Badge (skip obstructing the "Elok" baseball jersey in Kit mode if no name, or hang neatly lower)
+  const showLanyard = Boolean(opts.name || opts.registerHighlight)
+  if (showLanyard) {
+    const strapL = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.48, 0.03), lanyardStrapMat)
+    strapL.position.set(-0.1, 1.72, 0.268)
+    strapL.rotation.z = 0.16
+    root.add(strapL)
 
-  const strapR = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.52, 0.03), lanyardStrapMat)
-  strapR.position.set(0.1, 1.72, 0.265)
-  strapR.rotation.z = -0.16
-  root.add(strapR)
+    const strapR = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.48, 0.03), lanyardStrapMat)
+    strapR.position.set(0.1, 1.72, 0.268)
+    strapR.rotation.z = -0.16
+    root.add(strapR)
 
-  const badge = new THREE.Mesh(
-    opts.name ? new THREE.BoxGeometry(0.32, 0.4, 0.03) : new THREE.BoxGeometry(0.25, 0.3, 0.04),
-    idCardMat
-  )
-  badge.position.set(0, opts.name ? 1.28 : 1.32, 0.275)
-  root.add(badge)
+    const badge = new THREE.Mesh(
+      opts.name ? new THREE.BoxGeometry(0.3, 0.36, 0.03) : new THREE.BoxGeometry(0.24, 0.28, 0.04),
+      idCardMat
+    )
+    badge.position.set(0, isFemale ? 1.2 : 1.26, 0.278)
+    root.add(badge)
+  }
 
   // Backpack / Kit Bag
   if (opts.hasBag) {
@@ -822,32 +980,53 @@ function createRobloxCharacter(opts: RobloxBuildOpts): THREE.Group {
     root.add(bagFlap)
   }
 
-  // Left Arm
-  const leftArm = new THREE.Mesh(block(0.38, 0.94, 0.4), shirtMat)
-  leftArm.position.set(-0.69, 1.48, 0)
-  leftArm.castShadow = true
-  root.add(leftArm)
+  // Arms: short baseball jersey sleeve (with white manset for female, skin forearm for male) vs full long sleeve
+  const buildArmAssembly = (isRight: boolean) => {
+    const g = new THREE.Group()
+    if (opts.shortSleeve) {
+      // Short baseball sleeve on upper arm + white trim band
+      const upper = new THREE.Mesh(block(0.4, 0.46, 0.42), shirtMat)
+      upper.position.set(0, isRight ? -0.22 : 1.7, 0)
+      upper.castShadow = true
+      g.add(upper)
 
-  const leftHand = new THREE.Mesh(block(0.34, 0.22, 0.36, 0.07), skinMat)
-  leftHand.position.set(-0.69, 0.93, 0)
-  root.add(leftHand)
+      const cuff = new THREE.Mesh(new THREE.BoxGeometry(0.41, 0.05, 0.43), trimMat)
+      cuff.position.set(0, isRight ? -0.44 : 1.48, 0)
+      g.add(cuff)
+
+      // Forearm: white manset for female, skin forearm for male
+      const foreMat = isFemale ? whiteMansetMat : skinMat
+      const fore = new THREE.Mesh(block(0.33, 0.46, 0.35), foreMat)
+      fore.position.set(0, isRight ? -0.68 : 1.24, 0)
+      fore.castShadow = true
+      g.add(fore)
+    } else {
+      const fullArm = new THREE.Mesh(block(0.38, 0.94, 0.4), shirtMat)
+      fullArm.position.set(0, isRight ? -0.44 : 1.48, 0)
+      fullArm.castShadow = true
+      g.add(fullArm)
+    }
+
+    const hand = new THREE.Mesh(block(0.32, 0.21, 0.34, 0.07), skinMat)
+    hand.position.set(0, isRight ? -0.99 : 0.93, 0)
+    g.add(hand)
+    return g
+  }
+
+  // Left Arm
+  const leftArmGrp = buildArmAssembly(false)
+  leftArmGrp.position.x = -0.69
+  root.add(leftArmGrp)
 
   // Right Arm pivoted at shoulder
   const rightShoulder = new THREE.Group()
   rightShoulder.position.set(0.69, 1.92, 0)
-  const rightArm = new THREE.Mesh(block(0.38, 0.94, 0.4), shirtMat)
-  rightArm.position.set(0, -0.44, 0)
-  rightArm.castShadow = true
-  rightShoulder.add(rightArm)
-
-  const rightHand = new THREE.Mesh(block(0.34, 0.22, 0.36, 0.07), skinMat)
-  rightHand.position.set(0, -0.99, 0)
-  rightShoulder.add(rightHand)
+  rightShoulder.add(buildArmAssembly(true))
   root.add(rightShoulder)
 
   wavingArms.push({ pivot: rightShoulder, alwaysWave: Boolean(opts.alwaysWave) })
 
-  // Rounded head with a printed face decal, like a classic block avatar.
+  // Rounded head with a printed face decal
   const head = new THREE.Mesh(block(0.72, 0.7, 0.7, 0.16), skinMat)
   head.position.set(0, 2.39, 0)
   head.castShadow = true
@@ -860,22 +1039,48 @@ function createRobloxCharacter(opts: RobloxBuildOpts): THREE.Group {
   face.position.set(0, 2.36, 0.356)
   root.add(face)
 
-  const hairTop = new THREE.Mesh(block(0.78, 0.22, 0.76, 0.08), hairMat)
-  hairTop.position.set(0, 2.78, -0.02)
-  root.add(hairTop)
+  if (isFemale) {
+    // Modest Cream Hijab covering head, neck, shoulders & upper chest ("Jilbab menutup dada")
+    const hijabHood = new THREE.Mesh(block(0.84, 0.8, 0.8, 0.22), hijabMat)
+    hijabHood.position.set(0, 2.43, -0.06)
+    hijabHood.castShadow = true
+    root.add(hijabHood)
 
-  if (opts.hasCap) {
-    const visor = new THREE.Mesh(block(0.68, 0.07, 0.32, 0.03), trimMat)
-    visor.position.set(0, 2.7, 0.44)
-    root.add(visor)
+    // Chin/neck wrap
+    const hijabNeck = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.52, 0.32, 18), hijabMat)
+    hijabNeck.position.set(0, 1.98, 0.04)
+    root.add(hijabNeck)
+
+    // Soft draped front chest cape ("menutup dada")
+    const hijabFrontDrape = new THREE.Mesh(new THREE.ConeGeometry(0.56, 0.62, 16), hijabMat)
+    hijabFrontDrape.rotation.x = Math.PI
+    hijabFrontDrape.scale.set(1.02, 1, 0.52)
+    hijabFrontDrape.position.set(0, 1.72, 0.15)
+    hijabFrontDrape.castShadow = true
+    root.add(hijabFrontDrape)
+
+    // Back drape of hijab
+    const hijabBackDrape = new THREE.Mesh(block(0.82, 0.72, 0.22, 0.09), hijabMat)
+    hijabBackDrape.position.set(0, 1.88, -0.34)
+    root.add(hijabBackDrape)
   } else {
-    const fringe = new THREE.Mesh(block(0.78, 0.16, 0.14, 0.05), hairMat)
-    fringe.position.set(-0.04, 2.66, 0.32)
-    fringe.rotation.z = 0.06
-    root.add(fringe)
-    const back = new THREE.Mesh(block(0.78, 0.42, 0.14, 0.05), hairMat)
-    back.position.set(0, 2.52, -0.34)
-    root.add(back)
+    const hairTop = new THREE.Mesh(block(0.78, 0.22, 0.76, 0.08), hairMat)
+    hairTop.position.set(0, 2.78, -0.02)
+    root.add(hairTop)
+
+    if (opts.hasCap) {
+      const visor = new THREE.Mesh(block(0.68, 0.07, 0.32, 0.03), trimMat)
+      visor.position.set(0, 2.7, 0.44)
+      root.add(visor)
+    } else {
+      const fringe = new THREE.Mesh(block(0.78, 0.16, 0.14, 0.05), hairMat)
+      fringe.position.set(-0.04, 2.66, 0.32)
+      fringe.rotation.z = 0.06
+      root.add(fringe)
+      const back = new THREE.Mesh(block(0.78, 0.42, 0.14, 0.05), hairMat)
+      back.position.set(0, 2.52, -0.34)
+      root.add(back)
+    }
   }
 
   if (opts.name && opts.nameTag) {
@@ -1858,6 +2063,7 @@ function buildGedungScene(group: THREE.Group) {
   if (myName) {
     const meAvatar = createRobloxCharacter({
       ...OUTFIT_THEMES[props.kitOutfit],
+      gender: props.avatarGender,
       scale: 0.9,
       alwaysWave: true,
       name: myName,
@@ -2485,12 +2691,8 @@ function populateBallroomAnchorsAndAvatar(group: THREE.Group) {
         group.add(ring)
 
         const miniAvatar = createRobloxCharacter({
-          shirt: seat.color || 0x10b981,
-          trim: 0xffcb80,
-          pants: 0x1e293b,
-          shoes: 0x111827,
-          hasCap: false,
-          hasBag: false,
+          ...OUTFIT_THEMES[props.kitOutfit],
+          gender: entry?.gender || 'L',
           scale: 0.44,
           alwaysWave: false,
         })
@@ -2534,6 +2736,18 @@ function populateBallroomAnchorsAndAvatar(group: THREE.Group) {
   const myTblNorm = normalizeLabel(props.myTableLabel)
   const mySeatMatch = (props.myTableLabel || '').match(/\b(D0[1-6]|L(?:0[1-9]|10)|R0[1-9]|OP01|P0[1-5]|MC01)\b/i)
   const mySeatCode = mySeatMatch ? mySeatMatch[1]!.toUpperCase() : ''
+  const OFFICIAL_PIN_POSITIONS: Record<string, { x: number; y: number; z: number }> = {
+    P_STAGE: { x: 0, y: 2.35, z: -10.1 },
+    P_MC: { x: -5.5, y: 1.85, z: -8.05 },
+    P_OPR: { x: 3.65, y: 1.85, z: -7.55 },
+    P_KIRI_A: { x: -4.25, y: 1.85, z: -3.4 },
+    P_KIRI_B: { x: -4.25, y: 1.85, z: 2.0 },
+    P_KANAN_A: { x: 4.25, y: 1.85, z: -3.0 },
+    P_KANAN_B: { x: 4.25, y: 1.85, z: 2.0 },
+    P_DEPAN: { x: 0, y: 1.85, z: 6.55 },
+    P_PANITIA: { x: -1.2, y: 1.85, z: 9.65 },
+  }
+
   const rawPins =
     space?.pins && space.pins.length > 0
       ? space.pins
@@ -2546,8 +2760,8 @@ function populateBallroomAnchorsAndAvatar(group: THREE.Group) {
             zone: 'U-Shape Depan',
             table_label: 'U-Shape Depan · D03',
             x: 0,
-            y: 1.9,
-            z: 4.35,
+            y: 1.85,
+            z: 6.55,
           },
           {
             id: 'P_OPR',
@@ -2556,9 +2770,9 @@ function populateBallroomAnchorsAndAvatar(group: THREE.Group) {
             sub: 'OP01 Zidhan · Equalizer ASTON',
             zone: 'Depan Kanan',
             table_label: 'Meja Operator · OP01',
-            x: 2.6,
-            y: 1.9,
-            z: -5.45,
+            x: 3.65,
+            y: 1.85,
+            z: -7.55,
           },
         ]
 
@@ -2566,6 +2780,7 @@ function populateBallroomAnchorsAndAvatar(group: THREE.Group) {
     const tblMatch = tables.find((t) => normalizeLabel(t.table_label) === normalizeLabel(p.table_label))
     const isMine = !mySeatCode && Boolean(myTblNorm && normalizeLabel(p.table_label) === myTblNorm)
     const countTxt = p.sub || (tblMatch?.members?.length ? `${tblMatch.members.length} peserta` : p.zone || 'Area Ballroom')
+    const mapped = space?.layout_type === 'ushape' || !space?.layout_type ? OFFICIAL_PIN_POSITIONS[p.id] : undefined
     return {
       id: p.id,
       code: p.code,
@@ -2575,9 +2790,9 @@ function populateBallroomAnchorsAndAvatar(group: THREE.Group) {
       photoUrl: activePhotoUrl.value,
       isMine,
       isLocked: false,
-      wx: p.x,
-      wy: p.y || 1.9,
-      wz: p.z,
+      wx: mapped ? mapped.x : p.x,
+      wy: mapped ? mapped.y : p.y || 1.9,
+      wz: mapped ? mapped.z : p.z,
     }
   })
 
@@ -2613,6 +2828,7 @@ function populateBallroomAnchorsAndAvatar(group: THREE.Group) {
     const outfit = OUTFIT_THEMES[props.kitOutfit]
     const miniAvatar = createRobloxCharacter({
       ...outfit,
+      gender: props.avatarGender,
       scale: 0.5,
       alwaysWave: true,
     })
@@ -2648,6 +2864,7 @@ function populateBallroomAnchorsAndAvatar(group: THREE.Group) {
     const outfit = OUTFIT_THEMES[props.kitOutfit]
     const miniAvatar = createRobloxCharacter({
       ...outfit,
+      gender: props.avatarGender,
       scale: 0.54,
       alwaysWave: true,
     })
@@ -2681,10 +2898,10 @@ const SEAT_COL_MS = 0x1e7a44   // Marketing & Sales
 const SEAT_COL_OPS = 0xc2571a  // Operational
 const SEAT_COL_STAFF = 0x3f4756 // Panitia, tamu, standby
 
-// Official 32-seat U-Shape 2D/3D Ballroom layout (Sabtu, 2 Januari 2027 · ASTON Jambi)
+// Official 32-seat U-Shape 2D/3D Ballroom layout (Spacious RW=16.8 x RD=22.8, zero chair overlap!)
 const OFFICIAL_USHAPE_32_SEATS: SeatSlot[] = (() => {
   const out: SeatSlot[] = []
-  // D01-D06: Bottom U-Shape bar facing stage (-Z), left to right
+  // D01-D06: Bottom U-Shape bar facing stage (-Z), left to right (spacing 1.20)
   const dMeta: [string, string, number][] = [
     ['D01', 'Gia', SEAT_COL_FHC],
     ['D02', 'Sabirin', SEAT_COL_FHC],
@@ -2694,11 +2911,11 @@ const OFFICIAL_USHAPE_32_SEATS: SeatSlot[] = (() => {
     ['D06', 'Rohima', SEAT_COL_MS],
   ]
   dMeta.forEach(([code, label, color], idx) => {
-    const x = -2.25 + idx * 0.9
-    out.push({ code, label, color, x, z: 4.35, rot: 0, pad: 0.78 })
+    const x = -3.0 + idx * 1.2
+    out.push({ code, label, color, x, z: 6.55, rot: 0, pad: 0.92 })
   })
 
-  // L01-L10: Left wing (L01 bottom -> L10 top near MC01), facing right (+X)
+  // L01-L10: Left wing (L01 bottom -> L10 top near MC01), facing right (+X) (spacing 1.08)
   const lMeta: [string, string, number][] = [
     ['L01', 'Tri', SEAT_COL_FHC],
     ['L02', 'Dea', SEAT_COL_FHC],
@@ -2712,11 +2929,11 @@ const OFFICIAL_USHAPE_32_SEATS: SeatSlot[] = (() => {
     ['L10', 'Padel', SEAT_COL_OPS],
   ]
   lMeta.forEach(([code, label, color], idx) => {
-    const z = 2.45 - idx * 0.74
-    out.push({ code, label, color, x: -3.15, z, rot: -Math.PI / 2, pad: 0.8 })
+    const z = 4.15 - idx * 1.08
+    out.push({ code, label, color, x: -4.25, z, rot: -Math.PI / 2, pad: 0.92 })
   })
 
-  // R01-R09: Right wing (R01 bottom -> R09 top near Operator OP01), facing left (-X)
+  // R01-R09: Right wing (R01 bottom -> R09 top near Operator OP01), facing left (-X) (spacing 1.16)
   const rMeta: [string, string, number][] = [
     ['R01', 'Faridah', SEAT_COL_MS],
     ['R02', 'Melisa', SEAT_COL_MS],
@@ -2729,17 +2946,17 @@ const OFFICIAL_USHAPE_32_SEATS: SeatSlot[] = (() => {
     ['R09', 'Sukirman', SEAT_COL_OPS],
   ]
   rMeta.forEach(([code, label, color], idx) => {
-    const z = 2.45 - idx * 0.78
-    out.push({ code, label, color, x: 3.15, z, rot: Math.PI / 2, pad: 0.8 })
+    const z = 4.15 - idx * 1.16
+    out.push({ code, label, color, x: 4.25, z, rot: Math.PI / 2, pad: 0.92 })
   })
 
-  // MC01: Standby MC front-left near left screen
-  out.push({ code: 'MC01', label: 'Standby MC', color: SEAT_COL_STAFF, x: -3.9, z: -5.45, rot: Math.PI, pad: 0.56 })
+  // MC01: Standby MC front-left near left screen (plenty of clearance from L10)
+  out.push({ code: 'MC01', label: 'Standby MC', color: SEAT_COL_STAFF, x: -5.5, z: -8.05, rot: Math.PI, pad: 0.68 })
 
   // OP01: Meja Operator front-right near Equalizer ASTON (Zidhan)
-  out.push({ code: 'OP01', label: 'Zidhan', color: SEAT_COL_STAFF, x: 2.6, z: -5.45, rot: 0, pad: 0.58 })
+  out.push({ code: 'OP01', label: 'Zidhan', color: SEAT_COL_STAFF, x: 3.65, z: -7.35, rot: 0, pad: 0.68 })
 
-  // P01-P05: Panitia & Tamu back-bottom row facing stage (-Z)
+  // P01-P05: Panitia & Tamu back-bottom row facing stage (-Z) (spacing 1.30)
   ;[
     ['P01', 'Ari'],
     ['P02', 'Adinda'],
@@ -2747,8 +2964,8 @@ const OFFICIAL_USHAPE_32_SEATS: SeatSlot[] = (() => {
     ['P04', 'Tamu 1'],
     ['P05', 'Tamu 2'],
   ].forEach(([code, label], idx) => {
-    const x = -3.3 + idx * 1.1
-    out.push({ code, label, color: SEAT_COL_STAFF, x, z: 6.95, rot: 0, pad: 0.75 })
+    const x = -3.8 + idx * 1.3
+    out.push({ code, label, color: SEAT_COL_STAFF, x, z: 9.65, rot: 0, pad: 0.85 })
   })
 
   return out
@@ -3017,14 +3234,14 @@ function addTwinProjectorScreens(group: THREE.Group, RD: number, WH: number) {
     side: THREE.DoubleSide,
   })
 
-  const SW = 3.6
-  const SH = 2.03
-  const SY = 2.22
-  const SZ = -RD / 2 + 1.05
+  const SW = 4.2
+  const SH = 2.36
+  const SY = 2.45
+  const SZ = -RD / 2 + 1.15
 
   for (const side of [-1, 1]) {
-    const sx = side * 3.85
-    const yaw = -side * 0.22
+    const sx = side * 4.95
+    const yaw = -side * 0.2
     const screen = new THREE.Group()
     screen.position.set(sx, 0, SZ)
     screen.rotation.y = yaw
@@ -3093,28 +3310,28 @@ function addTwinProjectorScreens(group: THREE.Group, RD: number, WH: number) {
     group.add(beam)
   }
 
-  // Stage riser + lectern between the screens, branded backdrop on the wall behind.
+  // Stage riser + lectern (left side) between the twin screens, branded backdrop on the wall behind.
   const riser = new THREE.Mesh(
-    new THREE.BoxGeometry(3.5, 0.22, 1.6),
+    new THREE.BoxGeometry(4.6, 0.26, 1.9),
     new THREE.MeshStandardMaterial({ color: 0x3b1768, roughness: 0.7 })
   )
-  riser.position.set(0, 0.11, -RD / 2 + 1.0)
+  riser.position.set(0, 0.13, -RD / 2 + 1.15)
   riser.receiveShadow = true
   riser.castShadow = true
   group.add(riser)
 
   const riserEdge = new THREE.Mesh(
-    new THREE.BoxGeometry(3.52, 0.03, 0.04),
+    new THREE.BoxGeometry(4.64, 0.04, 0.05),
     new THREE.MeshBasicMaterial({ color: 0xffcb80 })
   )
-  riserEdge.position.set(0, 0.2, -RD / 2 + 1.81)
+  riserEdge.position.set(0, 0.24, -RD / 2 + 2.11)
   group.add(riserEdge)
 
   const lectern = new THREE.Mesh(
     new THREE.BoxGeometry(0.62, 1.12, 0.46),
     new THREE.MeshStandardMaterial({ color: 0x5a3720, roughness: 0.55 })
   )
-  lectern.position.set(1.05, 0.22 + 0.56, -RD / 2 + 1.0)
+  lectern.position.set(-1.55, 0.26 + 0.56, -RD / 2 + 1.15)
   lectern.castShadow = true
   group.add(lectern)
 
@@ -3122,31 +3339,31 @@ function addTwinProjectorScreens(group: THREE.Group, RD: number, WH: number) {
     new THREE.PlaneGeometry(0.5, 0.18),
     new THREE.MeshBasicMaterial({ color: 0xffcb80 })
   )
-  lecternLogo.position.set(1.05, 1.02, -RD / 2 + 1.24)
+  lecternLogo.position.set(-1.55, 1.06, -RD / 2 + 1.39)
   group.add(lecternLogo)
 
   const backdrop = new THREE.Mesh(
-    new THREE.PlaneGeometry(3.2, 0.8),
+    new THREE.PlaneGeometry(3.8, 0.92),
     new THREE.MeshBasicMaterial({
       map: createSignBannerTexture('ELOK 2027', 'ANNUAL MEETING · XPANSION', '#2B0942', '#FFCB80'),
       toneMapped: false,
     })
   )
-  backdrop.position.set(0, 2.75, -RD / 2 + 0.15)
+  backdrop.position.set(0, 3.05, -RD / 2 + 0.16)
   group.add(backdrop)
 }
 
 function buildProceduralBallroom(group: THREE.Group, layout: 'ushape' | 'round' | 'class') {
-  const RW = 12.8
-  const RD = 16.8
-  const WH = 3.9
+  const RW = 16.8
+  const RD = 22.8
+  const WH = 4.4
   const isDay = isLightMode.value
 
   const plinth = new THREE.Mesh(
-    new THREE.BoxGeometry(RW + 0.7, 0.32, RD + 0.7),
+    new THREE.BoxGeometry(RW + 0.8, 0.34, RD + 0.8),
     new THREE.MeshStandardMaterial({ color: 0x1a2235, roughness: 0.85 })
   )
-  plinth.position.y = -0.16
+  plinth.position.y = -0.17
   plinth.receiveShadow = true
   group.add(plinth)
 
@@ -3163,9 +3380,9 @@ function buildProceduralBallroom(group: THREE.Group, layout: 'ushape' | 'round' 
   // Front Walnut Wood Panel Wall (-Z)
   const woodA = new THREE.MeshStandardMaterial({ color: 0x7c4d2b, roughness: 0.62 })
   const woodB = new THREE.MeshStandardMaterial({ color: 0x6c4122, roughness: 0.65 })
-  for (let i = 0; i < 8; i++) {
-    const panel = new THREE.Mesh(new THREE.BoxGeometry(1.58, WH, 0.26), i % 2 === 0 ? woodA : woodB)
-    panel.position.set(-RW / 2 + 0.8 + i * 1.6, WH / 2, -RD / 2)
+  for (let i = 0; i < 10; i++) {
+    const panel = new THREE.Mesh(new THREE.BoxGeometry(1.66, WH, 0.28), i % 2 === 0 ? woodA : woodB)
+    panel.position.set(-RW / 2 + 0.84 + i * 1.68, WH / 2, -RD / 2)
     panel.castShadow = true
     panel.receiveShadow = true
     group.add(panel)
@@ -3181,10 +3398,10 @@ function buildProceduralBallroom(group: THREE.Group, layout: 'ushape' | 'round' 
   // Right Wall (+X): Cream Geometric Acoustic Panels + Lattice Columns + 2 Dark Wood Double Doors
   const creamPanelMat = new THREE.MeshStandardMaterial({ color: 0xc6a782, roughness: 0.65 })
   const latticeMat = new THREE.MeshStandardMaterial({ color: 0xdfd1bc, roughness: 0.55 })
-  for (let j = 0; j < 8; j++) {
-    const isLattice = j === 1 || j === 4 || j === 7
-    const rPanel = new THREE.Mesh(new THREE.BoxGeometry(0.26, WH, 2.08), isLattice ? latticeMat : creamPanelMat)
-    rPanel.position.set(RW / 2, WH / 2, -RD / 2 + 1.05 + j * 2.1)
+  for (let j = 0; j < 10; j++) {
+    const isLattice = j === 1 || j === 5 || j === 8
+    const rPanel = new THREE.Mesh(new THREE.BoxGeometry(0.28, WH, 2.26), isLattice ? latticeMat : creamPanelMat)
+    rPanel.position.set(RW / 2, WH / 2, -RD / 2 + 1.14 + j * 2.28)
     rPanel.castShadow = true
     group.add(rPanel)
   }
@@ -3194,9 +3411,9 @@ function buildProceduralBallroom(group: THREE.Group, layout: 'ushape' | 'round' 
   group.add(rightCove)
 
   const doorWoodMat = new THREE.MeshStandardMaterial({ color: 0x4a2b18, roughness: 0.55 })
-  for (const dz of [-2.2, 3.4]) {
-    const dblDoor = new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.85, 1.85), doorWoodMat)
-    dblDoor.position.set(RW / 2 - 0.14, 1.43, dz)
+  for (const dz of [-3.2, 4.2]) {
+    const dblDoor = new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.95, 2.1), doorWoodMat)
+    dblDoor.position.set(RW / 2 - 0.16, 1.48, dz)
     group.add(dblDoor)
   }
 
@@ -3209,48 +3426,31 @@ function buildProceduralBallroom(group: THREE.Group, layout: 'ushape' | 'round' 
   frontRim.position.set(0, 0.18, RD / 2)
   group.add(frontRim)
 
-  // Stage Platform (PANGGUNG) + Wooden Podium on LEFT side at front (-Z)
-  const stageDeck = new THREE.Mesh(
-    new THREE.BoxGeometry(4.6, 0.24, 1.55),
-    new THREE.MeshStandardMaterial({ color: 0x4c2882, roughness: 0.78 })
-  )
-  stageDeck.position.set(0, 0.12, -6.55)
-  stageDeck.receiveShadow = true
-  group.add(stageDeck)
-
-  const podium = new THREE.Mesh(
-    new THREE.BoxGeometry(0.54, 1.12, 0.42),
-    new THREE.MeshStandardMaterial({ color: 0x5c361c, roughness: 0.62 })
-  )
-  podium.position.set(-1.55, 0.8, -6.3)
-  podium.castShadow = true
-  group.add(podium)
-
   // Standby MC desk (MC01) front-left + Operator desk (OP01) & Equalizer ASTON front-right
   const deskMat = new THREE.MeshStandardMaterial({ color: 0x191c25, roughness: 0.78 })
-  const mcDesk = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.8, 0.6), deskMat)
-  mcDesk.position.set(-3.9, 0.4, -4.9)
+  const mcDesk = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.8, 0.66), deskMat)
+  mcDesk.position.set(-5.5, 0.4, -7.32)
   mcDesk.castShadow = true
   group.add(mcDesk)
 
-  const opDesk = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.8, 0.65), deskMat)
-  opDesk.position.set(2.6, 0.4, -6.02)
+  const opDesk = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.8, 0.7), deskMat)
+  opDesk.position.set(3.65, 0.4, -8.12)
   opDesk.castShadow = true
   group.add(opDesk)
   const laptop = new THREE.Mesh(
-    new THREE.BoxGeometry(0.46, 0.28, 0.03),
+    new THREE.BoxGeometry(0.48, 0.28, 0.03),
     new THREE.MeshBasicMaterial({ color: 0x93c5fd })
   )
-  laptop.position.set(2.6, 0.94, -6.02)
+  laptop.position.set(3.65, 0.94, -8.12)
   laptop.rotation.x = -0.25
   group.add(laptop)
 
   // Equalizer ASTON console right next to Operator on front-right
   const eqRack = new THREE.Mesh(
-    new THREE.BoxGeometry(1.1, 0.95, 0.52),
+    new THREE.BoxGeometry(1.25, 0.95, 0.58),
     new THREE.MeshStandardMaterial({ color: 0x262936, roughness: 0.65 })
   )
-  eqRack.position.set(4.35, 0.48, -6.45)
+  eqRack.position.set(5.75, 0.48, -8.35)
   eqRack.castShadow = true
   group.add(eqRack)
 
@@ -3260,18 +3460,18 @@ function buildProceduralBallroom(group: THREE.Group, layout: 'ushape' | 'round' 
   let seats: SeatSlot[] = []
 
   if (layout === 'ushape') {
-    // Open-top U-Shape (opening faces stage -Z):
-    // Left arm (L01-L10), Right arm (R01-R09), Bottom closing bar (D01-D06), plus Back Panitia & Tamu table (P01-P05)
-    for (let s = 0; s < 4; s++) {
-      const tz = -3.6 + s * 2.05
-      addBanquetTable(group, 1.0, 2.0, -2.18, tz, clothMat, skirtMat)
-      addBanquetTable(group, 1.0, 2.0, 2.18, tz, clothMat, skirtMat)
+    // Spacious Open-top U-Shape (opening faces stage -Z):
+    // Left arm (L01-L10), Right arm (R01-R09), Bottom bar (D01-D06), Back Panitia & Tamu table (P01-P05)
+    for (let s = 0; s < 5; s++) {
+      const tz = -4.95 + s * 2.28
+      addBanquetTable(group, 1.15, 2.26, -3.05, tz, clothMat, skirtMat)
+      addBanquetTable(group, 1.15, 2.26, 3.05, tz, clothMat, skirtMat)
     }
-    for (const bx of [-1.62, 0, 1.62]) {
-      addBanquetTable(group, 1.62, 0.98, bx, 3.45, clothMat, skirtMat)
+    for (const bx of [-2.35, 0, 2.35]) {
+      addBanquetTable(group, 2.34, 1.12, bx, 5.35, clothMat, skirtMat)
     }
     // Panitia & Tamu table behind U-Shape (P01-P05)
-    addBanquetTable(group, 5.5, 0.85, -1.1, 6.12, clothMat, skirtMat)
+    addBanquetTable(group, 6.8, 0.95, -1.2, 8.65, clothMat, skirtMat)
     seats = planUShapeSeats(seatCount)
   } else if (layout === 'round') {
     for (const t of planRoundTables(seatCount)) {
@@ -4057,6 +4257,7 @@ function buildKitScene(group: THREE.Group) {
   const name = props.avatarName.trim()
   const heroAvatar = createRobloxCharacter({
     ...outfit,
+    gender: props.avatarGender,
     scale: 1.05,
     alwaysWave: false,
     registerHighlight: true,
@@ -4634,6 +4835,7 @@ watch(
     props.kitOutfit,
     props.hidePins,
     props.avatarName,
+    props.avatarGender,
     attendanceSignature.value,
     props.venueData?.active_space?.seat_capacity,
     props.venueData?.active_space?.id,

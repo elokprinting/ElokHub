@@ -137,6 +137,8 @@ export interface EventInfo {
   checkout_info: string
   dresscode_day: string
   dresscode_night: string
+  dresscode_sunday?: string
+  dresscode_default_outfit?: 'pagi' | 'malam' | 'minggu'
   yel_yel_lyrics: string
   checkin_enabled: boolean
   active_checkin_session: 'MORNING' | 'NIGHT'
@@ -187,6 +189,7 @@ export interface ParticipantPass {
   id: number
   qr_token: string
   full_name: string
+  gender?: 'L' | 'P'
   participant_type: 'TIM_ELOK' | 'PENDAMPING'
   arrival_slot: 'PAGI' | 'SIANG' | 'SORE'
   division: string

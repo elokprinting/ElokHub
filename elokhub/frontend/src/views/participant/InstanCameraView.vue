@@ -183,11 +183,11 @@ onMounted(async () => {
       </div>
     </div>
 
-    <!-- Center Squircle Viewfinder / Preview -->
-    <div class="max-w-md md:max-w-2xl w-full mx-auto flex flex-col items-center justify-center my-3 space-y-3">
+    <!-- Center Precision 1:1 Viewfinder / Preview -->
+    <div class="max-w-md md:max-w-2xl w-full mx-auto flex flex-col items-center justify-center my-3 space-y-3 px-2">
       <div
         style="--d: 100ms"
-        class="elok-card-in relative w-72 h-72 sm:w-80 sm:h-80 md:w-96 md:h-96 rounded-[48px] overflow-hidden border-2 border-[#AF6CDA]/55 bg-[#171222] shadow-[0_0_55px_rgba(145,28,203,0.3)] flex items-center justify-center"
+        class="elok-card-in relative w-full max-w-[340px] sm:max-w-[384px] aspect-square rounded-[36px] overflow-hidden border-2 border-[#AF6CDA]/60 bg-[#171222] shadow-[0_0_55px_rgba(145,28,203,0.3)] flex items-center justify-center"
       >
         <video
           v-show="!capturedUrl"
@@ -195,7 +195,7 @@ onMounted(async () => {
           autoplay
           playsinline
           muted
-          class="w-full h-full object-cover"
+          class="absolute inset-0 w-full h-full object-cover object-center"
           :class="cam.facingMode.value === 'user' ? '-scale-x-100' : ''"
         ></video>
         <Transition name="elok-tab">
@@ -203,10 +203,26 @@ onMounted(async () => {
             v-if="capturedUrl"
             key="captured-img"
             :src="capturedUrl"
-            class="absolute inset-0 w-full h-full object-cover z-10"
+            class="absolute inset-0 w-full h-full object-cover object-center z-10"
             alt="Preview Instan"
           />
         </Transition>
+
+        <!-- Subtle Precision Framing Guides (3x3 rule-of-thirds + corners while live) -->
+        <div
+          v-if="!capturedUrl && !cam.cameraError.value"
+          aria-hidden="true"
+          class="pointer-events-none absolute inset-0 z-10"
+        >
+          <div class="absolute inset-x-0 top-1/3 h-px bg-white/12"></div>
+          <div class="absolute inset-x-0 top-2/3 h-px bg-white/12"></div>
+          <div class="absolute inset-y-0 left-1/3 w-px bg-white/12"></div>
+          <div class="absolute inset-y-0 left-2/3 w-px bg-white/12"></div>
+          <div class="absolute top-4 left-4 w-5 h-5 border-t-2 border-l-2 border-white/55 rounded-tl-lg"></div>
+          <div class="absolute top-4 right-4 w-5 h-5 border-t-2 border-r-2 border-white/55 rounded-tr-lg"></div>
+          <div class="absolute bottom-4 left-4 w-5 h-5 border-b-2 border-l-2 border-white/55 rounded-bl-lg"></div>
+          <div class="absolute bottom-4 right-4 w-5 h-5 border-b-2 border-r-2 border-white/55 rounded-br-lg"></div>
+        </div>
 
         <!-- Shutter Flash -->
         <div
@@ -269,7 +285,7 @@ onMounted(async () => {
 
       <!-- Caption Input after capture -->
       <Transition name="elok-tab">
-        <div v-if="capturedUrl" class="w-full max-w-xs space-y-2.5 elok-card-in">
+        <div v-if="capturedUrl" class="w-full max-w-[340px] sm:max-w-[384px] space-y-2.5 elok-card-in">
           <input
             v-model="caption"
             maxlength="80"
@@ -300,11 +316,11 @@ onMounted(async () => {
     <!-- Bottom Controls + Horizontal Instagram-Style Tag Strip (No Native Dropdown) -->
     <div style="--d: 180ms" class="elok-card-in max-w-md md:max-w-xl w-full mx-auto flex flex-col items-center space-y-4">
       <Transition name="elok-reveal">
-      <div v-if="!capturedUrl" class="flex items-center justify-center gap-6">
+      <div v-if="!capturedUrl" class="grid grid-cols-3 items-center justify-items-center w-60">
         <button
           @click="cam.timerEnabled.value = !cam.timerEnabled.value"
           class="w-11 h-11 rounded-full flex items-center justify-center transition-colors"
-          :class="cam.timerEnabled.value ? 'bg-[#911CCB] text-white shadow-md' : 'bg-white/10 text-white/80'"
+          :class="cam.timerEnabled.value ? 'bg-[#911CCB] text-white shadow-md' : 'bg-white/10 text-white/80 hover:bg-white/20'"
           title="Timer 3 Detik"
         >
           <PhTimer weight="duotone" class="w-5 h-5" />
@@ -312,7 +328,7 @@ onMounted(async () => {
 
         <button
           @click="handleShutter"
-          class="w-18 h-18 rounded-full p-1 border-4 border-[#AF6CDA] active:scale-90 transition-transform shadow-[0_0_25px_rgba(175,108,218,0.45)]"
+          class="w-[72px] h-[72px] rounded-full p-1.5 border-4 border-[#AF6CDA] active:scale-90 transition-transform shadow-[0_0_25px_rgba(175,108,218,0.45)] flex items-center justify-center"
           title="Ambil Foto Instan"
         >
           <div class="w-full h-full rounded-full bg-white"></div>

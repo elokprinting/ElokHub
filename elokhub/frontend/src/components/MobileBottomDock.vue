@@ -91,16 +91,16 @@ const isActive = (path: string) => {
         <span class="text-[10px] sm:text-[11px] leading-none">Rundown</span>
       </RouterLink>
 
-      <div class="flex justify-center">
-        <div class="relative -mt-3 sm:-mt-4">
+      <div class="flex items-center justify-center">
+        <div class="relative -mt-3 sm:-mt-4 flex items-center justify-center">
           <span aria-hidden="true" class="elok-halo absolute -inset-1 rounded-full elok-purple-grad blur-md"></span>
           <RouterLink
             to="/instan"
             title="Kamera Instan"
             aria-label="Kamera Instan"
-            class="relative w-11 h-11 sm:w-auto sm:h-auto sm:px-4 sm:py-2.5 rounded-full elok-purple-grad text-white shadow-[0_10px_24px_rgba(145,28,203,0.42)] active:scale-95 transition-all duration-300 flex items-center justify-center gap-1.5"
+            class="relative w-12 h-12 sm:w-auto sm:h-auto sm:px-4 sm:py-2.5 rounded-full elok-purple-grad text-white shadow-[0_10px_24px_rgba(145,28,203,0.42)] active:scale-95 transition-transform duration-200 flex items-center justify-center sm:gap-1.5 leading-none"
           >
-            <PhAperture :size="21" weight="duotone" class="elok-float" />
+            <PhAperture :size="22" weight="duotone" class="block shrink-0" />
             <span class="hidden sm:inline text-xs font-extrabold tracking-wide">Instan</span>
           </RouterLink>
         </div>

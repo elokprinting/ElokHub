@@ -145,7 +145,7 @@ func (h *Handler) GetAdminDashboard(c *fiber.Ctx) error {
 
 func (h *Handler) AdminListParticipants(c *fiber.Ctx) error {
 	rows, err := h.DB.Query(`
-		SELECT p.id, p.qr_token, p.full_name, p.participant_type, p.arrival_slot, p.division, p.role_title,
+		SELECT p.id, p.qr_token, p.full_name, COALESCE(p.gender, 'L'), p.participant_type, p.arrival_slot, p.division, p.role_title,
 		       p.committee_notes, p.table_label, p.hall_name, p.hall_floor, p.room_number, p.room_floor,
 		       p.room_notes, p.children_count, p.is_staying, p.device_bound_at,
 		       COALESCE((SELECT checked_in_at FROM attendances a WHERE a.participant_id=p.id AND a.session_code='MORNING'), '') AS m_at,
@@ -163,13 +163,17 @@ func (h *Handler) AdminListParticipants(c *fiber.Ctx) error {
 		var p models.Participant
 		var isStay int
 		var boundAt, mAt, nAt, aAt string
-		if err := rows.Scan(&p.ID, &p.QRToken, &p.FullName, &p.ParticipantType, &p.ArrivalSlot, &p.Division, &p.RoleTitle,
+		if err := rows.Scan(&p.ID, &p.QRToken, &p.FullName, &p.Gender, &p.ParticipantType, &p.ArrivalSlot, &p.Division, &p.RoleTitle,
 			&p.CommitteeNotes, &p.TableLabel, &p.HallName, &p.HallFloor, &p.RoomNumber, &p.RoomFloor,
 			&p.RoomNotes, &p.ChildrenCount, &isStay, &boundAt, &mAt, &nAt, &aAt); err == nil {
+			if p.Gender != "P" {
+				p.Gender = "L"
+			}
 			list = append(list, fiber.Map{
 				"id":                 p.ID,
 				"qr_token":           p.QRToken,
 				"full_name":          p.FullName,
+				"gender":             p.Gender,
 				"participant_type":   p.ParticipantType,
 				"arrival_slot":       p.ArrivalSlot,
 				"division":           p.Division,
@@ -206,6 +210,9 @@ func (h *Handler) AdminCreateParticipant(c *fiber.Ctx) error {
 	if body.FullName == "" {
 		return errJSON(c, fiber.StatusBadRequest, "nama lengkap wajib diisi")
 	}
+	if body.Gender != "P" {
+		body.Gender = "L"
+	}
 	if body.ParticipantType == "" {
 		body.ParticipantType = "TIM_ELOK"
 	}
@@ -226,9 +233,9 @@ func (h *Handler) AdminCreateParticipant(c *fiber.Ctx) error {
 	}
 
 	res, err := h.DB.Exec(`
-		INSERT INTO participants (qr_token, full_name, participant_type, arrival_slot, division, role_title, committee_notes, table_label, hall_name, hall_floor, room_number, room_floor, room_notes, children_count, is_staying)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		tok, body.FullName, body.ParticipantType, body.ArrivalSlot, body.Division, body.RoleTitle,
+		INSERT INTO participants (qr_token, full_name, gender, participant_type, arrival_slot, division, role_title, committee_notes, table_label, hall_name, hall_floor, room_number, room_floor, room_notes, children_count, is_staying)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		tok, body.FullName, body.Gender, body.ParticipantType, body.ArrivalSlot, body.Division, body.RoleTitle,
 		body.CommitteeNotes, body.TableLabel, body.HallName, body.HallFloor, body.RoomNumber, body.RoomFloor, body.RoomNotes, body.ChildrenCount, stayInt,
 	)
 	if err != nil {
@@ -252,6 +259,9 @@ func (h *Handler) AdminUpdateParticipant(c *fiber.Ctx) error {
 	if err := c.BodyParser(&body); err != nil {
 		return errJSON(c, fiber.StatusBadRequest, "format data tidak valid")
 	}
+	if body.Gender != "P" {
+		body.Gender = "L"
+	}
 	stayInt := 0
 	if body.IsStaying {
 		stayInt = 1
@@ -259,11 +269,11 @@ func (h *Handler) AdminUpdateParticipant(c *fiber.Ctx) error {
 
 	_, err := h.DB.Exec(`
 		UPDATE participants
-		SET full_name = ?, participant_type = ?, arrival_slot = ?, division = ?, role_title = ?, committee_notes = ?,
+		SET full_name = ?, gender = ?, participant_type = ?, arrival_slot = ?, division = ?, role_title = ?, committee_notes = ?,
 		    table_label = ?, hall_name = ?, hall_floor = ?, room_number = ?, room_floor = ?, room_notes = ?,
 		    children_count = ?, is_staying = ?, updated_at = ?
 		WHERE id = ?`,
-		strings.TrimSpace(body.FullName), body.ParticipantType, body.ArrivalSlot, body.Division, body.RoleTitle, body.CommitteeNotes,
+		strings.TrimSpace(body.FullName), body.Gender, body.ParticipantType, body.ArrivalSlot, body.Division, body.RoleTitle, body.CommitteeNotes,
 		body.TableLabel, body.HallName, body.HallFloor, body.RoomNumber, body.RoomFloor, body.RoomNotes,
 		body.ChildrenCount, stayInt, nowWIBString(), id,
 	)
@@ -913,6 +923,8 @@ func (h *Handler) AdminUpdateSettings(c *fiber.Ctx) error {
 		"checkout_info":                  true,
 		"dresscode_day":                  true,
 		"dresscode_night":                true,
+		"dresscode_sunday":               true,
+		"dresscode_default_outfit":       true,
 		"yel_yel_lyrics":                 true,
 		"checkin_enabled":                true,
 		"active_checkin_session":         true,

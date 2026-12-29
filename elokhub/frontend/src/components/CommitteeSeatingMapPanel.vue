@@ -81,6 +81,7 @@ const mappedSeats = computed<MappedSeatRecord[]>(() => {
       seatCode: code,
       fullName: p.full_name,
       division: p.division,
+      gender: p.gender === 'P' ? 'P' : 'L',
       checkedIn,
       participantId: p.id,
       visible: divMatches && statusMatches,
@@ -211,6 +212,7 @@ async function toggleSelectedAttendance() {
         mode="ballroom"
         :floor="2"
         :embedded="true"
+        :kit-outfit="sessionMode === 'NIGHT' ? 'malam' : 'pagi'"
         :attendance-overlay="attendanceOverlay"
         :selected-pin-id="selectedPinId"
         :theme="panitiaTheme.theme.value"

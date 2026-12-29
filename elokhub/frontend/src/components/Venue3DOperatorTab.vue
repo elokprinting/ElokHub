@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { ref, computed, watch, defineAsyncComponent, onMounted, nextTick } from 'vue'
 import { useAdminStore } from '../stores/admin'
+import { usePanitiaTheme } from '../composables/useTheme'
 import { confirmAction } from '../composables/useConfirmDialog'
 const CommitteeSeatingMapPanel = defineAsyncComponent(() => import('./CommitteeSeatingMapPanel.vue'))
+const KestrelWorld3D = defineAsyncComponent(() => import('./KestrelWorld3D.vue'))
 import type { VenueKitItem, VenueKitPart, VenuePin, VenueSpace } from '../types/elok'
 import {
   PhBagSimple,
@@ -22,9 +24,49 @@ const emit = defineEmits<{
 }>()
 
 const adminStore = useAdminStore()
+const panitiaTheme = usePanitiaTheme()
 
 const showForm = ref(false)
 const showLiveAttendance3D = ref(true)
+const showDresscodePanel = ref(false)
+const previewGender = ref<'L' | 'P'>('P')
+const savingDresscode = ref(false)
+const dresscodeForm = ref({
+  dresscode_default_outfit: 'pagi' as 'pagi' | 'malam' | 'minggu',
+  dresscode_day:
+    'Kemeja Elok Corp Navy lengan panjang + bawahan krem (Perempuan: jilbab krem menutup dada & rok/rokcel panjang krem)',
+  dresscode_night:
+    'Jersey Baseball Elok + celana/rok panjang krem (Perempuan: manset lengan putih & jilbab krem menutup dada)',
+  dresscode_sunday: 'Kasual santai & sepatu nyaman',
+})
+
+function syncDresscodeFromSettings() {
+  const s = adminStore.dashboard?.settings || {}
+  const def = s.dresscode_default_outfit
+  if (def === 'pagi' || def === 'malam' || def === 'minggu') {
+    dresscodeForm.value.dresscode_default_outfit = def
+  }
+  if (s.dresscode_day) dresscodeForm.value.dresscode_day = s.dresscode_day
+  if (s.dresscode_night) dresscodeForm.value.dresscode_night = s.dresscode_night
+  if (s.dresscode_sunday) dresscodeForm.value.dresscode_sunday = s.dresscode_sunday
+}
+
+async function saveDresscodeSettings() {
+  savingDresscode.value = true
+  try {
+    await adminStore.updateSettings({
+      dresscode_default_outfit: dresscodeForm.value.dresscode_default_outfit,
+      dresscode_day: dresscodeForm.value.dresscode_day,
+      dresscode_night: dresscodeForm.value.dresscode_night,
+      dresscode_sunday: dresscodeForm.value.dresscode_sunday,
+    })
+    emit('notify', 'Pengaturan Dresscode & Starting Kit disimpan dan disiarkan ke peserta!')
+  } catch (err: any) {
+    emit('notify', err?.message || 'Gagal menyimpan pengaturan dresscode', true)
+  } finally {
+    savingDresscode.value = false
+  }
+}
 const savingSpace = ref(false)
 const uploadingModel = ref(false)
 const uploadingPhoto = ref(false)
@@ -90,9 +132,9 @@ const selectedPin = computed(() => {
   return form.value.pins[selectedPinIdx.value]
 })
 
-// Coordinate bounds matching the 3D Ballroom room (RW=12.8, RD=16.8)
-const WORLD_X_HALF = 6.4
-const WORLD_Z_HALF = 8.4
+// Coordinate bounds matching the spacious 3D Ballroom room (RW=16.8, RD=22.8)
+const WORLD_X_HALF = 8.4
+const WORLD_Z_HALF = 11.4
 
 function drawFloorEditor() {
   const canvas = pinCanvasRef.value
@@ -424,7 +466,9 @@ onMounted(async () => {
   await Promise.all([
     adminStore.fetchVenueSpaces(),
     adminStore.participants.length ? Promise.resolve() : adminStore.fetchParticipants(),
+    adminStore.dashboard ? Promise.resolve() : adminStore.fetchDashboard(),
   ])
+  syncDresscodeFromSettings()
 })
 </script>
 
@@ -458,6 +502,135 @@ onMounted(async () => {
         height-class="h-[420px] sm:h-[480px]"
         @notify="(msg, isErr) => emit('notify', msg, isErr)"
       />
+    </div>
+
+    <!-- Pengaturan Dresscode & Avatar Starting Kit (Khusus Panitia) -->
+    <div class="bg-white rounded-2xl border border-[#DCDFF2] p-4 space-y-3 shadow-xs">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="font-extrabold text-sm flex items-center gap-2">
+          <span class="w-8 h-8 rounded-xl bg-[#F3E8FF] text-[#661190] flex items-center justify-center shrink-0">
+            <PhBagSimple weight="duotone" class="w-4 h-4" />
+          </span>
+          <div>
+            <div>Pengaturan Dresscode &amp; Starting Kit 3D</div>
+            <div class="text-[10px] font-semibold text-[#6B5B7B]">
+              Atur outfit aktif (Elok Corp Pagi–Sore / Jersey Malam) &amp; pratinjau avatar Laki-Laki / Perempuan
+            </div>
+          </div>
+        </div>
+        <button
+          type="button"
+          class="px-3 py-1.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2] font-bold text-[11px]"
+          @click="showDresscodePanel = !showDresscodePanel"
+        >
+          {{ showDresscodePanel ? 'Tutup Pengaturan' : 'Atur Outfit & Kit' }}
+        </button>
+      </div>
+
+      <div v-if="showDresscodePanel" class="grid grid-cols-1 lg:grid-cols-12 gap-4 pt-1">
+        <!-- Live 3D Avatar Preview (Male / Female + Outfit Switcher) -->
+        <div class="lg:col-span-5 space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <div class="inline-flex rounded-lg border border-[#DCDFF2] bg-[#F4F2FA] p-0.5 text-[10px] font-bold">
+              <button
+                type="button"
+                class="px-2.5 py-1 rounded-md"
+                :class="previewGender === 'L' ? 'bg-[#661190] text-white' : 'text-[#6B5B7B]'"
+                @click="previewGender = 'L'"
+              >
+                Avatar Laki-Laki
+              </button>
+              <button
+                type="button"
+                class="px-2.5 py-1 rounded-md"
+                :class="previewGender === 'P' ? 'bg-[#661190] text-white' : 'text-[#6B5B7B]'"
+                @click="previewGender = 'P'"
+              >
+                Avatar Perempuan
+              </button>
+            </div>
+            <span class="text-[10px] font-bold text-[#6B5B7B] uppercase">
+              {{ dresscodeForm.dresscode_default_outfit === 'pagi' ? 'Elok Corp' : dresscodeForm.dresscode_default_outfit === 'malam' ? 'Jersey Malam' : 'Minggu' }}
+            </span>
+          </div>
+
+          <div class="relative h-[280px] rounded-xl overflow-hidden border border-[#DCDFF2]">
+            <KestrelWorld3D
+              mode="kit"
+              :embedded="true"
+              :kit-outfit="dresscodeForm.dresscode_default_outfit"
+              :avatar-gender="previewGender"
+              :avatar-name="previewGender === 'P' ? 'Peserta Putri' : 'Peserta Putra'"
+              :theme="panitiaTheme.theme.value"
+            />
+          </div>
+        </div>
+
+        <!-- Settings Form -->
+        <div class="lg:col-span-7 space-y-2.5">
+          <div>
+            <label class="block font-bold text-[#6B5B7B] mb-1">Outfit Aktif Default Peserta</label>
+            <div class="grid grid-cols-3 gap-1.5">
+              <button
+                v-for="opt in ([
+                  { id: 'pagi', label: 'Elok Corp (Pagi–Sore)' },
+                  { id: 'malam', label: 'Jersey (Malam)' },
+                  { id: 'minggu', label: 'Kasual (Minggu)' },
+                ] as const)"
+                :key="opt.id"
+                type="button"
+                class="py-2 px-2 rounded-xl border text-[11px] font-extrabold transition-all"
+                :class="
+                  dresscodeForm.dresscode_default_outfit === opt.id
+                    ? 'elok-purple-grad text-white border-transparent shadow-xs'
+                    : 'bg-[#F4F2FA] text-[#2B0942] border-[#DCDFF2]'
+                "
+                @click="dresscodeForm.dresscode_default_outfit = opt.id"
+              >
+                {{ opt.label }}
+              </button>
+            </div>
+          </div>
+
+          <div>
+            <label class="block font-bold text-[#6B5B7B] mb-1">Keterangan Dresscode Pagi–Sore (Elok Corp)</label>
+            <textarea
+              v-model="dresscodeForm.dresscode_day"
+              rows="2"
+              class="w-full p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]"
+            ></textarea>
+          </div>
+
+          <div>
+            <label class="block font-bold text-[#6B5B7B] mb-1">Keterangan Dresscode Malam (Jersey Baseball Elok)</label>
+            <textarea
+              v-model="dresscodeForm.dresscode_night"
+              rows="2"
+              class="w-full p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]"
+            ></textarea>
+          </div>
+
+          <div>
+            <label class="block font-bold text-[#6B5B7B] mb-1">Keterangan Dresscode Minggu</label>
+            <input
+              v-model="dresscodeForm.dresscode_sunday"
+              type="text"
+              class="w-full p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2]"
+            />
+          </div>
+
+          <div class="flex justify-end pt-1">
+            <button
+              type="button"
+              :disabled="savingDresscode"
+              class="px-4 py-2 rounded-xl elok-purple-grad text-white font-extrabold disabled:opacity-60"
+              @click="saveDresscodeSettings"
+            >
+              {{ savingDresscode ? 'Menyimpan...' : 'Simpan & Siarkan Dresscode' }}
+            </button>
+          </div>
+        </div>
+      </div>
     </div>
 
     <!-- Daftar Ruang 3D -->

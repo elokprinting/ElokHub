@@ -1252,6 +1252,67 @@ textarea:focus {
   background: rgba(148, 163, 184, 0.42);
 }
 
+/* Interactive hover, pointer, and tactile click feedback for ALL committee controls */
+.panitia-studio button:not(:disabled),
+.panitia-studio a[href],
+.panitia-studio select:not(:disabled),
+.panitia-studio [role="button"]:not([aria-disabled="true"]),
+.panitia-studio label:has(input[type="file"]),
+.panitia-studio label:has(input[type="checkbox"]),
+.panitia-studio label:has(input[type="radio"]) {
+  cursor: pointer;
+  transition:
+    transform 140ms cubic-bezier(0.22, 1, 0.36, 1),
+    filter 140ms ease,
+    box-shadow 150ms ease,
+    background-color 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease;
+}
+
+.panitia-studio button:disabled,
+.panitia-studio select:disabled {
+  cursor: not-allowed;
+}
+
+@media (hover: hover) {
+  .panitia-studio button:not(:disabled):hover,
+  .panitia-studio a[href]:hover,
+  .panitia-studio [role="button"]:not([aria-disabled="true"]):hover,
+  .panitia-studio label:has(input[type="file"]):hover {
+    transform: translateY(-1px);
+  }
+
+  .panitia-studio.panitia-dark button:not(:disabled):hover,
+  .panitia-studio.panitia-dark a[href]:hover,
+  .panitia-studio.panitia-dark label:has(input[type="file"]):hover {
+    filter: brightness(1.12);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35), inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+  }
+
+  .panitia-studio.panitia-light button:not(:disabled):hover,
+  .panitia-studio.panitia-light a[href]:hover,
+  .panitia-studio.panitia-light label:has(input[type="file"]):hover {
+    filter: brightness(0.96);
+    box-shadow: 0 4px 10px rgba(17, 19, 24, 0.1), inset 0 0 0 1px rgba(17, 19, 24, 0.12);
+  }
+}
+
+.panitia-studio button:not(:disabled):active,
+.panitia-studio a[href]:active,
+.panitia-studio [role="button"]:not([aria-disabled="true"]):active,
+.panitia-studio label:has(input[type="file"]):active {
+  transform: translateY(0) scale(0.965);
+  filter: brightness(0.95);
+}
+
+.panitia-studio button:focus-visible,
+.panitia-studio a[href]:focus-visible,
+.panitia-studio select:focus-visible {
+  outline: 2px solid rgba(161, 161, 170, 0.72);
+  outline-offset: 2px;
+}
+
 /* =============================================================================
    MODE RINGAN (OLD / BUDGET PHONES): ZERO BACKDROP BLUR & MINIMAL ANIMATION
    ============================================================================= */

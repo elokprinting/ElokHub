@@ -80,6 +80,8 @@ func (h *Handler) GetEventInfo(c *fiber.Ctx) error {
 		"checkout_info":                  settings["checkout_info"],
 		"dresscode_day":                  settings["dresscode_day"],
 		"dresscode_night":                settings["dresscode_night"],
+		"dresscode_sunday":               settings["dresscode_sunday"],
+		"dresscode_default_outfit":       settings["dresscode_default_outfit"],
 		"yel_yel_lyrics":                 settings["yel_yel_lyrics"],
 		"checkin_enabled":                settings["checkin_enabled"] != "false",
 		"active_checkin_session":         settings["active_checkin_session"],
@@ -347,11 +349,11 @@ func (h *Handler) buildPassPayload(qrToken string, settings map[string]string) (
 	var p models.Participant
 	var isStay int
 	err := h.DB.QueryRow(`
-		SELECT id, qr_token, full_name, participant_type, arrival_slot, division, role_title, committee_notes,
+		SELECT id, qr_token, full_name, COALESCE(gender, 'L'), participant_type, arrival_slot, division, role_title, committee_notes,
 		       table_label, hall_name, hall_floor, room_number, room_floor, room_notes, children_count, is_staying
 		FROM participants
 		WHERE qr_token = ?`, qrToken).Scan(
-		&p.ID, &p.QRToken, &p.FullName, &p.ParticipantType, &p.ArrivalSlot, &p.Division, &p.RoleTitle, &p.CommitteeNotes,
+		&p.ID, &p.QRToken, &p.FullName, &p.Gender, &p.ParticipantType, &p.ArrivalSlot, &p.Division, &p.RoleTitle, &p.CommitteeNotes,
 		&p.TableLabel, &p.HallName, &p.HallFloor, &p.RoomNumber, &p.RoomFloor, &p.RoomNotes, &p.ChildrenCount, &isStay,
 	)
 	if err != nil {
@@ -375,6 +377,7 @@ func (h *Handler) buildPassPayload(qrToken string, settings map[string]string) (
 		"id":                       p.ID,
 		"qr_token":                 p.QRToken,
 		"full_name":                p.FullName,
+		"gender":                   p.Gender,
 		"participant_type":         p.ParticipantType,
 		"arrival_slot":             p.ArrivalSlot,
 		"division":                 p.Division,

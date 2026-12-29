@@ -10,6 +10,7 @@ type Participant struct {
 	ID              int64  `json:"id"`
 	QRToken         string `json:"qr_token,omitempty"`
 	FullName        string `json:"full_name"`
+	Gender          string `json:"gender"`           // "L" | "P"
 	ParticipantType string `json:"participant_type"` // "TIM_ELOK" | "PENDAMPING"
 	ArrivalSlot     string `json:"arrival_slot"`     // "PAGI" | "SIANG" | "SORE"
 	Division        string `json:"division"`
