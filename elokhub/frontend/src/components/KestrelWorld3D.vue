@@ -11,10 +11,19 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { useTheme, type ElokTheme } from '../composables/useTheme'
 import type { PublicVenue3DPayload, VenueHotelRoom, VenueKitPart } from '../types/elok'
-import { PhLockKey, PhStar, PhCube } from '@phosphor-icons/vue'
+import { PhLockKey, PhStar, PhCube, PhCheckCircle } from '@phosphor-icons/vue'
 
 export type KestrelMode = 'gedung' | 'parkir' | 'makan' | 'ballroom' | 'kamar' | 'kit'
 export type KitOutfitKey = 'pagi' | 'malam' | 'minggu'
+
+export interface SeatAttendanceEntry {
+  seatCode: string
+  fullName: string
+  division?: string
+  checkedIn: boolean
+  participantId?: number
+  visible?: boolean
+}
 
 export interface ProjectedPin {
   id: string
@@ -25,6 +34,8 @@ export interface ProjectedPin {
   photoUrl: string
   isMine: boolean
   isLocked: boolean
+  isAttended?: boolean
+  isAbsent?: boolean
   screenX: number
   screenY: number
   visible: boolean
@@ -51,6 +62,10 @@ const props = withDefaults(
     theme?: ElokTheme
     /** Logged-in participant's name; shows their personal avatar (Gedung entrance + Kit). */
     avatarName?: string
+    /** Embed inside a sized parent container instead of fixed full-viewport. */
+    embedded?: boolean
+    /** Committee-only live attendance overlay on Ballroom seats (kept unset for regular participants). */
+    attendanceOverlay?: SeatAttendanceEntry[] | null
   }>(),
   {
     floor: 2,
@@ -67,6 +82,8 @@ const props = withDefaults(
     hidePins: false,
     theme: undefined,
     avatarName: '',
+    embedded: false,
+    attendanceOverlay: null,
   }
 )
 
@@ -364,6 +381,8 @@ interface WorldAnchor {
   photoUrl: string
   isMine: boolean
   isLocked: boolean
+  isAttended?: boolean
+  isAbsent?: boolean
   wx: number
   wy: number
   wz: number
@@ -2424,6 +2443,92 @@ function buildMakanScene(group: THREE.Group) {
 }
 
 function populateBallroomAnchorsAndAvatar(group: THREE.Group) {
+  // COMMITTEE-ONLY LIVE ATTENDANCE OVERLAY:
+  // Renders seated/standing avatars + green attended pins on every checked-in seat
+  // while regular participants (who never pass attendanceOverlay) keep only their own 1 avatar.
+  if (props.attendanceOverlay) {
+    const byCode = new Map<string, SeatAttendanceEntry>()
+    for (const entry of props.attendanceOverlay) {
+      const k = (entry.seatCode || '').trim().toUpperCase()
+      if (k) byCode.set(k, entry)
+    }
+
+    const attendedRingMat = new THREE.MeshStandardMaterial({
+      color: 0x10b981,
+      emissive: 0x10b981,
+      emissiveIntensity: 0.72,
+      roughness: 0.28,
+    })
+    const absentRingMat = new THREE.MeshStandardMaterial({
+      color: 0x64748b,
+      emissive: 0x334155,
+      emissiveIntensity: 0.18,
+      roughness: 0.65,
+      transparent: true,
+      opacity: 0.5,
+    })
+    const ringGeo = new THREE.CylinderGeometry(0.46, 0.54, 0.055, 20)
+
+    activeAnchors = []
+    OFFICIAL_USHAPE_32_SEATS.forEach((seat, idx) => {
+      const code = (seat.code || `S${idx + 1}`).toUpperCase()
+      const entry = byCode.get(code)
+      const isAttended = Boolean(entry?.checkedIn)
+      const isAssigned = Boolean(entry)
+      const showPin = entry ? entry.visible !== false : true
+      const displayName = entry?.fullName || seat.label || code
+      const shortName = displayName.split(/\s+/)[0] || code
+
+      if (isAttended) {
+        const ring = new THREE.Mesh(ringGeo, attendedRingMat)
+        ring.position.set(seat.x, 0.045, seat.z)
+        group.add(ring)
+
+        const miniAvatar = createRobloxCharacter({
+          shirt: seat.color || 0x10b981,
+          trim: 0xffcb80,
+          pants: 0x1e293b,
+          shoes: 0x111827,
+          hasCap: false,
+          hasBag: false,
+          scale: 0.44,
+          alwaysWave: false,
+        })
+        miniAvatar.position.set(seat.x, 0.07, seat.z)
+        miniAvatar.rotation.y = seat.rot + Math.PI
+        group.add(miniAvatar)
+        bobbingAvatars.push({ group: miniAvatar, baseY: 0.07, phase: idx * 0.45 })
+      } else if (isAssigned) {
+        const ring = new THREE.Mesh(ringGeo, absentRingMat)
+        ring.position.set(seat.x, 0.04, seat.z)
+        group.add(ring)
+      }
+
+      if (showPin) {
+        activeAnchors.push({
+          id: `SEAT_${code}`,
+          code: isAttended ? `${code} · ${shortName}` : code,
+          title: `${code} · ${displayName}`,
+          sub: isAttended
+            ? `Sudah Absen · ${entry?.division || 'Hadir'}`
+            : isAssigned
+              ? `Belum Absen · ${entry?.division || 'Peserta'}`
+              : 'Standby / Tamu',
+          tag: isAttended ? 'HADIR' : isAssigned ? 'BELUM ABSEN' : 'STANDBY',
+          photoUrl: '',
+          isMine: false,
+          isLocked: false,
+          isAttended,
+          isAbsent: !isAttended,
+          wx: seat.x,
+          wy: isAttended ? 1.52 : 1.08,
+          wz: seat.z,
+        })
+      }
+    })
+    return
+  }
+
   const space = props.venueData?.active_space
   const tables = props.venueData?.seating_tables || []
   const myTblNorm = normalizeLabel(props.myTableLabel)
@@ -4513,6 +4618,13 @@ watch(
   (_next, prev) => startSceneTransition('dive', prev)
 )
 
+const attendanceSignature = computed(() => {
+  if (!props.attendanceOverlay) return ''
+  return props.attendanceOverlay
+    .map((e) => `${e.seatCode}:${e.checkedIn ? 1 : 0}:${e.visible === false ? 0 : 1}`)
+    .join('|')
+})
+
 watch(
   () => [
     props.floor,
@@ -4522,6 +4634,7 @@ watch(
     props.kitOutfit,
     props.hidePins,
     props.avatarName,
+    attendanceSignature.value,
     props.venueData?.active_space?.seat_capacity,
     props.venueData?.active_space?.id,
     props.venueData?.active_space?.updated_at,
@@ -4564,6 +4677,7 @@ watch(
 )
 
 let reducedMotionQuery: MediaQueryList | null = null
+let containerResizeObserver: ResizeObserver | null = null
 
 function onReducedMotionChange(e: MediaQueryListEvent) {
   prefersReducedMotion.value = e.matches
@@ -4657,6 +4771,10 @@ onMounted(() => {
   if (props.selectedPinId) focusAnchorIfSelected(props.selectedPinId)
 
   window.addEventListener('resize', handleResize)
+  if (typeof ResizeObserver !== 'undefined' && containerRef.value) {
+    containerResizeObserver = new ResizeObserver(() => handleResize())
+    containerResizeObserver.observe(containerRef.value)
+  }
   reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
   prefersReducedMotion.value = reducedMotionQuery.matches
   reducedMotionQuery.addEventListener('change', onReducedMotionChange)
@@ -4668,6 +4786,8 @@ onBeforeUnmount(() => {
   cancelAnimationFrame(rafId)
   rafId = 0
   window.removeEventListener('resize', handleResize)
+  containerResizeObserver?.disconnect()
+  containerResizeObserver = null
   reducedMotionQuery?.removeEventListener('change', onReducedMotionChange)
   document.removeEventListener('visibilitychange', onVisibilityChange)
   glbLoadToken++
@@ -4685,8 +4805,11 @@ onBeforeUnmount(() => {
 <template>
   <div
     ref="containerRef"
-    class="fixed inset-0 overflow-hidden select-none transition-colors duration-500"
-    :class="isLightMode ? 'kestrel-sky-light' : 'kestrel-sky-bg'"
+    class="overflow-hidden select-none transition-colors duration-500"
+    :class="[
+      embedded ? 'absolute inset-0' : 'fixed inset-0',
+      isLightMode ? 'kestrel-sky-light' : 'kestrel-sky-bg',
+    ]"
   >
     <!-- Ambient Atmospheric Glow Backdrop -->
     <div
@@ -4738,8 +4861,11 @@ onBeforeUnmount(() => {
     <!-- 3D Projected Pins Layer (Outer div handles 3D screen translation; inner button scales in-place with zero teleport!) -->
     <div
       v-if="!hidePins"
-      class="fixed inset-0 pointer-events-none z-10 overflow-hidden transition-opacity duration-300"
-      :class="pinsShown ? 'opacity-100' : 'opacity-0'"
+      class="pointer-events-none z-10 overflow-hidden transition-opacity duration-300"
+      :class="[
+        embedded ? 'absolute inset-0' : 'fixed inset-0',
+        pinsShown ? 'opacity-100' : 'opacity-0',
+      ]"
       :inert="!pinsShown"
     >
       <template v-for="pin in projectedPins" :key="pin.id">
@@ -4752,23 +4878,33 @@ onBeforeUnmount(() => {
         >
           <button
             type="button"
-            class="pointer-events-auto px-2.5 py-1 rounded-full text-[11px] font-extrabold tracking-wide whitespace-nowrap flex items-center gap-1.5 transition-transform duration-150 hover:scale-110 active:scale-95 shadow-xl cursor-pointer"
-            :class="
+            class="pointer-events-auto rounded-full font-extrabold tracking-wide whitespace-nowrap flex items-center gap-1 transition-transform duration-150 hover:scale-110 active:scale-95 shadow-xl cursor-pointer"
+            :class="[
+              pin.isAbsent ? 'px-2 py-0.5 text-[10px]' : 'px-2.5 py-1 text-[11px]',
               selectedPinId === pin.id
-                ? isLightMode
-                  ? 'bg-[#661190] text-white ring-2 ring-[#FFCB80]'
-                  : 'bg-white text-[#0A0D14] ring-2 ring-[#FFCB80]'
-                : pin.isMine
-                  ? 'bg-[#661190]/95 text-[#FFCB80] border border-[#FFCB80]/80 shadow-[0_0_18px_rgba(145,28,203,0.35)]'
+                ? (pin.isAttended || pin.isAbsent)
+                  ? 'bg-amber-400 text-[#0C0E12] ring-2 ring-white shadow-lg'
                   : isLightMode
-                    ? 'kestrel-glass-light text-[#2B0942] hover:border-[#661190]/50'
-                    : 'kestrel-glass text-white hover:border-white/40'
-            "
+                    ? 'bg-[#661190] text-white ring-2 ring-[#FFCB80]'
+                    : 'bg-white text-[#0A0D14] ring-2 ring-[#FFCB80]'
+                : pin.isAttended
+                  ? 'bg-emerald-600/95 text-white border border-emerald-300/80 shadow-[0_0_14px_rgba(16,185,129,0.45)]'
+                  : pin.isAbsent
+                    ? isLightMode
+                      ? 'bg-white/80 text-slate-600 border border-slate-300/80'
+                      : 'bg-[#121726]/80 text-zinc-400 border border-white/15'
+                    : pin.isMine
+                      ? 'bg-[#661190]/95 text-[#FFCB80] border border-[#FFCB80]/80 shadow-[0_0_18px_rgba(145,28,203,0.35)]'
+                      : isLightMode
+                        ? 'kestrel-glass-light text-[#2B0942] hover:border-[#661190]/50'
+                        : 'kestrel-glass text-white hover:border-white/40',
+            ]"
             @click.stop="onPinClick(pin)"
             @mouseenter="onPinHover(pin, $event)"
             @mouseleave="onPinHover(null)"
           >
-            <PhStar v-if="pin.isMine" :size="11" weight="fill" class="text-[#FFCB80]" />
+            <PhCheckCircle v-if="pin.isAttended" :size="12" weight="fill" class="text-emerald-200 shrink-0" />
+            <PhStar v-else-if="pin.isMine" :size="11" weight="fill" class="text-[#FFCB80]" />
             <PhLockKey v-else-if="pin.isLocked" :size="11" weight="bold" class="text-zinc-400" />
             <span>{{ pin.code }}</span>
           </button>
@@ -4780,8 +4916,11 @@ onBeforeUnmount(() => {
     <div
       v-if="hoveredPin"
       :style="{ left: `${hoverPos.x}px`, top: `${hoverPos.y}px` }"
-      class="hidden md:block fixed z-30 pointer-events-none w-48 rounded-2xl p-2 shadow-2xl"
-      :class="isLightMode ? 'kestrel-glass-light text-[#2B0942]' : 'kestrel-glass text-white'"
+      class="hidden md:block z-30 pointer-events-none w-48 rounded-2xl p-2 shadow-2xl"
+      :class="[
+        embedded ? 'absolute' : 'fixed',
+        isLightMode ? 'kestrel-glass-light text-[#2B0942]' : 'kestrel-glass text-white',
+      ]"
     >
       <div class="relative h-24 rounded-xl overflow-hidden bg-[#131929]">
         <img
