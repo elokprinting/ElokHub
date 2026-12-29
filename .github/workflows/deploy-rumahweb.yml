@@ -1,15 +1,8 @@
 name: Build & Publish Rumahweb Deploy Branch
 
+# Manual trigger only (workflow_dispatch) so pushes do not fail with a red X
+# while GitHub Actions billing is locked on the organization account.
 on:
-  push:
-    branches:
-      - main
-      - feat/secure-checkin-photo-trash
-    paths:
-      - 'elokhub/frontend/**'
-      - 'elokhub/backend/**'
-      - 'elokhub/deploy/rumahweb/**'
-      - '.github/workflows/deploy-rumahweb.yml'
   workflow_dispatch:
 
 permissions:
