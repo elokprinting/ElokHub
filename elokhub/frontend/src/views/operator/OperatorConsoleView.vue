@@ -78,19 +78,19 @@ const showThemeModal = ref(false)
 const OBS_SCENES: { mode: string; label: string }[] = [
   { mode: 'WELCOME', label: 'Welcome' },
   { mode: 'PPT_SLIDE', label: 'Slide' },
-  { mode: 'LIVE_AGENDA', label: 'Sesi' },
   { mode: 'TIMER_FOCUS', label: 'Timer' },
-  { mode: 'RUNDOWN_DAY1', label: 'Rundown H1' },
-  { mode: 'RUNDOWN_DAY2', label: 'Rundown H2' },
   { mode: 'PHOTO_WALL', label: 'Wall' },
   { mode: 'QUIZ_LIVE', label: 'Quiz' },
-  { mode: 'LAUNCHING', label: 'Launching' },
-  { mode: 'CUSTOM_SLIDE', label: 'Banner' },
 ]
 
-const SCENE_LABEL_MAP: Record<string, string> = Object.fromEntries(
-  OBS_SCENES.map((s) => [s.mode, s.label])
-)
+const SCENE_LABEL_MAP: Record<string, string> = {
+  ...Object.fromEntries(OBS_SCENES.map((s) => [s.mode, s.label])),
+  LIVE_AGENDA: 'Sesi',
+  RUNDOWN_DAY1: 'Rundown H1',
+  RUNDOWN_DAY2: 'Rundown H2',
+  LAUNCHING: 'Launching',
+  CUSTOM_SLIDE: 'Banner',
+}
 
 const PROJECTOR_SLOTS = [
   { id: 1, code: 'P1', defaultLabel: 'Utama · Slide', badgeClass: 'bg-indigo-600 text-white', ringClass: 'border-indigo-500 bg-indigo-50/70', dotClass: 'bg-indigo-500' },
