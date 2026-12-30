@@ -50,7 +50,7 @@ const listFilter = ref<'ALL' | 'BGM' | 'SFX'>('ALL')
 const editingTrack = ref<AudioTrack | null>(null)
 const savingEdit = ref(false)
 
-const CATEGORIES = ['Latar', 'Registrasi', 'Coffee Break', 'Launching', 'Awarding', 'Wisuda', 'Efek']
+const CATEGORIES = ['Latar', 'Registrasi', 'Coffee Break', 'Launching', 'Awarding', 'Wisuda', 'Pengingat Waktu', 'Efek']
 
 const allTracks = computed(() => {
   const src = adminStore.audioTracks.length ? adminStore.audioTracks : OFFICIAL_ELOK_TRACKS

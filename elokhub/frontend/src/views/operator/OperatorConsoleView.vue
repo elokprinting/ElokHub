@@ -78,28 +78,84 @@ const showThemeModal = ref(false)
 const OBS_SCENES: { mode: string; label: string }[] = [
   { mode: 'WELCOME', label: 'Welcome' },
   { mode: 'PPT_SLIDE', label: 'Slide' },
-  { mode: 'LIVE_AGENDA', label: 'Sesi' },
   { mode: 'TIMER_FOCUS', label: 'Timer' },
-  { mode: 'RUNDOWN_DAY1', label: 'Rundown H1' },
-  { mode: 'RUNDOWN_DAY2', label: 'Rundown H2' },
   { mode: 'PHOTO_WALL', label: 'Wall' },
   { mode: 'QUIZ_LIVE', label: 'Quiz' },
-  { mode: 'LAUNCHING', label: 'Launching' },
-  { mode: 'CUSTOM_SLIDE', label: 'Banner' },
 ]
 
-const SCENE_LABEL_MAP: Record<string, string> = Object.fromEntries(
-  OBS_SCENES.map((s) => [s.mode, s.label])
-)
+const SCENE_LABEL_MAP: Record<string, string> = {
+  ...Object.fromEntries(OBS_SCENES.map((s) => [s.mode, s.label])),
+  LIVE_AGENDA: 'Sesi',
+  RUNDOWN_DAY1: 'Rundown H1',
+  RUNDOWN_DAY2: 'Rundown H2',
+  LAUNCHING: 'Launching',
+  CUSTOM_SLIDE: 'Banner',
+}
 
 const PROJECTOR_SLOTS = [
   { id: 1, code: 'P1', defaultLabel: 'Utama · Slide', badgeClass: 'bg-indigo-600 text-white', ringClass: 'border-indigo-500 bg-indigo-50/70', dotClass: 'bg-indigo-500' },
-  { id: 2, code: 'P2', defaultLabel: 'Timer & Sesi', badgeClass: 'bg-sky-600 text-white', ringClass: 'border-sky-500 bg-sky-50/70', dotClass: 'bg-sky-500' },
+  { id: 2, code: 'P2', defaultLabel: 'Timer', badgeClass: 'bg-sky-600 text-white', ringClass: 'border-sky-500 bg-sky-50/70', dotClass: 'bg-sky-500' },
   { id: 3, code: 'P3', defaultLabel: 'Photo Wall', badgeClass: 'bg-amber-500 text-[#0A0D14]', ringClass: 'border-amber-500 bg-amber-50/70', dotClass: 'bg-amber-500' },
-  { id: 4, code: 'P4', defaultLabel: 'Rundown', badgeClass: 'bg-emerald-600 text-white', ringClass: 'border-emerald-500 bg-emerald-50/70', dotClass: 'bg-emerald-500' },
+  { id: 4, code: 'P4', defaultLabel: 'Proyektor 4', badgeClass: 'bg-emerald-600 text-white', ringClass: 'border-emerald-500 bg-emerald-50/70', dotClass: 'bg-emerald-500' },
 ] as const
 
-const activeScreenId = ref<number>(1)
+const ACTIVE_PROJECTORS_KEY = 'elokhub_operator_projectors'
+
+function readStoredProjectorIds(): number[] {
+  try {
+    const raw = localStorage.getItem(ACTIVE_PROJECTORS_KEY)
+    if (raw) {
+      const parsed = JSON.parse(raw)
+      if (Array.isArray(parsed)) {
+        const clean = parsed
+          .map((n) => Number(n))
+          .filter((n) => Number.isInteger(n) && n >= 1 && n <= 4)
+        const uniq = Array.from(new Set(clean)).sort((a, b) => a - b)
+        if (uniq.length > 0) return uniq
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return [1]
+}
+
+const activeProjectorIds = ref<number[]>(readStoredProjectorIds())
+
+function persistProjectorIds() {
+  try {
+    localStorage.setItem(ACTIVE_PROJECTORS_KEY, JSON.stringify(activeProjectorIds.value))
+  } catch {
+    // ignore storage errors
+  }
+}
+
+const visibleProjectorSlots = computed(() =>
+  PROJECTOR_SLOTS.filter((p) => activeProjectorIds.value.includes(p.id))
+)
+
+const canAddProjector = computed(() => activeProjectorIds.value.length < PROJECTOR_SLOTS.length)
+
+function addProjectorSlot() {
+  const next = PROJECTOR_SLOTS.find((p) => !activeProjectorIds.value.includes(p.id))
+  if (!next) return
+  activeProjectorIds.value = [...activeProjectorIds.value, next.id].sort((a, b) => a - b)
+  persistProjectorIds()
+  selectProjector(next.id)
+  notify(`Proyektor ${next.code} ditambahkan`)
+}
+
+function removeProjectorSlot(id: number) {
+  if (activeProjectorIds.value.length <= 1) return
+  activeProjectorIds.value = activeProjectorIds.value.filter((n) => n !== id)
+  persistProjectorIds()
+  if (activeScreenId.value === id) {
+    selectProjector(activeProjectorIds.value[0] || 1)
+  }
+  notify(`Proyektor P${id} dihapus dari panel`)
+}
+
+const activeScreenId = ref<number>(activeProjectorIds.value[0] || 1)
 const activeScreenMeta = computed(
   () => PROJECTOR_SLOTS.find((p) => p.id === activeScreenId.value) || PROJECTOR_SLOTS[0]
 )
@@ -124,7 +180,7 @@ function getScreenModeLabel(id: number) {
 }
 
 function getProjectorsOnMode(mode: string) {
-  return PROJECTOR_SLOTS.filter((p) => {
+  return visibleProjectorSlots.value.filter((p) => {
     const st = getScreenState(p.id)
     return !st?.blackout && st?.mode === mode
   })
@@ -250,6 +306,66 @@ const formattedTime = computed(() => {
 const timerProgressPct = computed(() => {
   const total = eventStore.timer.duration_sec || 1
   return Math.min(100, Math.max(0, (remSec.value / total) * 100))
+})
+
+// Timer Voice Reminder Cues (5m, 3m, 1m) — manual 1-click & optional auto-play on countdown
+const autoTimerReminderVoice = ref(true)
+const firedReminderThresholds = new Set<number>()
+let prevWatchedRemSec: number | null = null
+
+const TIMER_REMINDER_CUES = [
+  { minutes: 5, sec: 300, fileUrl: '/audio/pengingat-5-menit.mp3', label: '5m', title: 'Pengingat 5 Menit' },
+  { minutes: 3, sec: 180, fileUrl: '/audio/pengingat-3-menit.mp3', label: '3m', title: 'Pengingat 3 Menit' },
+  { minutes: 1, sec: 60, fileUrl: '/audio/pengingat-1-menit.mp3', label: '1m', title: 'Pengingat 1 Menit' },
+] as const
+
+async function playTimerReminderVoice(minutes: 5 | 3 | 1, silent = false) {
+  const cue = TIMER_REMINDER_CUES.find((c) => c.minutes === minutes)
+  if (!cue) return
+  const fromDb = adminStore.audioTracks.find((t) => t.file_url === cue.fileUrl)
+  const fallback = OFFICIAL_ELOK_TRACKS.find((t) => t.file_url === cue.fileUrl)
+  const track = fromDb || fallback
+  if (!track) return
+  try {
+    await sound.playSfxTrack(track)
+    if (!silent) notify(`Memutar ${cue.title}`)
+  } catch (e: any) {
+    if (!silent) notify(e?.message || `Gagal memutar ${cue.title}`, true)
+  }
+}
+
+watch(
+  () => [eventStore.timer.status, eventStore.timer.duration_sec, eventStore.timer.session_title],
+  ([st]) => {
+    if (st !== 'RUNNING') {
+      firedReminderThresholds.clear()
+      prevWatchedRemSec = null
+    }
+  }
+)
+
+watch(remSec, (cur) => {
+  if (!autoTimerReminderVoice.value || eventStore.timer.status !== 'RUNNING') {
+    prevWatchedRemSec = cur
+    return
+  }
+  const prev = prevWatchedRemSec
+  prevWatchedRemSec = cur
+  if (prev === null || cur > prev) {
+    // Timer was reset or adjusted upward — allow reminders above new value to fire again
+    for (const c of TIMER_REMINDER_CUES) {
+      if (cur > c.sec) firedReminderThresholds.delete(c.sec)
+    }
+    return
+  }
+  const totalDur = eventStore.timer.duration_sec || 0
+  for (const c of TIMER_REMINDER_CUES) {
+    if (totalDur > c.sec + 5 && prev > c.sec && cur <= c.sec && !firedReminderThresholds.has(c.sec)) {
+      firedReminderThresholds.add(c.sec)
+      playTimerReminderVoice(c.minutes, true)
+      notify(`Suara otomatis: ${c.title}`)
+    }
+  }
 })
 
 const activeRundownIndex = computed(() => adminStore.rundown.findIndex((r) => r.is_active))
@@ -1464,15 +1580,15 @@ onUnmounted(() => {
     </header>
 
     <!-- =======================================================================
-         4-PROJECTOR MULTI-SCREEN SWITCHER STRIP (P1 · P2 · P3 · P4)
+         DYNAMIC MULTI-PROJECTOR SWITCHER STRIP (Add/Remove P1..P4, starts at P1)
          ======================================================================= -->
-    <div class="shrink-0 bg-white/95 border-b border-[#DCDFF2] px-2 py-1 grid grid-cols-2 lg:grid-cols-4 gap-1.5">
+    <div class="shrink-0 bg-white/95 border-b border-[#DCDFF2] px-2 py-1 flex flex-wrap items-center gap-1.5">
       <div
-        v-for="proj in PROJECTOR_SLOTS"
+        v-for="proj in visibleProjectorSlots"
         :key="proj.id"
         role="button"
         tabindex="0"
-        class="rounded-xl border-2 px-2 py-1 flex items-center justify-between gap-2 cursor-pointer transition-all"
+        class="flex-1 min-w-[200px] rounded-xl border-2 px-2 py-1 flex items-center justify-between gap-2 cursor-pointer transition-all"
         :class="
           activeScreenId === proj.id
             ? proj.ringClass + ' shadow-xs'
@@ -1539,8 +1655,28 @@ onUnmounted(() => {
           >
             <PhMonitorPlay weight="duotone" class="w-3 h-3" />
           </RouterLink>
+          <button
+            v-if="visibleProjectorSlots.length > 1"
+            type="button"
+            class="p-1 rounded-lg bg-white border border-[#DCDFF2] text-[#6B5B7B] hover:text-rose-600"
+            :title="`Kurangi proyektor ${proj.code}`"
+            @click="removeProjectorSlot(proj.id)"
+          >
+            <PhX weight="bold" class="w-3 h-3" />
+          </button>
         </div>
       </div>
+
+      <button
+        v-if="canAddProjector"
+        type="button"
+        class="px-3 py-2 rounded-xl border border-dashed border-[#911CCB]/50 bg-[#F4F2FA]/70 hover:bg-[#F3E8FF] text-[#661190] font-extrabold text-[11px] flex items-center gap-1 shrink-0 transition-all"
+        title="Tambah slot proyektor (maks. 4)"
+        @click="addProjectorSlot"
+      >
+        <PhPlus weight="bold" class="w-3.5 h-3.5" />
+        <span>Proyektor</span>
+      </button>
     </div>
 
     <!-- =======================================================================
@@ -2122,17 +2258,26 @@ onUnmounted(() => {
           <!-- Active Target Projector Mini Switcher -->
           <div class="p-1.5 rounded-lg bg-[#F4F2FA] border border-[#DCDFF2] flex items-center justify-between gap-1">
             <span class="text-[10px] font-extrabold text-[#6B5B7B] pl-1 shrink-0">Target:</span>
-            <div class="grid grid-cols-4 gap-1 flex-1">
+            <div class="flex items-center gap-1 flex-1">
               <button
-                v-for="p in PROJECTOR_SLOTS"
+                v-for="p in visibleProjectorSlots"
                 :key="p.id"
                 type="button"
-                class="py-1 rounded font-black text-[10px] transition-all"
+                class="flex-1 py-1 rounded font-black text-[10px] transition-all"
                 :class="activeScreenId === p.id ? p.badgeClass + ' shadow-xs' : 'bg-white border border-[#DCDFF2] text-[#6B5B7B]'"
                 :title="`Kontrol ${p.code} (${getScreenLabel(p.id)})`"
                 @click="selectProjector(p.id)"
               >
                 {{ p.code }}
+              </button>
+              <button
+                v-if="canAddProjector"
+                type="button"
+                class="px-2 py-1 rounded bg-white border border-dashed border-[#DCDFF2] text-[#661190] font-black text-[10px]"
+                title="Tambah Proyektor"
+                @click="addProjectorSlot"
+              >
+                +
               </button>
             </div>
           </div>
@@ -2165,6 +2310,23 @@ onUnmounted(() => {
                 <PhCaretRight weight="bold" class="w-3.5 h-3.5" />
               </button>
             </div>
+            <div class="flex items-center gap-1 pt-0.5">
+              <span class="text-[10px] font-bold text-[#6B5B7B] shrink-0">Suara:</span>
+              <button
+                v-for="cue in TIMER_REMINDER_CUES"
+                :key="cue.minutes"
+                type="button"
+                class="flex-1 py-1 rounded bg-white border border-[#DCDFF2] font-extrabold text-[10px] text-[#661190]"
+                :title="`Putar ${cue.title}`"
+                @click="playTimerReminderVoice(cue.minutes)"
+              >
+                {{ cue.label }}
+              </button>
+            </div>
+            <label class="flex items-center gap-1.5 text-[10px] font-semibold text-[#6B5B7B] cursor-pointer">
+              <input v-model="autoTimerReminderVoice" type="checkbox" class="accent-[#661190]" />
+              <span class="truncate">Auto suara pengingat (5m / 3m / 1m)</span>
+            </label>
             <label class="flex items-center gap-1.5 text-[10px] font-semibold text-[#6B5B7B] cursor-pointer">
               <input v-model="syncStageWithRundown" type="checkbox" class="accent-[#661190]" />
               <span class="truncate">Otomatis tampilkan saat ganti sesi</span>
@@ -2198,7 +2360,7 @@ onUnmounted(() => {
         <span class="flex items-center gap-1.5 text-emerald-700">
           <span class="w-2 h-2 rounded-full bg-emerald-500"></span> LIVE
         </span>
-        <span v-for="p in PROJECTOR_SLOTS" :key="p.id" class="inline-flex items-center gap-1">
+        <span v-for="p in visibleProjectorSlots" :key="p.id" class="inline-flex items-center gap-1">
           <span class="px-1 rounded text-[9px] font-black" :class="p.badgeClass">{{ p.code }}</span>
           <strong class="text-[#2B0942]">{{ getScreenModeLabel(p.id) }}</strong>
         </span>

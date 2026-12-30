@@ -8,10 +8,8 @@ import { confirmAction } from '../../composables/useConfirmDialog'
 import { apiRequest } from '../../api/client'
 import {
   renderPhotoboothCanvas,
-  DEFAULT_STRIP3_TEMPLATE,
-  DEFAULT_STRIP4_TEMPLATE,
-  DEFAULT_GRID_TEMPLATE,
-  DEFAULT_IG_STORY_TEMPLATE,
+  OFFICIAL_BOOTH_TEMPLATES,
+  DEFAULT_PHOTOBOOTH_TEMPLATE,
   type PhotoboothLayout,
 } from '../../composables/usePhotobooth'
 import type { PhotoItem, PhotoboothTemplateItem, ReactionCode } from '../../types/elok'
@@ -76,8 +74,8 @@ let wallToastTimer: number | null = null
 
 // Photobooth State
 const selectedUrls = ref<string[]>([])
-const pbLayout = ref<PhotoboothLayout>('strip3')
-const pbTemplateSlug = ref<string>(DEFAULT_STRIP3_TEMPLATE.slug)
+const pbLayout = ref<PhotoboothLayout>('story1')
+const pbTemplateSlug = ref<string>(DEFAULT_PHOTOBOOTH_TEMPLATE.slug)
 const pbLabel = ref('')
 const pbCanvas = ref<HTMLCanvasElement | null>(null)
 const pbRendering = ref(false)
@@ -95,14 +93,11 @@ const availableBoothTemplates = computed<PhotoboothTemplateItem[]>(() => {
   const raw =
     eventStore.photoboothTemplates.length > 0
       ? eventStore.photoboothTemplates
-      : [DEFAULT_STRIP3_TEMPLATE, DEFAULT_STRIP4_TEMPLATE, DEFAULT_GRID_TEMPLATE, DEFAULT_IG_STORY_TEMPLATE]
+      : OFFICIAL_BOOTH_TEMPLATES
   const active = raw.filter((t) => t.is_active)
   const matching = active.filter((t) => t.layout_scope === 'ALL' || t.layout_scope === pbLayout.value)
   if (matching.length > 0) return matching
-  if (pbLayout.value === 'story1') return [DEFAULT_IG_STORY_TEMPLATE]
-  if (pbLayout.value === 'grid2x2') return [DEFAULT_GRID_TEMPLATE]
-  if (pbLayout.value === 'strip4') return [DEFAULT_STRIP4_TEMPLATE]
-  return [DEFAULT_STRIP3_TEMPLATE]
+  return active.length > 0 ? active : OFFICIAL_BOOTH_TEMPLATES
 })
 
 const selectedBoothTemplate = computed<PhotoboothTemplateItem>(() => {
@@ -111,7 +106,7 @@ const selectedBoothTemplate = computed<PhotoboothTemplateItem>(() => {
     list.find((t) => t.slug === pbTemplateSlug.value) ||
     list.find((t) => t.is_default) ||
     list[0] ||
-    DEFAULT_STRIP3_TEMPLATE
+    DEFAULT_PHOTOBOOTH_TEMPLATE
   )
 })
 

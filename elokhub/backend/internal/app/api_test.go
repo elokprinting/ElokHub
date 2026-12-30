@@ -1335,8 +1335,8 @@ func TestAudioTracksCRUDUploadValidationAndCue(t *testing.T) {
 		t.Fatalf("list audio tracks failed: %d", code)
 	}
 	tracks := listRes["data"].([]interface{})
-	if len(tracks) != 7 {
-		t.Fatalf("expected 7 audio tracks (6 seeded + 1 uploaded), got %d", len(tracks))
+	if len(tracks) != 10 {
+		t.Fatalf("expected 10 audio tracks (9 seeded + 1 uploaded), got %d", len(tracks))
 	}
 	tr := tracks[0].(map[string]interface{})
 	if tr["title"] != "Awarding Reff Cut" || tr["trim_start_sec"].(float64) != 30.0 || tr["trim_end_sec"].(float64) != 75.0 {
@@ -1525,30 +1525,26 @@ func TestPhotoboothTemplateCRUD(t *testing.T) {
 	fiberApp, cleanup := setupTestApp(t)
 	defer cleanup()
 
-	// 1. Public endpoint starts with the 4 official Xpansion PNG templates (Strip 3, Strip 4, Grid 2x2 & IG Story)
+	// 1. Public endpoint starts with the 3 official 9:16 Xpansion PNG templates (Sky Cloud, Blue Wave, Purple Ribbon)
 	code, pubResp := doJSONReq(t, fiberApp, "GET", "/api/public/photobooth/templates", "", nil)
 	if code != http.StatusOK {
 		t.Fatalf("public photobooth templates status=%d", code)
 	}
 	pubList := pubResp["data"].([]interface{})
-	if len(pubList) != 4 {
-		t.Fatalf("expected 4 seeded official photobooth templates, got %d", len(pubList))
+	if len(pubList) != 3 {
+		t.Fatalf("expected 3 seeded official photobooth templates, got %d", len(pubList))
 	}
 	first := pubList[0].(map[string]interface{})
 	second := pubList[1].(map[string]interface{})
 	third := pubList[2].(map[string]interface{})
-	fourth := pubList[3].(map[string]interface{})
-	if first["slug"] != "xpansion_strip3" || first["is_default"] != true || first["image_url"] != "/photobooth/xpansion-strip3.png" {
+	if first["slug"] != "xpansion_story_sky" || first["is_default"] != true || first["image_url"] != "/photobooth/xpansion-story-sky.png" {
 		t.Fatalf("unexpected first template: %v", first)
 	}
-	if second["slug"] != "xpansion_strip4" || second["image_url"] != "/photobooth/xpansion-strip4.png" {
+	if second["slug"] != "xpansion_story_wave" || second["image_url"] != "/photobooth/xpansion-story-wave.png" {
 		t.Fatalf("unexpected second template: %v", second)
 	}
-	if third["slug"] != "xpansion_grid2x2" || third["image_url"] != "/photobooth/xpansion-grid2x2.png" {
+	if third["slug"] != "xpansion_story_ribbon" || third["layout_scope"] != "story1" || third["image_url"] != "/photobooth/xpansion-story-ribbon.png" {
 		t.Fatalf("unexpected third template: %v", third)
-	}
-	if fourth["slug"] != "xpansion_ig_story" || fourth["layout_scope"] != "story1" || fourth["image_url"] != "/photobooth/xpansion-ig-story.png" {
-		t.Fatalf("unexpected fourth template: %v", fourth)
 	}
 
 	// 2. Admin login
@@ -1595,17 +1591,17 @@ func TestPhotoboothTemplateCRUD(t *testing.T) {
 		t.Fatalf("unexpected created template: %v", created)
 	}
 
-	// 4. Public now returns 5 templates with custom template first (default)
+	// 4. Public now returns 4 templates with custom template first (default)
 	code, pubResp2 := doJSONReq(t, fiberApp, "GET", "/api/public/photobooth/templates", "", nil)
 	if code != http.StatusOK {
 		t.Fatalf("public list after create status=%d", code)
 	}
 	pubList2 := pubResp2["data"].([]interface{})
-	if len(pubList2) != 5 || int64(pubList2[0].(map[string]interface{})["id"].(float64)) != customID {
+	if len(pubList2) != 4 || int64(pubList2[0].(map[string]interface{})["id"].(float64)) != customID {
 		t.Fatalf("expected custom template to be default first, got %v", pubList2)
 	}
 
-	// 5. Delete custom template -> official strip3 restored as default
+	// 5. Delete custom template -> official Sky Cloud restored as default
 	code, _ = doJSONReq(t, fiberApp, "DELETE", fmt.Sprintf("/api/admin/photobooth/templates/%d", customID), adminJWT, nil)
 	if code != http.StatusOK {
 		t.Fatalf("delete custom template status=%d", code)
@@ -1615,8 +1611,8 @@ func TestPhotoboothTemplateCRUD(t *testing.T) {
 		t.Fatalf("public list after delete status=%d", code)
 	}
 	pubList3 := pubResp3["data"].([]interface{})
-	if len(pubList3) != 4 || pubList3[0].(map[string]interface{})["is_default"] != true {
-		t.Fatalf("expected 4 official templates with first restored as default, got %v", pubList3)
+	if len(pubList3) != 3 || pubList3[0].(map[string]interface{})["is_default"] != true {
+		t.Fatalf("expected 3 official templates with first restored as default, got %v", pubList3)
 	}
 }
 
