@@ -94,12 +94,68 @@ const SCENE_LABEL_MAP: Record<string, string> = {
 
 const PROJECTOR_SLOTS = [
   { id: 1, code: 'P1', defaultLabel: 'Utama · Slide', badgeClass: 'bg-indigo-600 text-white', ringClass: 'border-indigo-500 bg-indigo-50/70', dotClass: 'bg-indigo-500' },
-  { id: 2, code: 'P2', defaultLabel: 'Timer & Sesi', badgeClass: 'bg-sky-600 text-white', ringClass: 'border-sky-500 bg-sky-50/70', dotClass: 'bg-sky-500' },
+  { id: 2, code: 'P2', defaultLabel: 'Timer', badgeClass: 'bg-sky-600 text-white', ringClass: 'border-sky-500 bg-sky-50/70', dotClass: 'bg-sky-500' },
   { id: 3, code: 'P3', defaultLabel: 'Photo Wall', badgeClass: 'bg-amber-500 text-[#0A0D14]', ringClass: 'border-amber-500 bg-amber-50/70', dotClass: 'bg-amber-500' },
-  { id: 4, code: 'P4', defaultLabel: 'Rundown', badgeClass: 'bg-emerald-600 text-white', ringClass: 'border-emerald-500 bg-emerald-50/70', dotClass: 'bg-emerald-500' },
+  { id: 4, code: 'P4', defaultLabel: 'Proyektor 4', badgeClass: 'bg-emerald-600 text-white', ringClass: 'border-emerald-500 bg-emerald-50/70', dotClass: 'bg-emerald-500' },
 ] as const
 
-const activeScreenId = ref<number>(1)
+const ACTIVE_PROJECTORS_KEY = 'elokhub_operator_projectors'
+
+function readStoredProjectorIds(): number[] {
+  try {
+    const raw = localStorage.getItem(ACTIVE_PROJECTORS_KEY)
+    if (raw) {
+      const parsed = JSON.parse(raw)
+      if (Array.isArray(parsed)) {
+        const clean = parsed
+          .map((n) => Number(n))
+          .filter((n) => Number.isInteger(n) && n >= 1 && n <= 4)
+        const uniq = Array.from(new Set(clean)).sort((a, b) => a - b)
+        if (uniq.length > 0) return uniq
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return [1]
+}
+
+const activeProjectorIds = ref<number[]>(readStoredProjectorIds())
+
+function persistProjectorIds() {
+  try {
+    localStorage.setItem(ACTIVE_PROJECTORS_KEY, JSON.stringify(activeProjectorIds.value))
+  } catch {
+    // ignore storage errors
+  }
+}
+
+const visibleProjectorSlots = computed(() =>
+  PROJECTOR_SLOTS.filter((p) => activeProjectorIds.value.includes(p.id))
+)
+
+const canAddProjector = computed(() => activeProjectorIds.value.length < PROJECTOR_SLOTS.length)
+
+function addProjectorSlot() {
+  const next = PROJECTOR_SLOTS.find((p) => !activeProjectorIds.value.includes(p.id))
+  if (!next) return
+  activeProjectorIds.value = [...activeProjectorIds.value, next.id].sort((a, b) => a - b)
+  persistProjectorIds()
+  selectProjector(next.id)
+  notify(`Proyektor ${next.code} ditambahkan`)
+}
+
+function removeProjectorSlot(id: number) {
+  if (activeProjectorIds.value.length <= 1) return
+  activeProjectorIds.value = activeProjectorIds.value.filter((n) => n !== id)
+  persistProjectorIds()
+  if (activeScreenId.value === id) {
+    selectProjector(activeProjectorIds.value[0] || 1)
+  }
+  notify(`Proyektor P${id} dihapus dari panel`)
+}
+
+const activeScreenId = ref<number>(activeProjectorIds.value[0] || 1)
 const activeScreenMeta = computed(
   () => PROJECTOR_SLOTS.find((p) => p.id === activeScreenId.value) || PROJECTOR_SLOTS[0]
 )
@@ -124,7 +180,7 @@ function getScreenModeLabel(id: number) {
 }
 
 function getProjectorsOnMode(mode: string) {
-  return PROJECTOR_SLOTS.filter((p) => {
+  return visibleProjectorSlots.value.filter((p) => {
     const st = getScreenState(p.id)
     return !st?.blackout && st?.mode === mode
   })
@@ -1524,15 +1580,15 @@ onUnmounted(() => {
     </header>
 
     <!-- =======================================================================
-         4-PROJECTOR MULTI-SCREEN SWITCHER STRIP (P1 · P2 · P3 · P4)
+         DYNAMIC MULTI-PROJECTOR SWITCHER STRIP (Add/Remove P1..P4, starts at P1)
          ======================================================================= -->
-    <div class="shrink-0 bg-white/95 border-b border-[#DCDFF2] px-2 py-1 grid grid-cols-2 lg:grid-cols-4 gap-1.5">
+    <div class="shrink-0 bg-white/95 border-b border-[#DCDFF2] px-2 py-1 flex flex-wrap items-center gap-1.5">
       <div
-        v-for="proj in PROJECTOR_SLOTS"
+        v-for="proj in visibleProjectorSlots"
         :key="proj.id"
         role="button"
         tabindex="0"
-        class="rounded-xl border-2 px-2 py-1 flex items-center justify-between gap-2 cursor-pointer transition-all"
+        class="flex-1 min-w-[200px] rounded-xl border-2 px-2 py-1 flex items-center justify-between gap-2 cursor-pointer transition-all"
         :class="
           activeScreenId === proj.id
             ? proj.ringClass + ' shadow-xs'
@@ -1599,8 +1655,28 @@ onUnmounted(() => {
           >
             <PhMonitorPlay weight="duotone" class="w-3 h-3" />
           </RouterLink>
+          <button
+            v-if="visibleProjectorSlots.length > 1"
+            type="button"
+            class="p-1 rounded-lg bg-white border border-[#DCDFF2] text-[#6B5B7B] hover:text-rose-600"
+            :title="`Kurangi proyektor ${proj.code}`"
+            @click="removeProjectorSlot(proj.id)"
+          >
+            <PhX weight="bold" class="w-3 h-3" />
+          </button>
         </div>
       </div>
+
+      <button
+        v-if="canAddProjector"
+        type="button"
+        class="px-3 py-2 rounded-xl border border-dashed border-[#911CCB]/50 bg-[#F4F2FA]/70 hover:bg-[#F3E8FF] text-[#661190] font-extrabold text-[11px] flex items-center gap-1 shrink-0 transition-all"
+        title="Tambah slot proyektor (maks. 4)"
+        @click="addProjectorSlot"
+      >
+        <PhPlus weight="bold" class="w-3.5 h-3.5" />
+        <span>Proyektor</span>
+      </button>
     </div>
 
     <!-- =======================================================================
@@ -2182,17 +2258,26 @@ onUnmounted(() => {
           <!-- Active Target Projector Mini Switcher -->
           <div class="p-1.5 rounded-lg bg-[#F4F2FA] border border-[#DCDFF2] flex items-center justify-between gap-1">
             <span class="text-[10px] font-extrabold text-[#6B5B7B] pl-1 shrink-0">Target:</span>
-            <div class="grid grid-cols-4 gap-1 flex-1">
+            <div class="flex items-center gap-1 flex-1">
               <button
-                v-for="p in PROJECTOR_SLOTS"
+                v-for="p in visibleProjectorSlots"
                 :key="p.id"
                 type="button"
-                class="py-1 rounded font-black text-[10px] transition-all"
+                class="flex-1 py-1 rounded font-black text-[10px] transition-all"
                 :class="activeScreenId === p.id ? p.badgeClass + ' shadow-xs' : 'bg-white border border-[#DCDFF2] text-[#6B5B7B]'"
                 :title="`Kontrol ${p.code} (${getScreenLabel(p.id)})`"
                 @click="selectProjector(p.id)"
               >
                 {{ p.code }}
+              </button>
+              <button
+                v-if="canAddProjector"
+                type="button"
+                class="px-2 py-1 rounded bg-white border border-dashed border-[#DCDFF2] text-[#661190] font-black text-[10px]"
+                title="Tambah Proyektor"
+                @click="addProjectorSlot"
+              >
+                +
               </button>
             </div>
           </div>
@@ -2275,7 +2360,7 @@ onUnmounted(() => {
         <span class="flex items-center gap-1.5 text-emerald-700">
           <span class="w-2 h-2 rounded-full bg-emerald-500"></span> LIVE
         </span>
-        <span v-for="p in PROJECTOR_SLOTS" :key="p.id" class="inline-flex items-center gap-1">
+        <span v-for="p in visibleProjectorSlots" :key="p.id" class="inline-flex items-center gap-1">
           <span class="px-1 rounded text-[9px] font-black" :class="p.badgeClass">{{ p.code }}</span>
           <strong class="text-[#2B0942]">{{ getScreenModeLabel(p.id) }}</strong>
         </span>
