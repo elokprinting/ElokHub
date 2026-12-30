@@ -252,6 +252,66 @@ const timerProgressPct = computed(() => {
   return Math.min(100, Math.max(0, (remSec.value / total) * 100))
 })
 
+// Timer Voice Reminder Cues (5m, 3m, 1m) — manual 1-click & optional auto-play on countdown
+const autoTimerReminderVoice = ref(true)
+const firedReminderThresholds = new Set<number>()
+let prevWatchedRemSec: number | null = null
+
+const TIMER_REMINDER_CUES = [
+  { minutes: 5, sec: 300, fileUrl: '/audio/pengingat-5-menit.mp3', label: '5m', title: 'Pengingat 5 Menit' },
+  { minutes: 3, sec: 180, fileUrl: '/audio/pengingat-3-menit.mp3', label: '3m', title: 'Pengingat 3 Menit' },
+  { minutes: 1, sec: 60, fileUrl: '/audio/pengingat-1-menit.mp3', label: '1m', title: 'Pengingat 1 Menit' },
+] as const
+
+async function playTimerReminderVoice(minutes: 5 | 3 | 1, silent = false) {
+  const cue = TIMER_REMINDER_CUES.find((c) => c.minutes === minutes)
+  if (!cue) return
+  const fromDb = adminStore.audioTracks.find((t) => t.file_url === cue.fileUrl)
+  const fallback = OFFICIAL_ELOK_TRACKS.find((t) => t.file_url === cue.fileUrl)
+  const track = fromDb || fallback
+  if (!track) return
+  try {
+    await sound.playSfxTrack(track)
+    if (!silent) notify(`Memutar ${cue.title}`)
+  } catch (e: any) {
+    if (!silent) notify(e?.message || `Gagal memutar ${cue.title}`, true)
+  }
+}
+
+watch(
+  () => [eventStore.timer.status, eventStore.timer.duration_sec, eventStore.timer.session_title],
+  ([st]) => {
+    if (st !== 'RUNNING') {
+      firedReminderThresholds.clear()
+      prevWatchedRemSec = null
+    }
+  }
+)
+
+watch(remSec, (cur) => {
+  if (!autoTimerReminderVoice.value || eventStore.timer.status !== 'RUNNING') {
+    prevWatchedRemSec = cur
+    return
+  }
+  const prev = prevWatchedRemSec
+  prevWatchedRemSec = cur
+  if (prev === null || cur > prev) {
+    // Timer was reset or adjusted upward — allow reminders above new value to fire again
+    for (const c of TIMER_REMINDER_CUES) {
+      if (cur > c.sec) firedReminderThresholds.delete(c.sec)
+    }
+    return
+  }
+  const totalDur = eventStore.timer.duration_sec || 0
+  for (const c of TIMER_REMINDER_CUES) {
+    if (totalDur > c.sec + 5 && prev > c.sec && cur <= c.sec && !firedReminderThresholds.has(c.sec)) {
+      firedReminderThresholds.add(c.sec)
+      playTimerReminderVoice(c.minutes, true)
+      notify(`Suara otomatis: ${c.title}`)
+    }
+  }
+})
+
 const activeRundownIndex = computed(() => adminStore.rundown.findIndex((r) => r.is_active))
 const activeRundown = computed(() => {
   if (activeRundownIndex.value >= 0) return adminStore.rundown[activeRundownIndex.value]
@@ -2165,6 +2225,23 @@ onUnmounted(() => {
                 <PhCaretRight weight="bold" class="w-3.5 h-3.5" />
               </button>
             </div>
+            <div class="flex items-center gap-1 pt-0.5">
+              <span class="text-[10px] font-bold text-[#6B5B7B] shrink-0">Suara:</span>
+              <button
+                v-for="cue in TIMER_REMINDER_CUES"
+                :key="cue.minutes"
+                type="button"
+                class="flex-1 py-1 rounded bg-white border border-[#DCDFF2] font-extrabold text-[10px] text-[#661190]"
+                :title="`Putar ${cue.title}`"
+                @click="playTimerReminderVoice(cue.minutes)"
+              >
+                {{ cue.label }}
+              </button>
+            </div>
+            <label class="flex items-center gap-1.5 text-[10px] font-semibold text-[#6B5B7B] cursor-pointer">
+              <input v-model="autoTimerReminderVoice" type="checkbox" class="accent-[#661190]" />
+              <span class="truncate">Auto suara pengingat (5m / 3m / 1m)</span>
+            </label>
             <label class="flex items-center gap-1.5 text-[10px] font-semibold text-[#6B5B7B] cursor-pointer">
               <input v-model="syncStageWithRundown" type="checkbox" class="accent-[#661190]" />
               <span class="truncate">Otomatis tampilkan saat ganti sesi</span>

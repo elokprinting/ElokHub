@@ -738,6 +738,42 @@ func seedAudioTracks(db *sql.DB) error {
 			durationSec: 191.0,
 			loopInt:     0,
 		},
+		{
+			slug:        "pengingat_5_menit",
+			title:       "Pengingat 5 Menit",
+			channel:     "SFX",
+			category:    "Pengingat Waktu",
+			fileURL:     "/audio/pengingat-5-menit.mp3",
+			origName:    "Pengingat 5 Menit.mp3",
+			hotkey:      "7",
+			fileSize:    75903,
+			durationSec: 3.1,
+			loopInt:     0,
+		},
+		{
+			slug:        "pengingat_3_menit",
+			title:       "Pengingat 3 Menit",
+			channel:     "SFX",
+			category:    "Pengingat Waktu",
+			fileURL:     "/audio/pengingat-3-menit.mp3",
+			origName:    "Pengingat 3 Menit.mp3",
+			hotkey:      "8",
+			fileSize:    82800,
+			durationSec: 3.39,
+			loopInt:     0,
+		},
+		{
+			slug:        "pengingat_1_menit",
+			title:       "Pengingat 1 Menit",
+			channel:     "SFX",
+			category:    "Pengingat Waktu",
+			fileURL:     "/audio/pengingat-1-menit.mp3",
+			origName:    "Pengingat 1 Menit.mp3",
+			hotkey:      "9",
+			fileSize:    78411,
+			durationSec: 3.19,
+			loopInt:     0,
+		},
 	}
 
 	for _, tr := range tracks {
@@ -754,14 +790,22 @@ func seedAudioTracks(db *sql.DB) error {
 		if exists > 0 {
 			continue
 		}
+		defVol := 0.85
+		fadeIn := 1.5
+		fadeOut := 2.0
+		if tr.channel == "SFX" {
+			defVol = 1.0
+			fadeIn = 0.0
+			fadeOut = 0.2
+		}
 		if _, err := db.Exec(`
 			INSERT INTO audio_tracks (
 				title, channel, category, file_url, original_name, mime_type, file_size,
 				duration_sec, trim_start_sec, trim_end_sec, default_vol, fade_in_sec, fade_out_sec,
 				loop_enabled, playback_rate, hotkey
-			) VALUES (?, ?, ?, ?, ?, 'audio/mpeg', ?, ?, 0, ?, 0.85, 1.5, 2.0, ?, 1.0, ?)`,
+			) VALUES (?, ?, ?, ?, ?, 'audio/mpeg', ?, ?, 0, ?, ?, ?, ?, ?, 1.0, ?)`,
 			tr.title, tr.channel, tr.category, tr.fileURL, tr.origName, tr.fileSize,
-			tr.durationSec, tr.durationSec, tr.loopInt, tr.hotkey,
+			tr.durationSec, tr.durationSec, defVol, fadeIn, fadeOut, tr.loopInt, tr.hotkey,
 		); err != nil {
 			return fmt.Errorf("seed audio track %s: %w", tr.slug, err)
 		}
