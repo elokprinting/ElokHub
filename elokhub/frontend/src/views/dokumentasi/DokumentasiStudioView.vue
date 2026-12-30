@@ -195,7 +195,7 @@ const searchResolution = ref('')
 
 // ==================== PHOTOBOOTH TEMPLATE MANAGER ====================
 const boothPreviewCanvas = ref<HTMLCanvasElement | null>(null)
-const boothPreviewLayout = ref<PhotoboothLayout>('strip3')
+const boothPreviewLayout = ref<PhotoboothLayout>('story1')
 const selectedBoothId = ref<number | null>(null)
 const boothPreviewRendering = ref(false)
 const sampleBoothImages = createSampleBoothImages()

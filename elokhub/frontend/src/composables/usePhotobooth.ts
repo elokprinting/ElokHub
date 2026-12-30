@@ -10,19 +10,18 @@ export interface PhotoboothOptions {
   venueLabel?: string
 }
 
-export const OFFICIAL_STRIP3_URL = '/photobooth/xpansion-strip3.png'
-export const OFFICIAL_STRIP4_URL = '/photobooth/xpansion-strip4.png'
-export const OFFICIAL_GRID2X2_URL = '/photobooth/xpansion-grid2x2.png'
-export const OFFICIAL_IG_STORY_URL = '/photobooth/xpansion-ig-story.png'
+export const OFFICIAL_STORY_SKY_URL = '/photobooth/xpansion-story-sky.png'
+export const OFFICIAL_STORY_WAVE_URL = '/photobooth/xpansion-story-wave.png'
+export const OFFICIAL_STORY_RIBBON_URL = '/photobooth/xpansion-story-ribbon.png'
 
-export const DEFAULT_STRIP3_TEMPLATE: PhotoboothTemplateItem = {
+export const DEFAULT_STORY_SKY_TEMPLATE: PhotoboothTemplateItem = {
   id: 0,
-  slug: 'xpansion_strip3',
-  name: 'Xpansion 2027 — Strip 3',
-  subtitle: 'Bingkai Resmi ASTON Jambi (3 Foto)',
+  slug: 'xpansion_story_sky',
+  name: 'Xpansion 2027 — Sky Cloud',
+  subtitle: 'Bingkai Resmi ASTON Jambi · Awan Biru (9:16)',
   kind: 'CUSTOM_OVERLAY',
-  layout_scope: 'strip3',
-  image_url: OFFICIAL_STRIP3_URL,
+  layout_scope: 'story1',
+  image_url: OFFICIAL_STORY_SKY_URL,
   border_start: '#B51ED8',
   border_end: '#38BDF8',
   is_active: true,
@@ -30,14 +29,14 @@ export const DEFAULT_STRIP3_TEMPLATE: PhotoboothTemplateItem = {
   sort_order: 1,
 }
 
-export const DEFAULT_STRIP4_TEMPLATE: PhotoboothTemplateItem = {
+export const DEFAULT_STORY_WAVE_TEMPLATE: PhotoboothTemplateItem = {
   id: 0,
-  slug: 'xpansion_strip4',
-  name: 'Xpansion 2027 — Strip 4',
-  subtitle: 'Bingkai Resmi ASTON Jambi (4 Foto)',
+  slug: 'xpansion_story_wave',
+  name: 'Xpansion 2027 — Blue Wave',
+  subtitle: 'Bingkai Resmi ASTON Jambi · Gelombang Biru (9:16)',
   kind: 'CUSTOM_OVERLAY',
-  layout_scope: 'strip4',
-  image_url: OFFICIAL_STRIP4_URL,
+  layout_scope: 'story1',
+  image_url: OFFICIAL_STORY_WAVE_URL,
   border_start: '#B51ED8',
   border_end: '#38BDF8',
   is_active: true,
@@ -45,14 +44,14 @@ export const DEFAULT_STRIP4_TEMPLATE: PhotoboothTemplateItem = {
   sort_order: 2,
 }
 
-export const DEFAULT_GRID_TEMPLATE: PhotoboothTemplateItem = {
+export const DEFAULT_STORY_RIBBON_TEMPLATE: PhotoboothTemplateItem = {
   id: 0,
-  slug: 'xpansion_grid2x2',
-  name: 'Xpansion 2027 — Grid 2×2',
-  subtitle: 'Bingkai Resmi ASTON Jambi (Grid 4 Foto)',
+  slug: 'xpansion_story_ribbon',
+  name: 'Xpansion 2027 — Purple Ribbon',
+  subtitle: 'Bingkai Resmi ASTON Jambi · Pita Biru Ungu (9:16)',
   kind: 'CUSTOM_OVERLAY',
-  layout_scope: 'grid2x2',
-  image_url: OFFICIAL_GRID2X2_URL,
+  layout_scope: 'story1',
+  image_url: OFFICIAL_STORY_RIBBON_URL,
   border_start: '#B51ED8',
   border_end: '#38BDF8',
   is_active: true,
@@ -60,22 +59,13 @@ export const DEFAULT_GRID_TEMPLATE: PhotoboothTemplateItem = {
   sort_order: 3,
 }
 
-export const DEFAULT_IG_STORY_TEMPLATE: PhotoboothTemplateItem = {
-  id: 0,
-  slug: 'xpansion_ig_story',
-  name: 'Xpansion 2027 — IG Story',
-  subtitle: 'Bingkai Resmi IG Story 9:16 (1 Foto)',
-  kind: 'CUSTOM_OVERLAY',
-  layout_scope: 'story1',
-  image_url: OFFICIAL_IG_STORY_URL,
-  border_start: '#B51ED8',
-  border_end: '#38BDF8',
-  is_active: true,
-  is_default: false,
-  sort_order: 4,
-}
+export const OFFICIAL_BOOTH_TEMPLATES: PhotoboothTemplateItem[] = [
+  DEFAULT_STORY_SKY_TEMPLATE,
+  DEFAULT_STORY_WAVE_TEMPLATE,
+  DEFAULT_STORY_RIBBON_TEMPLATE,
+]
 
-export const DEFAULT_PHOTOBOOTH_TEMPLATE = DEFAULT_STRIP3_TEMPLATE
+export const DEFAULT_PHOTOBOOTH_TEMPLATE = DEFAULT_STORY_SKY_TEMPLATE
 
 function loadImageCORS(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
@@ -359,30 +349,14 @@ export async function renderPhotoboothCanvas(
   canvas: HTMLCanvasElement,
   opts: PhotoboothOptions
 ): Promise<void> {
-  const needed = opts.layout === 'strip3' ? 3 : 4
+  const needed = opts.layout === 'story1' ? 1 : opts.layout === 'strip3' ? 3 : 4
   const imgs = await Promise.all(
     opts.imageUrls.slice(0, needed).map((u) => loadImageCORS(u).catch(() => null as unknown as HTMLImageElement))
   )
 
-  const officialForLayout =
-    opts.layout === 'strip3'
-      ? DEFAULT_STRIP3_TEMPLATE
-      : opts.layout === 'strip4'
-        ? DEFAULT_STRIP4_TEMPLATE
-        : DEFAULT_GRID_TEMPLATE
-
-  let tpl = opts.template || officialForLayout
-
-  // When previewing an official XPANSION template under another layout tab, automatically use its matching official PNG
-  if (
-    (tpl.slug === 'xpansion_strip3' || tpl.slug === 'xpansion_strip4' || tpl.slug === 'xpansion_grid2x2') &&
-    tpl.layout_scope !== opts.layout
-  ) {
-    tpl = officialForLayout
-  }
-
+  let tpl = opts.template || DEFAULT_PHOTOBOOTH_TEMPLATE
   if (!tpl.image_url) {
-    tpl = officialForLayout
+    tpl = DEFAULT_PHOTOBOOTH_TEMPLATE
   }
 
   await renderImageTemplateFrame(canvas, imgs, opts, tpl)

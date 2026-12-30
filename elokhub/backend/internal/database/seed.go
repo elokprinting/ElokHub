@@ -594,52 +594,47 @@ func migrateBallroomSeatDefault(db *sql.DB) error {
 }
 
 func seedPhotoboothTemplates(db *sql.DB) error {
-	// One-time upgrade: replace legacy vector-only xpansion_official row with the 3 official PNG templates.
+	// One-time upgrade: replace legacy templates with the 3 official 9:16 Xpansion 2027 PNG templates.
 	_, _ = db.Exec(`DELETE FROM photobooth_templates WHERE slug = 'xpansion_official'`)
+	if res, err := db.Exec(`INSERT OR IGNORE INTO event_settings (key, value) VALUES ('photobooth_v4_three_story_templates', 'true')`); err == nil {
+		if n, _ := res.RowsAffected(); n > 0 {
+			_, _ = db.Exec(`DELETE FROM photobooth_templates WHERE slug IN ('xpansion_strip3', 'xpansion_strip4', 'xpansion_grid2x2', 'xpansion_ig_story')`)
+		}
+	}
 
 	templates := []struct {
 		slug, name, subtitle, kind, scope, imgURL string
 		isDef, sortOrder                          int
 	}{
 		{
-			slug:      "xpansion_strip3",
-			name:      "Xpansion 2027 — Strip 3",
-			subtitle:  "Bingkai Resmi ASTON Jambi (3 Foto)",
+			slug:      "xpansion_story_sky",
+			name:      "Xpansion 2027 — Sky Cloud",
+			subtitle:  "Bingkai Resmi ASTON Jambi · Awan Biru (9:16)",
 			kind:      "CUSTOM_OVERLAY",
-			scope:     "strip3",
-			imgURL:    "/photobooth/xpansion-strip3.png",
+			scope:     "story1",
+			imgURL:    "/photobooth/xpansion-story-sky.png",
 			isDef:     1,
 			sortOrder: 1,
 		},
 		{
-			slug:      "xpansion_strip4",
-			name:      "Xpansion 2027 — Strip 4",
-			subtitle:  "Bingkai Resmi ASTON Jambi (4 Foto)",
+			slug:      "xpansion_story_wave",
+			name:      "Xpansion 2027 — Blue Wave",
+			subtitle:  "Bingkai Resmi ASTON Jambi · Gelombang Biru (9:16)",
 			kind:      "CUSTOM_OVERLAY",
-			scope:     "strip4",
-			imgURL:    "/photobooth/xpansion-strip4.png",
+			scope:     "story1",
+			imgURL:    "/photobooth/xpansion-story-wave.png",
 			isDef:     0,
 			sortOrder: 2,
 		},
 		{
-			slug:      "xpansion_grid2x2",
-			name:      "Xpansion 2027 — Grid 2×2",
-			subtitle:  "Bingkai Resmi ASTON Jambi (Grid 4 Foto)",
-			kind:      "CUSTOM_OVERLAY",
-			scope:     "grid2x2",
-			imgURL:    "/photobooth/xpansion-grid2x2.png",
-			isDef:     0,
-			sortOrder: 3,
-		},
-		{
-			slug:      "xpansion_ig_story",
-			name:      "Xpansion 2027 — IG Story",
-			subtitle:  "Bingkai Resmi IG Story 9:16 (1 Foto)",
+			slug:      "xpansion_story_ribbon",
+			name:      "Xpansion 2027 — Purple Ribbon",
+			subtitle:  "Bingkai Resmi ASTON Jambi · Pita Biru Ungu (9:16)",
 			kind:      "CUSTOM_OVERLAY",
 			scope:     "story1",
-			imgURL:    "/photobooth/xpansion-ig-story.png",
+			imgURL:    "/photobooth/xpansion-story-ribbon.png",
 			isDef:     0,
-			sortOrder: 4,
+			sortOrder: 3,
 		},
 	}
 
