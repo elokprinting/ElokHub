@@ -1702,3 +1702,111 @@ func TestMultiProjectorStageControl(t *testing.T) {
 		t.Fatalf("apply_all overwrote P2 custom screen_label: %v", screensMap["2"])
 	}
 }
+
+func TestStageVideoUploadPlayAndDelete(t *testing.T) {
+	fiberApp, cleanup := setupTestApp(t)
+	defer cleanup()
+
+	code, loginResp := doJSONReq(t, fiberApp, "POST", "/api/admin/login", "", map[string]string{
+		"passcode": "ELOK2027",
+	})
+	if code != http.StatusOK {
+		t.Fatalf("admin login status=%d", code)
+	}
+	adminJWT := loginResp["data"].(map[string]interface{})["token"].(string)
+
+	// 1. Reject non-video file
+	var badBody bytes.Buffer
+	badW := multipart.NewWriter(&badBody)
+	fwBad, _ := badW.CreateFormFile("file", "fake.mp4")
+	_, _ = fwBad.Write([]byte("not a real video file at all"))
+	_ = badW.Close()
+	reqBad := httptest.NewRequest("POST", "/api/admin/videos/upload", &badBody)
+	reqBad.Header.Set("Content-Type", badW.FormDataContentType())
+	reqBad.Header.Set("Authorization", "Bearer "+adminJWT)
+	respBad, err := fiberApp.Test(reqBad, 5000)
+	if err != nil {
+		t.Fatalf("bad video test err: %v", err)
+	}
+	if respBad.StatusCode != http.StatusBadRequest {
+		t.Fatalf("expected 400 for invalid video file, got %d", respBad.StatusCode)
+	}
+
+	// 2. Upload valid MP4 header (ISO BMFF ftypisom)
+	var mp4Body bytes.Buffer
+	mp4W := multipart.NewWriter(&mp4Body)
+	_ = mp4W.WriteField("title", "Video Grand Launching")
+	_ = mp4W.WriteField("duration_sec", "33.5")
+	fwGood, _ := mp4W.CreateFormFile("file", "Video_Grand_Launching_ELOK_XPANSION.mp4")
+	fakeMP4 := []byte{
+		0x00, 0x00, 0x00, 0x18, 'f', 't', 'y', 'p', 'i', 's', 'o', 'm',
+		0x00, 0x00, 0x02, 0x00, 'i', 's', 'o', 'm', 'm', 'p', '4', '1',
+		0x00, 0x00, 0x00, 0x08, 'f', 'r', 'e', 'e',
+	}
+	_, _ = fwGood.Write(fakeMP4)
+	_ = mp4W.Close()
+	reqGood := httptest.NewRequest("POST", "/api/admin/videos/upload", &mp4Body)
+	reqGood.Header.Set("Content-Type", mp4W.FormDataContentType())
+	reqGood.Header.Set("Authorization", "Bearer "+adminJWT)
+	respGood, err := fiberApp.Test(reqGood, 5000)
+	if err != nil || respGood.StatusCode != http.StatusOK {
+		t.Fatalf("valid video upload failed: err=%v status=%d", err, respGood.StatusCode)
+	}
+	var upOut map[string]interface{}
+	_ = json.NewDecoder(respGood.Body).Decode(&upOut)
+	vidData := upOut["data"].(map[string]interface{})
+	vidID := int64(vidData["id"].(float64))
+	vidURL := vidData["file_url"].(string)
+	if vidID <= 0 || !strings.HasPrefix(vidURL, "/uploads/videos/vid_") {
+		t.Fatalf("unexpected uploaded video payload: %v", vidData)
+	}
+
+	// 3. List videos
+	code, listResp := doJSONReq(t, fiberApp, "GET", "/api/admin/videos", adminJWT, nil)
+	if code != http.StatusOK {
+		t.Fatalf("list videos status=%d", code)
+	}
+	list := listResp["data"].([]interface{})
+	if len(list) != 1 {
+		t.Fatalf("expected 1 video in list, got %d", len(list))
+	}
+
+	// 4. Switch stage P1 to VIDEO mode and start playback
+	code, ctrlResp := doJSONReq(t, fiberApp, "POST", "/api/admin/stage/control", adminJWT, map[string]interface{}{
+		"screen_id":          1,
+		"mode":               "VIDEO",
+		"video_id":           vidID,
+		"video_url":          vidURL,
+		"video_title":        "Video Grand Launching",
+		"video_status":       "PLAYING",
+		"video_position_sec": 0,
+		"video_loop":         false,
+		"video_muted":        false,
+		"video_end_action":   "WELCOME",
+	})
+	if code != http.StatusOK {
+		t.Fatalf("stage control VIDEO status=%d resp=%v", code, ctrlResp)
+	}
+
+	code, stResp := doJSONReq(t, fiberApp, "GET", "/api/public/stage?screen=1", "", nil)
+	if code != http.StatusOK {
+		t.Fatalf("public stage status=%d", code)
+	}
+	st := stResp["data"].(map[string]interface{})["stage"].(map[string]interface{})
+	if st["mode"] != "VIDEO" || st["video_url"] != vidURL || st["video_status"] != "PLAYING" || st["video_end_action"] != "WELCOME" {
+		t.Fatalf("unexpected stage video state: %v", st)
+	}
+	if int64(st["video_command_seq"].(float64)) < 1 {
+		t.Fatalf("expected video_command_seq >= 1, got %v", st["video_command_seq"])
+	}
+
+	// 5. Delete video
+	code, _ = doJSONReq(t, fiberApp, "DELETE", fmt.Sprintf("/api/admin/videos/%d", vidID), adminJWT, nil)
+	if code != http.StatusOK {
+		t.Fatalf("delete video status=%d", code)
+	}
+	code, listAfter := doJSONReq(t, fiberApp, "GET", "/api/admin/videos", adminJWT, nil)
+	if code != http.StatusOK || len(listAfter["data"].([]interface{})) != 0 {
+		t.Fatalf("expected 0 videos after delete, got %v", listAfter)
+	}
+}

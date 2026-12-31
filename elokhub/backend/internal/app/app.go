@@ -43,7 +43,7 @@ func NewFiberApp(db *sql.DB, cfg *config.Config, hub *realtime.Hub) *fiber.App {
 		Level: compress.LevelDefault,
 		Next: func(c *fiber.Ctx) bool {
 			p := c.Path()
-			if p == "/api/public/stream" || strings.HasSuffix(p, ".zip") || strings.HasSuffix(p, ".mp3") || strings.HasSuffix(p, ".png") || strings.HasSuffix(p, ".jpg") || strings.HasSuffix(p, ".jpeg") || strings.HasSuffix(p, ".webp") {
+			if p == "/api/public/stream" || strings.HasPrefix(p, "/uploads/videos/") || strings.HasSuffix(p, ".zip") || strings.HasSuffix(p, ".mp3") || strings.HasSuffix(p, ".mp4") || strings.HasSuffix(p, ".webm") || strings.HasSuffix(p, ".mov") || strings.HasSuffix(p, ".ogv") || strings.HasSuffix(p, ".png") || strings.HasSuffix(p, ".jpg") || strings.HasSuffix(p, ".jpeg") || strings.HasSuffix(p, ".webp") {
 				return true
 			}
 			return false
@@ -93,6 +93,16 @@ func NewFiberApp(db *sql.DB, cfg *config.Config, hub *realtime.Hub) *fiber.App {
 		return c.Next()
 	})
 	app.Static("/uploads/audio", audioDir)
+
+	videoDir := handlers.ResolveVideoDir(cfg)
+	_ = os.MkdirAll(videoDir, 0755)
+	app.Use("/uploads/videos", func(c *fiber.Ctx) error {
+		c.Set("Access-Control-Allow-Origin", "*")
+		c.Set("X-Content-Type-Options", "nosniff")
+		c.Set("Cache-Control", "public, max-age=86400")
+		return c.Next()
+	})
+	app.Static("/uploads/videos", videoDir, fiber.Static{ByteRange: true})
 
 	photoboothDir := handlers.ResolvePhotoboothDir(cfg)
 	_ = os.MkdirAll(photoboothDir, 0755)
@@ -263,6 +273,9 @@ func NewFiberApp(db *sql.DB, cfg *config.Config, hub *realtime.Hub) *fiber.App {
 	adm.Put("/audio/tracks/:id", h.AdminUpdateAudioTrack)
 	adm.Delete("/audio/tracks/:id", h.AdminDeleteAudioTrack)
 	adm.Post("/audio/cue", h.AdminDispatchAudioCue)
+	adm.Get("/videos", h.AdminListStageVideos)
+	adm.Post("/videos/upload", h.AdminUploadStageVideo)
+	adm.Delete("/videos/:id", h.AdminDeleteStageVideo)
 	adm.Get("/push/status", h.AdminGetPushStatus)
 	adm.Post("/push/send", h.AdminSendPush)
 

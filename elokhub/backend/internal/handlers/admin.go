@@ -1085,9 +1085,19 @@ func (h *Handler) AdminStageControl(c *fiber.Ctx) error {
 		CustomBadge         *string `json:"custom_badge"`
 		CustomTitle         *string `json:"custom_title"`
 		CustomSubtitle      *string `json:"custom_subtitle"`
-		PPTDeckID           *int64  `json:"ppt_deck_id"`
-		PPTSlideNumber      *int    `json:"ppt_slide_number"`
-		BgPreset            string  `json:"bg_preset"`
+		PPTDeckID           *int64   `json:"ppt_deck_id"`
+		PPTSlideNumber      *int     `json:"ppt_slide_number"`
+		VideoID             *int64   `json:"video_id"`
+		VideoURL            *string  `json:"video_url"`
+		VideoTitle          *string  `json:"video_title"`
+		VideoStatus         *string  `json:"video_status"`
+		VideoPositionSec    *float64 `json:"video_position_sec"`
+		VideoStartedAtMs    *int64   `json:"video_started_at_ms"`
+		VideoLoop           *bool    `json:"video_loop"`
+		VideoMuted          *bool    `json:"video_muted"`
+		VideoEndAction      *string  `json:"video_end_action"`
+		VideoBumpSeq        bool     `json:"video_bump_seq"`
+		BgPreset            string   `json:"bg_preset"`
 		BgImageURL          *string `json:"bg_image_url"`
 		BgOverlayAlpha      *int    `json:"bg_overlay_alpha"`
 		HideStageTimer      *bool   `json:"hide_stage_timer"`
@@ -1107,6 +1117,7 @@ func (h *Handler) AdminStageControl(c *fiber.Ctx) error {
 		"QUIZ_LIVE":    true,
 		"CUSTOM_SLIDE": true,
 		"PPT_SLIDE":    true,
+		"VIDEO":        true,
 	}
 	mode := strings.ToUpper(strings.TrimSpace(body.Mode))
 	if mode != "" && !allowedModes[mode] {
@@ -1179,6 +1190,52 @@ func (h *Handler) AdminStageControl(c *fiber.Ctx) error {
 		}
 		if body.PPTSlideNumber != nil {
 			st.PPTSlideNumber = *body.PPTSlideNumber
+		}
+		if body.VideoID != nil {
+			st.VideoID = *body.VideoID
+		}
+		if body.VideoURL != nil {
+			st.VideoURL = sanitizeText(*body.VideoURL, 300)
+		}
+		if body.VideoTitle != nil {
+			st.VideoTitle = sanitizeText(*body.VideoTitle, 120)
+		}
+		if body.VideoStatus != nil {
+			vs := strings.ToUpper(strings.TrimSpace(*body.VideoStatus))
+			if vs == "PLAYING" || vs == "PAUSED" {
+				st.VideoStatus = vs
+			}
+		}
+		if body.VideoPositionSec != nil {
+			pos := *body.VideoPositionSec
+			if pos < 0 {
+				pos = 0
+			}
+			st.VideoPositionSec = pos
+		}
+		if body.VideoStartedAtMs != nil {
+			st.VideoStartedAtMs = *body.VideoStartedAtMs
+		} else if body.VideoStatus != nil {
+			if strings.EqualFold(strings.TrimSpace(*body.VideoStatus), "PLAYING") {
+				st.VideoStartedAtMs = time.Now().UnixMilli()
+			} else {
+				st.VideoStartedAtMs = 0
+			}
+		}
+		if body.VideoLoop != nil {
+			st.VideoLoop = *body.VideoLoop
+		}
+		if body.VideoMuted != nil {
+			st.VideoMuted = *body.VideoMuted
+		}
+		if body.VideoEndAction != nil {
+			ea := strings.ToUpper(strings.TrimSpace(*body.VideoEndAction))
+			if ea == "HOLD" || ea == "LOOP" || ea == "WELCOME" {
+				st.VideoEndAction = ea
+			}
+		}
+		if body.VideoBumpSeq || body.VideoStatus != nil || body.VideoPositionSec != nil || body.VideoURL != nil {
+			st.VideoCommandSeq++
 		}
 		if bg != "" {
 			st.BgPreset = bg
