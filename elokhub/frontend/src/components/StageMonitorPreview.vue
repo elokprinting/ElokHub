@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch, onUnmounted } from 'vue'
+import { isLocalVideoUrl, getLocalStageVideoBlob } from '../utils/localStageVideo'
 import stageBgPpt from '../assets/brand/stage_bg_ppt.png'
 import elokOfficialLogo from '../assets/brand/elok_official_logo.png'
 import xpansionHeroImg from '../assets/brand/xpansion_hero.png'
@@ -50,6 +51,76 @@ const isFullBleed = computed(
     (props.mode === 'PPT_SLIDE' && props.slide?.layout_hint === 'FULL_IMAGE' && Boolean(props.slide?.image_url)) ||
     props.mode === 'VIDEO'
 )
+
+const previewVideoRef = ref<HTMLVideoElement | null>(null)
+const resolvedPreviewVideoSrc = ref('')
+let activeBlobUrl = ''
+
+function clearPreviewBlob() {
+  if (activeBlobUrl) {
+    URL.revokeObjectURL(activeBlobUrl)
+    activeBlobUrl = ''
+  }
+}
+
+watch(
+  () => [props.mode, props.videoUrl] as const,
+  async ([mode, rawUrl]) => {
+    if (mode !== 'VIDEO' || !rawUrl) {
+      clearPreviewBlob()
+      resolvedPreviewVideoSrc.value = ''
+      return
+    }
+    if (isLocalVideoUrl(rawUrl)) {
+      const blob = await getLocalStageVideoBlob(rawUrl)
+      clearPreviewBlob()
+      if (blob) {
+        activeBlobUrl = URL.createObjectURL(blob)
+        resolvedPreviewVideoSrc.value = activeBlobUrl
+      } else {
+        resolvedPreviewVideoSrc.value = ''
+      }
+    } else {
+      clearPreviewBlob()
+      resolvedPreviewVideoSrc.value = rawUrl
+    }
+  },
+  { immediate: true }
+)
+
+function onPreviewVideoLoaded() {
+  const el = previewVideoRef.value
+  if (!el) return
+  if (props.isProgram && props.videoStatus === 'PLAYING' && isLocalVideoUrl(props.videoUrl)) {
+    el.play().catch(() => {})
+    return
+  }
+  // Seek slightly past frame 0 (which is often pure black fade-in) to show a real visual thumbnail
+  if (Number.isFinite(el.duration) && el.duration > 1 && el.currentTime < 0.2) {
+    try {
+      el.currentTime = Math.min(2.0, el.duration * 0.15)
+    } catch {
+      // ignore
+    }
+  }
+}
+
+watch(
+  () => [props.isProgram, props.videoStatus, resolvedPreviewVideoSrc.value] as const,
+  ([isProg, status, src]) => {
+    const el = previewVideoRef.value
+    if (!el || !src) return
+    if (isProg && status === 'PLAYING' && isLocalVideoUrl(props.videoUrl)) {
+      el.play().catch(() => {})
+    } else if (!el.paused) {
+      el.pause()
+    }
+  }
+)
+
+onUnmounted(() => {
+  clearPreviewBlob()
+})
 </script>
 
 <template>
@@ -215,23 +286,38 @@ const isFullBleed = computed(
       </template>
 
       <template v-else-if="mode === 'VIDEO'">
-        <div class="w-full h-full bg-[#05070E] flex flex-col items-center justify-center relative overflow-hidden px-3 text-center gap-1.5">
-          <div class="px-2 py-0.5 rounded-full bg-white/10 border border-white/15 text-[8px] font-black tracking-widest uppercase text-[#F5CB5C]">
-            {{ videoUrl?.startsWith('local-video://') ? 'VIDEO LOKAL · SSD' : 'VIDEO PANGGUNG' }}
-          </div>
-          <div v-if="videoUrl" class="text-xs font-black text-white line-clamp-2 max-w-[90%]">
-            {{ videoTitle || 'Video Panggung' }}
-          </div>
-          <div v-else class="space-y-0.5">
+        <div class="w-full h-full bg-[#05070E] flex items-center justify-center relative overflow-hidden">
+          <video
+            v-if="resolvedPreviewVideoSrc"
+            ref="previewVideoRef"
+            :src="resolvedPreviewVideoSrc"
+            muted
+            playsinline
+            preload="metadata"
+            class="w-full h-full object-contain pointer-events-none"
+            @loadedmetadata="onPreviewVideoLoaded"
+          ></video>
+          <div v-else class="text-center px-3 space-y-0.5">
             <div class="text-xs font-black text-[#F5CB5C]">Belum ada video</div>
             <div class="text-[9px] text-zinc-400">Pilih Video Lokal / Upload di Sources</div>
           </div>
           <div
             v-if="videoUrl"
-            class="mt-0.5 px-2.5 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider"
-            :class="videoStatus === 'PLAYING' ? 'bg-emerald-500 text-[#051B11]' : 'bg-zinc-800/90 text-zinc-200 border border-white/15'"
+            class="absolute bottom-1.5 left-1.5 right-1.5 flex items-center justify-between gap-1 pointer-events-none"
           >
-            {{ videoStatus === 'PLAYING' ? 'SEDANG DIPUTAR DI PROYEKTOR' : 'STANDBY · SIAP PUTAR' }}
+            <span class="px-1.5 py-0.5 rounded bg-black/75 border border-white/15 text-[8px] font-bold text-white truncate max-w-[68%] flex items-center gap-1">
+              <span
+                class="w-1.5 h-1.5 rounded-full shrink-0"
+                :class="videoUrl.startsWith('local-video://') ? 'bg-emerald-400' : 'bg-indigo-400'"
+              ></span>
+              <span class="truncate">{{ videoTitle || 'Video Panggung' }}</span>
+            </span>
+            <span
+              class="px-1.5 py-0.5 rounded text-[8px] font-black uppercase tracking-wider shrink-0"
+              :class="videoStatus === 'PLAYING' ? 'bg-emerald-500 text-[#051B11]' : 'bg-zinc-900/90 text-zinc-200 border border-white/15'"
+            >
+              {{ videoStatus === 'PLAYING' ? 'PLAYING' : 'STANDBY' }}
+            </span>
           </div>
         </div>
       </template>
