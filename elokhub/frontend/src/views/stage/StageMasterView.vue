@@ -4,6 +4,7 @@ import { useRoute } from 'vue-router'
 import { useEventStore } from '../../stores/event'
 import { useSoundEngine } from '../../composables/useSoundEngine'
 import { apiRequest } from '../../api/client'
+import { isLocalVideoUrl, getLocalStageVideoBlob } from '../../utils/localStageVideo'
 import StageBackdrop from '../../components/StageBackdrop.vue'
 import StageQuizBoard from '../../components/StageQuizBoard.vue'
 import StageWallBoard from '../../components/StageWallBoard.vue'
@@ -28,10 +29,14 @@ const screenId = computed(() => {
 })
 const receivedRemoteAudioCue = ref(false)
 const stageVideoRef = ref<HTMLVideoElement | null>(null)
+const resolvedStageVideoSrc = ref('')
 const videoEndedReturnWelcome = ref(false)
 const videoAutoplayMutedFallback = ref(false)
+const videoBlobCache = new Map<string, string>()
+const videoBlobInFlight = new Set<string>()
 let lastAppliedVideoSeq = -1
 let lastAppliedVideoUrl = ''
+let pendingInitialSeekPos: number | null = null
 const nowMs = ref(Date.now())
 const stageStats = ref({ total_pax: 36, tim_elok_count: 28, morning_count: 0, night_count: 0 })
 const wallData = ref<{ photos: any[]; resolutions: any[]; config?: WallConfig }>({ photos: [], resolutions: [] })
@@ -114,7 +119,53 @@ const isFullBleedSlide = computed(
     Boolean(activePPTSlide.value?.image_url)
 )
 
-async function syncStageVideoPlayback(forceSeek = false) {
+async function resolveStageVideoSource(rawUrl: string): Promise<string> {
+  if (!rawUrl) {
+    resolvedStageVideoSrc.value = ''
+    return ''
+  }
+  const cached = videoBlobCache.get(rawUrl)
+  if (cached) {
+    resolvedStageVideoSrc.value = cached
+    return cached
+  }
+  if (isLocalVideoUrl(rawUrl)) {
+    const blob = await getLocalStageVideoBlob(rawUrl)
+    if (!blob) {
+      resolvedStageVideoSrc.value = ''
+      return ''
+    }
+    const objUrl = URL.createObjectURL(blob)
+    videoBlobCache.set(rawUrl, objUrl)
+    resolvedStageVideoSrc.value = objUrl
+    return objUrl
+  }
+  // Server video: use direct URL immediately so playback isn't blocked,
+  // and silently cache into a local Blob in the background for lag-free replay.
+  resolvedStageVideoSrc.value = rawUrl
+  if (!videoBlobInFlight.has(rawUrl)) {
+    videoBlobInFlight.add(rawUrl)
+    fetch(rawUrl)
+      .then((res) => (res.ok ? res.blob() : null))
+      .then((blob) => {
+        if (!blob) return
+        const objUrl = URL.createObjectURL(blob)
+        videoBlobCache.set(rawUrl, objUrl)
+        // Only swap src to local blob when NOT currently playing so we never interrupt playback
+        const vid = stageVideoRef.value
+        if (stage.value.video_url === rawUrl && (!vid || vid.paused)) {
+          resolvedStageVideoSrc.value = objUrl
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        videoBlobInFlight.delete(rawUrl)
+      })
+  }
+  return rawUrl
+}
+
+async function syncStageVideoPlayback(fromLoadedMetadata = false) {
   const st = stage.value
   const el = stageVideoRef.value
   if (st.mode !== 'VIDEO' || st.blackout) {
@@ -123,50 +174,60 @@ async function syncStageVideoPlayback(forceSeek = false) {
     }
     videoEndedReturnWelcome.value = false
     videoAutoplayMutedFallback.value = false
+    // Pre-resolve local or server video in background when armed
+    if (st.video_url && !videoBlobCache.has(st.video_url)) {
+      resolveStageVideoSource(st.video_url).catch(() => {})
+    }
     return
   }
 
   const seq = Number(st.video_command_seq || 0)
   const url = st.video_url || ''
-  const seqChanged = seq !== lastAppliedVideoSeq || url !== lastAppliedVideoUrl
+  const urlChanged = url !== lastAppliedVideoUrl
+  const seqChanged = seq !== lastAppliedVideoSeq || urlChanged
 
   if (seqChanged) {
     videoEndedReturnWelcome.value = false
   }
   if (!url) return
 
+  if (urlChanged || !resolvedStageVideoSrc.value) {
+    await resolveStageVideoSource(url)
+  }
+
   await nextTick()
   const vid = stageVideoRef.value
-  if (!vid) return
+  if (!vid || !resolvedStageVideoSrc.value) return
 
+  const basePos = Math.max(0, Number(st.video_position_sec || 0))
   if (seqChanged) {
     lastAppliedVideoSeq = seq
     lastAppliedVideoUrl = url
+    pendingInitialSeekPos = basePos
   }
 
   const shouldLoop = Boolean(st.video_loop || st.video_end_action === 'LOOP')
   vid.loop = shouldLoop
   vid.muted = Boolean(st.video_muted)
 
-  const basePos = Math.max(0, Number(st.video_position_sec || 0))
+  // NEVER force-seek a video that is already playing smoothly — only seek on explicit operator commands
+  if (pendingInitialSeekPos !== null && vid.readyState >= 1) {
+    const target = Number.isFinite(vid.duration) && vid.duration > 0
+      ? Math.min(pendingInitialSeekPos, Math.max(0, vid.duration - 0.1))
+      : pendingInitialSeekPos
+    pendingInitialSeekPos = null
+    if (Math.abs(vid.currentTime - target) > 0.25) {
+      try {
+        vid.currentTime = target
+      } catch {
+        // ignore seek before ready
+      }
+    }
+  }
 
   if (st.video_status === 'PLAYING') {
-    const startedMs = Number(st.video_started_at_ms || 0)
-    const elapsed = startedMs > 0 ? Math.max(0, (Date.now() - startedMs) / 1000) : 0
-    let targetPos = basePos === 0 && elapsed < 1.5 ? 0 : basePos + elapsed
-    if (vid.readyState >= 1 && Number.isFinite(vid.duration) && vid.duration > 0) {
-      if (shouldLoop) {
-        targetPos = targetPos % vid.duration
-      } else {
-        targetPos = Math.min(targetPos, Math.max(0, vid.duration - 0.15))
-      }
-      if (seqChanged || forceSeek || Math.abs(vid.currentTime - targetPos) > 1.2) {
-        try {
-          vid.currentTime = targetPos
-        } catch {
-          // ignore seek before ready
-        }
-      }
+    if (!vid.paused && !seqChanged && !fromLoadedMetadata) {
+      return
     }
     try {
       await vid.play()
@@ -184,14 +245,6 @@ async function syncStageVideoPlayback(forceSeek = false) {
     }
   } else {
     if (!vid.paused) vid.pause()
-    if ((seqChanged || forceSeek) && vid.readyState >= 1) {
-      try {
-        const clamped = Number.isFinite(vid.duration) && vid.duration > 0 ? Math.min(basePos, vid.duration) : basePos
-        vid.currentTime = clamped
-      } catch {
-        // ignore seek error
-      }
-    }
   }
 }
 
@@ -325,6 +378,10 @@ onUnmounted(() => {
   if (rotTimer) clearInterval(rotTimer)
   if (syncTimer) clearInterval(syncTimer)
   if (wallSpotlightTimer) clearTimeout(wallSpotlightTimer)
+  for (const objUrl of videoBlobCache.values()) {
+    URL.revokeObjectURL(objUrl)
+  }
+  videoBlobCache.clear()
 })
 </script>
 
@@ -346,9 +403,9 @@ onUnmounted(() => {
     @contextmenu.prevent
   >
     <video
-      v-if="stage.video_url"
+      v-if="resolvedStageVideoSrc"
       ref="stageVideoRef"
-      :src="stage.video_url"
+      :src="resolvedStageVideoSrc"
       preload="auto"
       playsinline
       disablepictureinpicture
@@ -370,16 +427,6 @@ onUnmounted(() => {
   </div>
 
   <StageBackdrop v-else :sweep-key="sweepKey" :hide-chrome="isFullBleedSlide" :stage-state="stage">
-    <!-- Silent preload of armed stage video so switching to VIDEO + Play is instant -->
-    <video
-      v-if="stage.video_url && stage.mode !== 'VIDEO'"
-      :src="stage.video_url"
-      preload="auto"
-      muted
-      playsinline
-      class="hidden"
-      aria-hidden="true"
-    ></video>
     <!-- Floating Non-Intrusive Timer / Cue Badge ONLY for Full-Bleed PPT Slides when active -->
     <div
       v-if="isFullBleedSlide && (timer.flash_cue_text || (!stage.hide_stage_timer && timer.status === 'RUNNING'))"

@@ -215,32 +215,23 @@ const isFullBleed = computed(
       </template>
 
       <template v-else-if="mode === 'VIDEO'">
-        <div class="w-full h-full bg-black flex items-center justify-center relative overflow-hidden">
-          <video
-            v-if="videoUrl"
-            :src="videoUrl"
-            muted
-            playsinline
-            preload="metadata"
-            class="w-full h-full object-contain pointer-events-none"
-          ></video>
-          <div v-else class="text-center px-3 space-y-0.5">
+        <div class="w-full h-full bg-[#05070E] flex flex-col items-center justify-center relative overflow-hidden px-3 text-center gap-1.5">
+          <div class="px-2 py-0.5 rounded-full bg-white/10 border border-white/15 text-[8px] font-black tracking-widest uppercase text-[#F5CB5C]">
+            {{ videoUrl?.startsWith('local-video://') ? 'VIDEO LOKAL · SSD' : 'VIDEO PANGGUNG' }}
+          </div>
+          <div v-if="videoUrl" class="text-xs font-black text-white line-clamp-2 max-w-[90%]">
+            {{ videoTitle || 'Video Panggung' }}
+          </div>
+          <div v-else class="space-y-0.5">
             <div class="text-xs font-black text-[#F5CB5C]">Belum ada video</div>
-            <div class="text-[9px] text-zinc-400">Upload / pilih video di Sources</div>
+            <div class="text-[9px] text-zinc-400">Pilih Video Lokal / Upload di Sources</div>
           </div>
           <div
             v-if="videoUrl"
-            class="absolute bottom-1.5 left-1.5 right-1.5 flex items-center justify-between gap-1 pointer-events-none"
+            class="mt-0.5 px-2.5 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider"
+            :class="videoStatus === 'PLAYING' ? 'bg-emerald-500 text-[#051B11]' : 'bg-zinc-800/90 text-zinc-200 border border-white/15'"
           >
-            <span class="px-1.5 py-0.5 rounded bg-black/75 border border-white/15 text-[8px] font-bold text-white truncate max-w-[70%]">
-              {{ videoTitle || 'Video Panggung' }}
-            </span>
-            <span
-              class="px-1.5 py-0.5 rounded text-[8px] font-black uppercase tracking-wider shrink-0"
-              :class="videoStatus === 'PLAYING' ? 'bg-emerald-500 text-[#051B11]' : 'bg-zinc-800/90 text-zinc-200 border border-white/15'"
-            >
-              {{ videoStatus === 'PLAYING' ? 'PLAYING' : 'STANDBY' }}
-            </span>
+            {{ videoStatus === 'PLAYING' ? 'SEDANG DIPUTAR DI PROYEKTOR' : 'STANDBY · SIAP PUTAR' }}
           </div>
         </div>
       </template>

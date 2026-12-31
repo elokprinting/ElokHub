@@ -6,7 +6,13 @@ import { useEventStore } from '../../stores/event'
 import { usePanitiaTheme } from '../../composables/useTheme'
 import { useSoundEngine, OFFICIAL_ELOK_TRACKS, formatAudioTime } from '../../composables/useSoundEngine'
 import { apiRequest } from '../../api/client'
-import type { QuizPayload, StageVideo } from '../../types/elok'
+import {
+  listLocalStageVideos,
+  saveLocalStageVideo,
+  deleteLocalStageVideo,
+  type LocalStageVideoMeta,
+} from '../../utils/localStageVideo'
+import type { QuizPayload } from '../../types/elok'
 import {
   STAGE_BG_PRESETS,
   getStageBackdropGradient,
@@ -244,9 +250,22 @@ const activePPTSlideNum = ref<number>(1)
 const fileInputRef = ref<HTMLInputElement | null>(null)
 
 // Stage Video Player (clean full-bleed on /stage, controlled 100% from /operator)
-const selectedVideoId = ref<number>(0)
+interface UnifiedStageVideo {
+  key: string
+  source: 'LOCAL' | 'SERVER'
+  serverId: number
+  localId?: string
+  title: string
+  file_url: string
+  file_size: number
+  duration_sec: number
+}
+const localStageVideos = ref<LocalStageVideoMeta[]>([])
+const selectedVideoKey = ref<string>('')
 const uploadingStageVideo = ref(false)
+const savingLocalVideo = ref(false)
 const stageVideoInputRef = ref<HTMLInputElement | null>(null)
+const localVideoInputRef = ref<HTMLInputElement | null>(null)
 const videoLoop = ref(false)
 const videoMuted = ref(false)
 const videoEndAction = ref<'HOLD' | 'LOOP' | 'WELCOME'>('HOLD')
@@ -319,14 +338,39 @@ const timerProgressPct = computed(() => {
   return Math.min(100, Math.max(0, (remSec.value / total) * 100))
 })
 
-const selectedStageVideo = computed<StageVideo | null>(() => {
-  if (!adminStore.stageVideos.length) return null
-  return adminStore.stageVideos.find((v) => v.id === selectedVideoId.value) || adminStore.stageVideos[0] || null
+const allStageVideos = computed<UnifiedStageVideo[]>(() => {
+  const locals: UnifiedStageVideo[] = localStageVideos.value.map((v) => ({
+    key: `local:${v.localId}`,
+    source: 'LOCAL',
+    serverId: 0,
+    localId: v.localId,
+    title: v.title,
+    file_url: v.url,
+    file_size: v.fileSize,
+    duration_sec: v.durationSec,
+  }))
+  const servers: UnifiedStageVideo[] = adminStore.stageVideos.map((v) => ({
+    key: `server:${v.id}`,
+    source: 'SERVER',
+    serverId: v.id,
+    title: v.title,
+    file_url: v.file_url,
+    file_size: v.file_size,
+    duration_sec: v.duration_sec,
+  }))
+  return [...locals, ...servers]
+})
+
+const selectedStageVideo = computed<UnifiedStageVideo | null>(() => {
+  if (!allStageVideos.value.length) return null
+  return allStageVideos.value.find((v) => v.key === selectedVideoKey.value) || allStageVideos.value[0] || null
 })
 
 const liveStageVideoDurationSec = computed(() => {
   const st = activeScreenState.value
-  const match = adminStore.stageVideos.find((v) => v.id === st?.video_id || v.file_url === st?.video_url)
+  const match = allStageVideos.value.find(
+    (v) => (st?.video_url && v.file_url === st.video_url) || (st?.video_id && v.serverId === st.video_id)
+  )
   return match?.duration_sec || selectedStageVideo.value?.duration_sec || 0
 })
 
@@ -383,6 +427,31 @@ function probeVideoDuration(file: File): Promise<number> {
   })
 }
 
+async function refreshLocalStageVideos() {
+  localStageVideos.value = await listLocalStageVideos()
+}
+
+async function onLocalVideoPicked(e: Event) {
+  const input = e.target as HTMLInputElement
+  const file = input.files?.[0]
+  if (localVideoInputRef.value) localVideoInputRef.value.value = ''
+  if (!file) return
+  savingLocalVideo.value = true
+  try {
+    const dur = await probeVideoDuration(file)
+    const cleanTitle = file.name.replace(/\.(mp4|webm|mov|m4v|ogv)$/i, '').replace(/[_-]+/g, ' ').trim()
+    const saved = await saveLocalStageVideo(file, cleanTitle, dur)
+    await refreshLocalStageVideos()
+    selectedVideoKey.value = `local:${saved.localId}`
+    previewMode.value = 'VIDEO'
+    notify(`Video lokal "${saved.title}" siap diputar langsung dari laptop (anti-lag)`)
+  } catch (err: any) {
+    notify(err?.message || 'Gagal menyimpan video lokal di browser', true)
+  } finally {
+    savingLocalVideo.value = false
+  }
+}
+
 async function onStageVideoPicked(e: Event) {
   const input = e.target as HTMLInputElement
   const file = input.files?.[0]
@@ -397,9 +466,9 @@ async function onStageVideoPicked(e: Event) {
     const dur = await probeVideoDuration(file)
     const cleanTitle = file.name.replace(/\.(mp4|webm|mov|m4v|ogv)$/i, '').replace(/[_-]+/g, ' ').trim()
     const uploaded = await adminStore.uploadStageVideo(file, cleanTitle, dur)
-    selectedVideoId.value = uploaded.id
+    selectedVideoKey.value = `server:${uploaded.id}`
     previewMode.value = 'VIDEO'
-    notify(`Video "${uploaded.title}" berhasil diunggah & siap diputar`)
+    notify(`Video "${uploaded.title}" berhasil diunggah ke server`)
   } catch (err: any) {
     notify(err?.message || 'Gagal mengunggah video', true)
   } finally {
@@ -411,10 +480,10 @@ async function sendStageVideoControl(action: 'STANDBY' | 'PLAY' | 'PAUSE' | 'RES
   const chosen = selectedStageVideo.value
   const currentLiveUrl = activeScreenState.value?.video_url || ''
   const targetUrl = chosen?.file_url || currentLiveUrl
-  const targetId = chosen?.id || activeScreenState.value?.video_id || 0
+  const targetId = chosen ? chosen.serverId : activeScreenState.value?.video_id || 0
   const targetTitle = chosen?.title || activeScreenState.value?.video_title || 'Video Panggung'
   if (!targetUrl) {
-    notify('Upload atau pilih video terlebih dahulu', true)
+    notify('Pilih Video Lokal atau Upload Server terlebih dahulu', true)
     return
   }
 
@@ -481,15 +550,22 @@ async function syncStageVideoOptions() {
   }
 }
 
-function removeStageVideo(v: StageVideo) {
+function removeStageVideo(v: UnifiedStageVideo) {
   openConfirmDialog(
     'Hapus Video Panggung',
-    `Hapus video "${v.title}" dari server?`,
+    v.source === 'LOCAL'
+      ? `Hapus video lokal "${v.title}" dari browser laptop ini?`
+      : `Hapus video "${v.title}" dari server?`,
     async () => {
       try {
-        await adminStore.deleteStageVideo(v.id)
-        if (selectedVideoId.value === v.id) {
-          selectedVideoId.value = adminStore.stageVideos[0]?.id || 0
+        if (v.source === 'LOCAL' && v.localId) {
+          await deleteLocalStageVideo(v.localId)
+          await refreshLocalStageVideos()
+        } else {
+          await adminStore.deleteStageVideo(v.serverId)
+        }
+        if (selectedVideoKey.value === v.key) {
+          selectedVideoKey.value = allStageVideos.value[0]?.key || ''
         }
         notify(`Video "${v.title}" dihapus`)
       } catch (err: any) {
@@ -656,8 +732,11 @@ async function selectProjector(screenId: number) {
       activePPTSlideNum.value = st.ppt_slide_number
       previewSlideNum.value = st.ppt_slide_number
     }
-    if (st.video_id) {
-      selectedVideoId.value = st.video_id
+    if (st.video_url) {
+      const found = allStageVideos.value.find((v) => v.file_url === st.video_url)
+      if (found) selectedVideoKey.value = found.key
+    } else if (st.video_id) {
+      selectedVideoKey.value = `server:${st.video_id}`
     }
     videoLoop.value = Boolean(st.video_loop)
     videoMuted.value = Boolean(st.video_muted)
@@ -829,16 +908,21 @@ async function loadOperatorData() {
     adminStore.fetchPPTDecks(),
     adminStore.fetchAudioTracks(),
     adminStore.fetchStageVideos(),
+    refreshLocalStageVideos(),
     eventStore.fetchEventInfo(),
     refreshExtras(),
   ])
   if (activeScreenState.value) {
     stageMode.value = activeScreenState.value.mode
     previewMode.value = activeScreenState.value.mode
-    if (activeScreenState.value.video_id) {
-      selectedVideoId.value = activeScreenState.value.video_id
-    } else if (!selectedVideoId.value && adminStore.stageVideos[0]) {
-      selectedVideoId.value = adminStore.stageVideos[0].id
+    if (activeScreenState.value.video_url) {
+      const found = allStageVideos.value.find((v) => v.file_url === activeScreenState.value?.video_url)
+      if (found) selectedVideoKey.value = found.key
+    } else if (activeScreenState.value.video_id) {
+      selectedVideoKey.value = `server:${activeScreenState.value.video_id}`
+    }
+    if (!selectedVideoKey.value && allStageVideos.value[0]) {
+      selectedVideoKey.value = allStageVideos.value[0].key
     }
     videoLoop.value = Boolean(activeScreenState.value.video_loop)
     videoMuted.value = Boolean(activeScreenState.value.video_muted)
@@ -2160,21 +2244,38 @@ onUnmounted(() => {
             >
               <PhPlus weight="bold" class="w-3 h-3" /> Import
             </button>
-            <label
-              v-else-if="previewMode === 'VIDEO'"
-              class="px-2 py-0.5 rounded bg-[#F3E8FF] text-[#661190] font-extrabold flex items-center gap-1 cursor-pointer"
-              :class="uploadingStageVideo ? 'opacity-60 pointer-events-none' : ''"
-            >
-              <PhCloudArrowUp weight="bold" class="w-3 h-3" />
-              <span>{{ uploadingStageVideo ? 'Mengunggah...' : 'Upload Video' }}</span>
-              <input
-                ref="stageVideoInputRef"
-                type="file"
-                accept="video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov,.ogv"
-                class="hidden"
-                @change="onStageVideoPicked"
-              />
-            </label>
+            <div v-else-if="previewMode === 'VIDEO'" class="flex items-center gap-1">
+              <label
+                class="px-2 py-0.5 rounded bg-emerald-600 text-white font-extrabold flex items-center gap-1 cursor-pointer"
+                :class="savingLocalVideo ? 'opacity-60 pointer-events-none' : ''"
+                title="Putar langsung dari SSD laptop tanpa upload ke server (0% lag)"
+              >
+                <PhFilmStrip weight="bold" class="w-3 h-3" />
+                <span>{{ savingLocalVideo ? 'Menyimpan...' : 'Video Lokal' }}</span>
+                <input
+                  ref="localVideoInputRef"
+                  type="file"
+                  accept="video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov,.ogv"
+                  class="hidden"
+                  @change="onLocalVideoPicked"
+                />
+              </label>
+              <label
+                class="px-2 py-0.5 rounded bg-[#F3E8FF] text-[#661190] font-extrabold flex items-center gap-1 cursor-pointer"
+                :class="uploadingStageVideo ? 'opacity-60 pointer-events-none' : ''"
+                title="Upload ke server (untuk multi-laptop, maks. 200 MB)"
+              >
+                <PhCloudArrowUp weight="bold" class="w-3 h-3" />
+                <span>{{ uploadingStageVideo ? 'Mengunggah...' : 'Server' }}</span>
+                <input
+                  ref="stageVideoInputRef"
+                  type="file"
+                  accept="video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov,.ogv"
+                  class="hidden"
+                  @change="onStageVideoPicked"
+                />
+              </label>
+            </div>
             <button
               v-else-if="previewMode === 'LIVE_AGENDA' || previewMode === 'RUNDOWN_DAY1' || previewMode === 'RUNDOWN_DAY2'"
               type="button"
@@ -2347,33 +2448,43 @@ onUnmounted(() => {
               </div>
             </div>
 
-            <!-- Uploaded Video Library -->
-            <div v-if="!adminStore.stageVideos.length" class="p-3 rounded-xl border border-dashed border-[#DCDFF2] text-center space-y-1.5 text-[#6B5B7B]">
+            <!-- Uploaded & Local Video Library -->
+            <div v-if="!allStageVideos.length" class="p-3 rounded-xl border border-dashed border-[#DCDFF2] text-center space-y-1.5 text-[#6B5B7B]">
               <div class="font-bold">Belum ada video panggung</div>
-              <div class="text-[10px]">Upload MP4 / WebM (maks. 200 MB). Di proyektor tampil murni video penuh tanpa tombol kontrol.</div>
+              <div class="text-[10px]">
+                Gunakan <strong>Video Lokal</strong> (diputar langsung dari SSD laptop, 0% lag &amp; tanpa batas Wi-Fi) atau <strong>Server</strong> (maks. 200 MB).
+              </div>
             </div>
             <div v-else class="space-y-1">
               <div
-                v-for="v in adminStore.stageVideos"
-                :key="v.id"
+                v-for="v in allStageVideos"
+                :key="v.key"
                 class="px-2.5 py-1.5 rounded-lg border flex items-center justify-between gap-2 cursor-pointer transition-colors"
                 :class="
-                  selectedStageVideo?.id === v.id
+                  selectedStageVideo?.key === v.key
                     ? 'bg-[#F3E8FF] border-[#911CCB]'
                     : 'bg-[#F4F2FA] border-[#DCDFF2] hover:border-[#911CCB]'
                 "
-                @click="selectedVideoId = v.id"
-                @dblclick="selectedVideoId = v.id; sendStageVideoControl('PLAY', false)"
+                @click="selectedVideoKey = v.key"
+                @dblclick="selectedVideoKey = v.key; sendStageVideoControl('PLAY', false)"
               >
                 <div class="min-w-0 flex-1">
-                  <div class="font-bold truncate">{{ v.title }}</div>
+                  <div class="flex items-center gap-1.5 min-w-0">
+                    <span
+                      class="px-1.5 py-0.5 rounded text-[8px] font-black uppercase shrink-0"
+                      :class="v.source === 'LOCAL' ? 'bg-emerald-600 text-white' : 'bg-indigo-500/20 text-indigo-300'"
+                    >
+                      {{ v.source === 'LOCAL' ? 'LOKAL · SSD' : 'SERVER' }}
+                    </span>
+                    <span class="font-bold truncate">{{ v.title }}</span>
+                  </div>
                   <div class="text-[10px] text-[#6B5B7B] tabular-nums">
                     {{ v.duration_sec > 0 ? formatAudioTime(v.duration_sec) : 'Video' }} · {{ formatFileSizeMB(v.file_size) }}
                   </div>
                 </div>
                 <div class="flex items-center gap-1 shrink-0">
                   <span
-                    v-if="activeScreenState?.mode === 'VIDEO' && activeScreenState?.video_id === v.id"
+                    v-if="activeScreenState?.mode === 'VIDEO' && activeScreenState?.video_url === v.file_url"
                     class="px-1.5 py-0.5 rounded bg-rose-600 text-white text-[9px] font-black"
                   >
                     LIVE
@@ -2382,7 +2493,7 @@ onUnmounted(() => {
                     type="button"
                     class="p-1 rounded bg-[#661190] text-white"
                     title="Putar langsung"
-                    @click.stop="selectedVideoId = v.id; sendStageVideoControl('PLAY', false)"
+                    @click.stop="selectedVideoKey = v.key; sendStageVideoControl('PLAY', false)"
                   >
                     <PhPlay weight="fill" class="w-3 h-3" />
                   </button>
