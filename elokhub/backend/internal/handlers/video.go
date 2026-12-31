@@ -16,7 +16,7 @@ import (
 	"github.com/gofiber/fiber/v2"
 )
 
-const maxStageVideoUploadBytes = 148 * 1024 * 1024 // 148 MB (within 150 MB Fiber BodyLimit)
+const maxStageVideoUploadBytes = 200 * 1024 * 1024 // 200 MB (within 210 MB Fiber BodyLimit)
 
 func ResolveVideoDir(cfg *config.Config) string {
 	if strings.TrimSpace(cfg.VideoDir) != "" {
@@ -87,7 +87,7 @@ func (h *Handler) AdminUploadStageVideo(c *fiber.Ctx) error {
 		return errJSON(c, fiber.StatusBadRequest, "file video wajib diunggah")
 	}
 	if fh.Size <= 0 || fh.Size > maxStageVideoUploadBytes {
-		return errJSON(c, fiber.StatusBadRequest, "ukuran file video maksimal 148 MB")
+		return errJSON(c, fiber.StatusBadRequest, "ukuran file video maksimal 200 MB")
 	}
 
 	src, err := fh.Open()
@@ -133,7 +133,7 @@ func (h *Handler) AdminUploadStageVideo(c *fiber.Ctx) error {
 	}
 	if written > maxStageVideoUploadBytes {
 		_ = os.Remove(diskPath)
-		return errJSON(c, fiber.StatusBadRequest, "ukuran file video melebihi batas 148 MB")
+		return errJSON(c, fiber.StatusBadRequest, "ukuran file video melebihi batas 200 MB")
 	}
 
 	baseTitle := strings.TrimSuffix(filepath.Base(fh.Filename), filepath.Ext(fh.Filename))

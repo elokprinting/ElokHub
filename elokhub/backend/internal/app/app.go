@@ -24,7 +24,7 @@ import (
 func NewFiberApp(db *sql.DB, cfg *config.Config, hub *realtime.Hub) *fiber.App {
 	fiberCfg := fiber.Config{
 		AppName:   "ElokHub Backend API v1",
-		BodyLimit: 150 * 1024 * 1024, // 150 MB max for video/presentation materials; photo handlers enforce 10 MB
+		BodyLimit: 210 * 1024 * 1024, // 210 MB max (supports 200 MB stage video + multipart overhead); photo handlers enforce 10 MB
 	}
 	// Only believe X-Forwarded-For when it comes from a configured reverse proxy.
 	// Without this, c.IP() would return a client-controlled header (or "" for
