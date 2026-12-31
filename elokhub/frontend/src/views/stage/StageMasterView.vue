@@ -33,7 +33,6 @@ const resolvedStageVideoSrc = ref('')
 const videoEndedReturnWelcome = ref(false)
 const videoAutoplayMutedFallback = ref(false)
 const videoBlobCache = new Map<string, string>()
-const videoBlobInFlight = new Set<string>()
 let lastAppliedVideoSeq = -1
 let lastAppliedVideoUrl = ''
 let pendingInitialSeekPos: number | null = null
@@ -140,28 +139,8 @@ async function resolveStageVideoSource(rawUrl: string): Promise<string> {
     resolvedStageVideoSrc.value = objUrl
     return objUrl
   }
-  // Server video: use direct URL immediately so playback isn't blocked,
-  // and silently cache into a local Blob in the background for lag-free replay.
+  // Server video: stream directly with a SINGLE Range connection (never start a second parallel fetch)
   resolvedStageVideoSrc.value = rawUrl
-  if (!videoBlobInFlight.has(rawUrl)) {
-    videoBlobInFlight.add(rawUrl)
-    fetch(rawUrl)
-      .then((res) => (res.ok ? res.blob() : null))
-      .then((blob) => {
-        if (!blob) return
-        const objUrl = URL.createObjectURL(blob)
-        videoBlobCache.set(rawUrl, objUrl)
-        // Only swap src to local blob when NOT currently playing so we never interrupt playback
-        const vid = stageVideoRef.value
-        if (stage.value.video_url === rawUrl && (!vid || vid.paused)) {
-          resolvedStageVideoSrc.value = objUrl
-        }
-      })
-      .catch(() => {})
-      .finally(() => {
-        videoBlobInFlight.delete(rawUrl)
-      })
-  }
   return rawUrl
 }
 
@@ -174,8 +153,8 @@ async function syncStageVideoPlayback(fromLoadedMetadata = false) {
     }
     videoEndedReturnWelcome.value = false
     videoAutoplayMutedFallback.value = false
-    // Pre-resolve local or server video in background when armed
-    if (st.video_url && !videoBlobCache.has(st.video_url)) {
+    // Pre-resolve local SSD video into Blob URL when armed (zero network cost)
+    if (st.video_url && isLocalVideoUrl(st.video_url) && !videoBlobCache.has(st.video_url)) {
       resolveStageVideoSource(st.video_url).catch(() => {})
     }
     return

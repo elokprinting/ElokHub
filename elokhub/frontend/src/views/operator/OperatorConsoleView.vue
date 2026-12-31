@@ -2379,6 +2379,12 @@ onUnmounted(() => {
               </div>
 
               <!-- Primary Playback Controls -->
+              <div
+                v-if="selectedStageVideo && selectedStageVideo.source === 'SERVER' && selectedStageVideo.file_size > 40 * 1024 * 1024"
+                class="px-2 py-1.5 rounded-lg bg-amber-500/15 border border-amber-500/40 text-amber-300 text-[10px] font-bold leading-snug"
+              >
+                Video server berukuran besar ({{ formatFileSizeMB(selectedStageVideo.file_size) }}) rawan buffering lewat internet. Klik tombol hijau <strong>Video Lokal</strong> di atas untuk memutar langsung dari SSD laptop (0% lag).
+              </div>
               <div class="flex flex-wrap items-center gap-1.5">
                 <button
                   type="button"
