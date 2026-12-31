@@ -6,7 +6,7 @@ import { useEventStore } from '../../stores/event'
 import { usePanitiaTheme } from '../../composables/useTheme'
 import { useSoundEngine, OFFICIAL_ELOK_TRACKS, formatAudioTime } from '../../composables/useSoundEngine'
 import { apiRequest } from '../../api/client'
-import type { QuizPayload } from '../../types/elok'
+import type { QuizPayload, StageVideo } from '../../types/elok'
 import {
   STAGE_BG_PRESETS,
   getStageBackdropGradient,
@@ -39,6 +39,7 @@ import {
   PhEye,
   PhEyeSlash,
   PhFileXls,
+  PhFilmStrip,
   PhImage,
   PhImages,
   PhKeyboard,
@@ -51,6 +52,7 @@ import {
   PhPlay,
   PhPlus,
   PhPresentation,
+  PhRepeat,
   PhSignOut,
   PhSlidersHorizontal,
   PhSparkle,
@@ -78,6 +80,7 @@ const showThemeModal = ref(false)
 const OBS_SCENES: { mode: string; label: string }[] = [
   { mode: 'WELCOME', label: 'Welcome' },
   { mode: 'PPT_SLIDE', label: 'Slide' },
+  { mode: 'VIDEO', label: 'Video' },
   { mode: 'TIMER_FOCUS', label: 'Timer' },
   { mode: 'PHOTO_WALL', label: 'Wall' },
   { mode: 'QUIZ_LIVE', label: 'Quiz' },
@@ -240,6 +243,14 @@ const activePPTDeckId = ref<number>(0)
 const activePPTSlideNum = ref<number>(1)
 const fileInputRef = ref<HTMLInputElement | null>(null)
 
+// Stage Video Player (clean full-bleed on /stage, controlled 100% from /operator)
+const selectedVideoId = ref<number>(0)
+const uploadingStageVideo = ref(false)
+const stageVideoInputRef = ref<HTMLInputElement | null>(null)
+const videoLoop = ref(false)
+const videoMuted = ref(false)
+const videoEndAction = ref<'HOLD' | 'LOOP' | 'WELCOME'>('HOLD')
+
 const editingSlide = ref<{
   id: number
   slide_number: number
@@ -307,6 +318,187 @@ const timerProgressPct = computed(() => {
   const total = eventStore.timer.duration_sec || 1
   return Math.min(100, Math.max(0, (remSec.value / total) * 100))
 })
+
+const selectedStageVideo = computed<StageVideo | null>(() => {
+  if (!adminStore.stageVideos.length) return null
+  return adminStore.stageVideos.find((v) => v.id === selectedVideoId.value) || adminStore.stageVideos[0] || null
+})
+
+const liveStageVideoDurationSec = computed(() => {
+  const st = activeScreenState.value
+  const match = adminStore.stageVideos.find((v) => v.id === st?.video_id || v.file_url === st?.video_url)
+  return match?.duration_sec || selectedStageVideo.value?.duration_sec || 0
+})
+
+const liveStageVideoPositionSec = computed(() => {
+  const st = activeScreenState.value
+  if (!st || st.mode !== 'VIDEO') return 0
+  const base = Math.max(0, Number(st.video_position_sec || 0))
+  const dur = liveStageVideoDurationSec.value
+  if (st.video_status === 'PLAYING' && st.video_started_at_ms && st.video_started_at_ms > 0) {
+    const elapsed = Math.max(0, (nowMs.value - st.video_started_at_ms) / 1000)
+    const raw = base + elapsed
+    if (dur > 0) {
+      if (st.video_loop || st.video_end_action === 'LOOP') return raw % dur
+      return Math.min(dur, raw)
+    }
+    return raw
+  }
+  return dur > 0 ? Math.min(dur, base) : base
+})
+
+const liveStageVideoProgressPct = computed(() => {
+  const dur = liveStageVideoDurationSec.value
+  if (dur <= 0) return 0
+  return Math.min(100, Math.max(0, (liveStageVideoPositionSec.value / dur) * 100))
+})
+
+const isLiveStageVideoPlaying = computed(
+  () => activeScreenState.value?.mode === 'VIDEO' && activeScreenState.value?.video_status === 'PLAYING'
+)
+
+function formatFileSizeMB(bytes: number): string {
+  if (!bytes || bytes <= 0) return '0 MB'
+  const mb = bytes / (1024 * 1024)
+  return mb >= 10 ? `${mb.toFixed(1)} MB` : `${mb.toFixed(2)} MB`
+}
+
+function probeVideoDuration(file: File): Promise<number> {
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(file)
+    const v = document.createElement('video')
+    v.preload = 'metadata'
+    v.muted = true
+    const cleanup = () => URL.revokeObjectURL(url)
+    v.onloadedmetadata = () => {
+      const d = Number.isFinite(v.duration) && v.duration > 0 ? v.duration : 0
+      cleanup()
+      resolve(d)
+    }
+    v.onerror = () => {
+      cleanup()
+      resolve(0)
+    }
+    v.src = url
+  })
+}
+
+async function onStageVideoPicked(e: Event) {
+  const input = e.target as HTMLInputElement
+  const file = input.files?.[0]
+  if (stageVideoInputRef.value) stageVideoInputRef.value.value = ''
+  if (!file) return
+  if (file.size > 148 * 1024 * 1024) {
+    notify('Ukuran file video maksimal 148 MB', true)
+    return
+  }
+  uploadingStageVideo.value = true
+  try {
+    const dur = await probeVideoDuration(file)
+    const cleanTitle = file.name.replace(/\.(mp4|webm|mov|m4v|ogv)$/i, '').replace(/[_-]+/g, ' ').trim()
+    const uploaded = await adminStore.uploadStageVideo(file, cleanTitle, dur)
+    selectedVideoId.value = uploaded.id
+    previewMode.value = 'VIDEO'
+    notify(`Video "${uploaded.title}" berhasil diunggah & siap diputar`)
+  } catch (err: any) {
+    notify(err?.message || 'Gagal mengunggah video', true)
+  } finally {
+    uploadingStageVideo.value = false
+  }
+}
+
+async function sendStageVideoControl(action: 'STANDBY' | 'PLAY' | 'PAUSE' | 'RESTART', applyAll = false) {
+  const chosen = selectedStageVideo.value
+  const currentLiveUrl = activeScreenState.value?.video_url || ''
+  const targetUrl = chosen?.file_url || currentLiveUrl
+  const targetId = chosen?.id || activeScreenState.value?.video_id || 0
+  const targetTitle = chosen?.title || activeScreenState.value?.video_title || 'Video Panggung'
+  if (!targetUrl) {
+    notify('Upload atau pilih video terlebih dahulu', true)
+    return
+  }
+
+  const sameLiveVideo =
+    activeScreenState.value?.mode === 'VIDEO' && activeScreenState.value?.video_url === targetUrl
+  let nextStatus: 'PLAYING' | 'PAUSED' = 'PAUSED'
+  let nextPos = 0
+
+  if (action === 'PLAY') {
+    nextStatus = 'PLAYING'
+    const curPos = sameLiveVideo ? liveStageVideoPositionSec.value : 0
+    const dur = chosen?.duration_sec || liveStageVideoDurationSec.value || 0
+    nextPos = dur > 0 && curPos >= dur - 0.5 ? 0 : curPos
+  } else if (action === 'PAUSE') {
+    nextStatus = 'PAUSED'
+    nextPos = sameLiveVideo ? liveStageVideoPositionSec.value : 0
+  } else if (action === 'RESTART') {
+    nextStatus = 'PLAYING'
+    nextPos = 0
+  } else {
+    nextStatus = 'PAUSED'
+    nextPos = 0
+  }
+
+  try {
+    await adminStore.controlStage({
+      screen_id: activeScreenId.value,
+      apply_all: applyAll,
+      mode: 'VIDEO',
+      video_id: targetId,
+      video_url: targetUrl,
+      video_title: targetTitle,
+      video_status: nextStatus,
+      video_position_sec: Number(nextPos.toFixed(2)),
+      video_loop: videoLoop.value,
+      video_muted: videoMuted.value,
+      video_end_action: videoEndAction.value,
+      video_bump_seq: true,
+    })
+    stageMode.value = 'VIDEO'
+    previewMode.value = 'VIDEO'
+    const targetLabel = applyAll ? 'semua proyektor (P1–P4)' : activeScreenMeta.value.code
+    if (action === 'PLAY') notify(`Memutar video "${targetTitle}" di ${targetLabel}`)
+    else if (action === 'PAUSE') notify(`Video dijeda di ${targetLabel}`)
+    else if (action === 'RESTART') notify(`Mengulang video "${targetTitle}" dari 00:00 di ${targetLabel}`)
+    else notify(`Video "${targetTitle}" standby di ${targetLabel}`)
+  } catch (err: any) {
+    notify(err?.message || 'Gagal mengontrol video panggung', true)
+  }
+}
+
+async function syncStageVideoOptions() {
+  if (activeScreenState.value?.mode !== 'VIDEO') return
+  try {
+    await adminStore.controlStage({
+      screen_id: activeScreenId.value,
+      video_loop: videoLoop.value,
+      video_muted: videoMuted.value,
+      video_end_action: videoEndAction.value,
+      video_bump_seq: false,
+    })
+  } catch (err: any) {
+    notify(err?.message || 'Gagal memperbarui opsi video', true)
+  }
+}
+
+function removeStageVideo(v: StageVideo) {
+  openConfirmDialog(
+    'Hapus Video Panggung',
+    `Hapus video "${v.title}" dari server?`,
+    async () => {
+      try {
+        await adminStore.deleteStageVideo(v.id)
+        if (selectedVideoId.value === v.id) {
+          selectedVideoId.value = adminStore.stageVideos[0]?.id || 0
+        }
+        notify(`Video "${v.title}" dihapus`)
+      } catch (err: any) {
+        notify(err?.message || 'Gagal menghapus video', true)
+      }
+    },
+    'Hapus'
+  )
+}
 
 // Timer Voice Reminder Cues (5m, 3m, 1m) — manual 1-click & optional auto-play on countdown
 const autoTimerReminderVoice = ref(true)
@@ -464,6 +656,12 @@ async function selectProjector(screenId: number) {
       activePPTSlideNum.value = st.ppt_slide_number
       previewSlideNum.value = st.ppt_slide_number
     }
+    if (st.video_id) {
+      selectedVideoId.value = st.video_id
+    }
+    videoLoop.value = Boolean(st.video_loop)
+    videoMuted.value = Boolean(st.video_muted)
+    videoEndAction.value = st.video_end_action || 'HOLD'
   }
 }
 
@@ -630,12 +828,23 @@ async function loadOperatorData() {
     adminStore.fetchQuizQuestions(),
     adminStore.fetchPPTDecks(),
     adminStore.fetchAudioTracks(),
+    adminStore.fetchStageVideos(),
     eventStore.fetchEventInfo(),
     refreshExtras(),
   ])
   if (activeScreenState.value) {
     stageMode.value = activeScreenState.value.mode
     previewMode.value = activeScreenState.value.mode
+    if (activeScreenState.value.video_id) {
+      selectedVideoId.value = activeScreenState.value.video_id
+    } else if (!selectedVideoId.value && adminStore.stageVideos[0]) {
+      selectedVideoId.value = adminStore.stageVideos[0].id
+    }
+    videoLoop.value = Boolean(activeScreenState.value.video_loop)
+    videoMuted.value = Boolean(activeScreenState.value.video_muted)
+    if (activeScreenState.value.video_end_action) {
+      videoEndAction.value = activeScreenState.value.video_end_action
+    }
     if (activeScreenState.value.ppt_slide_number) {
       activePPTSlideNum.value = activeScreenState.value.ppt_slide_number
       previewSlideNum.value = activeScreenState.value.ppt_slide_number
@@ -1305,7 +1514,7 @@ onMounted(async () => {
       },
     })
     opTicker = window.setInterval(() => {
-      if (eventStore.timer.status === 'RUNNING') {
+      if (eventStore.timer.status === 'RUNNING' || isLiveStageVideoPlaying.value) {
         nowMs.value = Date.now()
       }
     }, 350)
@@ -1320,6 +1529,7 @@ const stageModeLabel = computed(() => {
     RUNDOWN_DAY1: 'Rundown H1',
     RUNDOWN_DAY2: 'Rundown H2',
     PPT_SLIDE: 'Slide',
+    VIDEO: 'Video',
     LIVE_AGENDA: 'Sesi',
     TIMER_FOCUS: 'Timer',
     PHOTO_WALL: 'Photo Wall',
@@ -1451,6 +1661,10 @@ async function stepPreviewSlide(delta: number) {
 async function transitionToProgram(applyAll = false) {
   if (previewMode.value === 'PPT_SLIDE' && activePPTDeckId.value) {
     await showPPTSlide(activePPTDeckId.value, previewSlideNum.value, applyAll)
+    return
+  }
+  if (previewMode.value === 'VIDEO') {
+    await sendStageVideoControl('STANDBY', applyAll)
     return
   }
   if (previewMode.value === 'CUSTOM_SLIDE') {
@@ -1751,6 +1965,9 @@ onUnmounted(() => {
               :wall-resolutions="wallSummary.resolutions"
               :quiz-status-label="quizStatusLabel"
               :quiz-question-text="quizLiveState?.active_question?.question_text"
+              :video-url="selectedStageVideo?.file_url || activeScreenState?.video_url"
+              :video-title="selectedStageVideo?.title || activeScreenState?.video_title"
+              :video-status="isLiveStageVideoPlaying && activeScreenState?.video_url === selectedStageVideo?.file_url ? 'PLAYING' : 'PAUSED'"
             />
           </div>
         </div>
@@ -1879,6 +2096,9 @@ onUnmounted(() => {
               :wall-resolutions="wallSummary.resolutions"
               :quiz-status-label="quizStatusLabel"
               :quiz-question-text="quizLiveState?.active_question?.question_text"
+              :video-url="activeScreenState?.video_url"
+              :video-title="activeScreenState?.video_title"
+              :video-status="activeScreenState?.video_status"
             />
           </div>
         </div>
@@ -1940,6 +2160,21 @@ onUnmounted(() => {
             >
               <PhPlus weight="bold" class="w-3 h-3" /> Import
             </button>
+            <label
+              v-else-if="previewMode === 'VIDEO'"
+              class="px-2 py-0.5 rounded bg-[#F3E8FF] text-[#661190] font-extrabold flex items-center gap-1 cursor-pointer"
+              :class="uploadingStageVideo ? 'opacity-60 pointer-events-none' : ''"
+            >
+              <PhCloudArrowUp weight="bold" class="w-3 h-3" />
+              <span>{{ uploadingStageVideo ? 'Mengunggah...' : 'Upload Video' }}</span>
+              <input
+                ref="stageVideoInputRef"
+                type="file"
+                accept="video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov,.ogv"
+                class="hidden"
+                @change="onStageVideoPicked"
+              />
+            </label>
             <button
               v-else-if="previewMode === 'LIVE_AGENDA' || previewMode === 'RUNDOWN_DAY1' || previewMode === 'RUNDOWN_DAY2'"
               type="button"
@@ -2003,6 +2238,161 @@ onUnmounted(() => {
                   <span v-if="stageMode === 'PPT_SLIDE' && activePPTSlideNum === s.slide_number" class="px-1.5 py-0.5 rounded bg-rose-600 text-white text-[9px] font-black">LIVE</span>
                   <button type="button" class="p-1 rounded hover:bg-white text-[#661190]" @click.stop="openSlideEditor(s)">
                     <PhPencilSimple weight="bold" class="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            </div>
+          </template>
+
+          <!-- SOURCE: VIDEO PANGGUNG (100% Clean Projector Playback, Operator-Only Controls) -->
+          <template v-else-if="previewMode === 'VIDEO'">
+            <div class="p-2 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2] space-y-2">
+              <div class="flex items-center justify-between gap-2">
+                <div class="min-w-0 flex items-center gap-1.5">
+                  <PhFilmStrip weight="duotone" class="w-4 h-4 text-[#661190] shrink-0" />
+                  <span class="font-extrabold truncate">
+                    {{ selectedStageVideo?.title || 'Belum ada video dipilih' }}
+                  </span>
+                </div>
+                <span
+                  v-if="activeScreenState?.mode === 'VIDEO'"
+                  class="px-1.5 py-0.5 rounded text-[9px] font-black uppercase shrink-0"
+                  :class="isLiveStageVideoPlaying ? 'bg-emerald-600 text-white' : 'bg-amber-400 text-[#0A0D14]'"
+                >
+                  {{ isLiveStageVideoPlaying ? 'PLAYING' : 'STANDBY' }}
+                </span>
+              </div>
+
+              <!-- Operator-Only Live Progress (NEVER shown on projector) -->
+              <div v-if="selectedStageVideo" class="space-y-1">
+                <div class="flex items-center justify-between text-[10px] font-bold text-[#6B5B7B] tabular-nums">
+                  <span>Progres {{ activeScreenMeta.code }} (khusus operator)</span>
+                  <span>
+                    {{ formatAudioTime(liveStageVideoPositionSec) }}
+                    <template v-if="liveStageVideoDurationSec > 0"> / {{ formatAudioTime(liveStageVideoDurationSec) }}</template>
+                  </span>
+                </div>
+                <div class="h-1.5 rounded-full bg-black/15 overflow-hidden">
+                  <div class="h-full elok-purple-grad transition-all duration-300" :style="{ width: `${liveStageVideoProgressPct}%` }"></div>
+                </div>
+              </div>
+
+              <!-- Primary Playback Controls -->
+              <div class="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  :disabled="!selectedStageVideo"
+                  class="flex-1 min-w-[100px] py-1.5 px-2.5 rounded-lg font-extrabold text-[11px] flex items-center justify-center gap-1 disabled:opacity-40 transition-all"
+                  :class="isLiveStageVideoPlaying ? 'bg-amber-400 text-[#0A0D14]' : 'elok-purple-grad text-white'"
+                  @click="sendStageVideoControl(isLiveStageVideoPlaying ? 'PAUSE' : 'PLAY', false)"
+                >
+                  <PhPause v-if="isLiveStageVideoPlaying" weight="fill" class="w-3.5 h-3.5" />
+                  <PhPlay v-else weight="fill" class="w-3.5 h-3.5" />
+                  <span>{{ isLiveStageVideoPlaying ? `Pause ${activeScreenMeta.code}` : `Play di ${activeScreenMeta.code}` }}</span>
+                </button>
+                <button
+                  type="button"
+                  :disabled="!selectedStageVideo"
+                  title="Putar ulang dari 00:00"
+                  class="py-1.5 px-2.5 rounded-lg bg-white border border-[#DCDFF2] font-bold text-[11px] flex items-center gap-1 disabled:opacity-40"
+                  @click="sendStageVideoControl('RESTART', false)"
+                >
+                  <PhArrowCounterClockwise weight="bold" class="w-3.5 h-3.5" />
+                  <span>00:00</span>
+                </button>
+                <button
+                  type="button"
+                  :disabled="!selectedStageVideo"
+                  title="Putar serentak di semua proyektor (P1–P4)"
+                  class="py-1.5 px-2 rounded-lg bg-amber-400 text-[#0A0D14] font-extrabold text-[10px] flex items-center gap-1 disabled:opacity-40"
+                  @click="sendStageVideoControl('PLAY', true)"
+                >
+                  <PhBroadcast weight="fill" class="w-3.5 h-3.5" />
+                  <span>Semua</span>
+                </button>
+              </div>
+
+              <!-- Compact Audio / Loop / End Action Settings -->
+              <div class="flex flex-wrap items-center justify-between gap-1.5 pt-1 border-t border-[#DCDFF2]/70 text-[10px]">
+                <div class="flex items-center gap-1">
+                  <button
+                    type="button"
+                    class="px-2 py-1 rounded-md border font-bold flex items-center gap-1"
+                    :class="videoMuted ? 'bg-rose-600 text-white border-rose-600' : 'bg-white border-[#DCDFF2] text-[#2B0942]'"
+                    @click="videoMuted = !videoMuted; syncStageVideoOptions()"
+                  >
+                    <PhSpeakerSlash v-if="videoMuted" weight="bold" class="w-3 h-3" />
+                    <PhSpeakerHigh v-else weight="bold" class="w-3 h-3" />
+                    <span>{{ videoMuted ? 'Mute' : 'Suara ON' }}</span>
+                  </button>
+                  <button
+                    type="button"
+                    class="px-2 py-1 rounded-md border font-bold flex items-center gap-1"
+                    :class="videoLoop ? 'bg-[#661190] text-white border-[#661190]' : 'bg-white border-[#DCDFF2] text-[#2B0942]'"
+                    @click="videoLoop = !videoLoop; if (videoLoop) videoEndAction = 'LOOP'; else if (videoEndAction === 'LOOP') videoEndAction = 'HOLD'; syncStageVideoOptions()"
+                  >
+                    <PhRepeat weight="bold" class="w-3 h-3" />
+                    <span>Loop</span>
+                  </button>
+                </div>
+                <select
+                  v-model="videoEndAction"
+                  class="px-2 py-1 rounded-md bg-white border border-[#DCDFF2] font-bold text-[10px]"
+                  @change="videoLoop = videoEndAction === 'LOOP'; syncStageVideoOptions()"
+                >
+                  <option value="HOLD">Selesai: Diam di frame akhir</option>
+                  <option value="WELCOME">Selesai: Kembali ke Welcome</option>
+                  <option value="LOOP">Selesai: Ulang terus (Loop)</option>
+                </select>
+              </div>
+            </div>
+
+            <!-- Uploaded Video Library -->
+            <div v-if="!adminStore.stageVideos.length" class="p-3 rounded-xl border border-dashed border-[#DCDFF2] text-center space-y-1.5 text-[#6B5B7B]">
+              <div class="font-bold">Belum ada video panggung</div>
+              <div class="text-[10px]">Upload MP4 / WebM (maks. 148 MB). Di proyektor tampil murni video penuh tanpa tombol kontrol.</div>
+            </div>
+            <div v-else class="space-y-1">
+              <div
+                v-for="v in adminStore.stageVideos"
+                :key="v.id"
+                class="px-2.5 py-1.5 rounded-lg border flex items-center justify-between gap-2 cursor-pointer transition-colors"
+                :class="
+                  selectedStageVideo?.id === v.id
+                    ? 'bg-[#F3E8FF] border-[#911CCB]'
+                    : 'bg-[#F4F2FA] border-[#DCDFF2] hover:border-[#911CCB]'
+                "
+                @click="selectedVideoId = v.id"
+                @dblclick="selectedVideoId = v.id; sendStageVideoControl('PLAY', false)"
+              >
+                <div class="min-w-0 flex-1">
+                  <div class="font-bold truncate">{{ v.title }}</div>
+                  <div class="text-[10px] text-[#6B5B7B] tabular-nums">
+                    {{ v.duration_sec > 0 ? formatAudioTime(v.duration_sec) : 'Video' }} · {{ formatFileSizeMB(v.file_size) }}
+                  </div>
+                </div>
+                <div class="flex items-center gap-1 shrink-0">
+                  <span
+                    v-if="activeScreenState?.mode === 'VIDEO' && activeScreenState?.video_id === v.id"
+                    class="px-1.5 py-0.5 rounded bg-rose-600 text-white text-[9px] font-black"
+                  >
+                    LIVE
+                  </span>
+                  <button
+                    type="button"
+                    class="p-1 rounded bg-[#661190] text-white"
+                    title="Putar langsung"
+                    @click.stop="selectedVideoId = v.id; sendStageVideoControl('PLAY', false)"
+                  >
+                    <PhPlay weight="fill" class="w-3 h-3" />
+                  </button>
+                  <button
+                    type="button"
+                    class="p-1 rounded text-rose-600 hover:bg-rose-50"
+                    title="Hapus video"
+                    @click.stop="removeStageVideo(v)"
+                  >
+                    <PhTrash weight="bold" class="w-3.5 h-3.5" />
                   </button>
                 </div>
               </div>
