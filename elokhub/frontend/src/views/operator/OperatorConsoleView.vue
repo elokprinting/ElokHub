@@ -388,8 +388,8 @@ async function onStageVideoPicked(e: Event) {
   const file = input.files?.[0]
   if (stageVideoInputRef.value) stageVideoInputRef.value.value = ''
   if (!file) return
-  if (file.size > 148 * 1024 * 1024) {
-    notify('Ukuran file video maksimal 148 MB', true)
+  if (file.size > 200 * 1024 * 1024) {
+    notify('Ukuran file video maksimal 200 MB', true)
     return
   }
   uploadingStageVideo.value = true
@@ -2350,7 +2350,7 @@ onUnmounted(() => {
             <!-- Uploaded Video Library -->
             <div v-if="!adminStore.stageVideos.length" class="p-3 rounded-xl border border-dashed border-[#DCDFF2] text-center space-y-1.5 text-[#6B5B7B]">
               <div class="font-bold">Belum ada video panggung</div>
-              <div class="text-[10px]">Upload MP4 / WebM (maks. 148 MB). Di proyektor tampil murni video penuh tanpa tombol kontrol.</div>
+              <div class="text-[10px]">Upload MP4 / WebM (maks. 200 MB). Di proyektor tampil murni video penuh tanpa tombol kontrol.</div>
             </div>
             <div v-else class="space-y-1">
               <div
