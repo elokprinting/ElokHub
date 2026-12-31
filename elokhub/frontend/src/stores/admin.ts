@@ -2,7 +2,7 @@ import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import { apiRequest } from '../api/client'
 import { useEventStore } from './event'
-import type { AudioCuePayload, AudioTrack, PhotoboothTemplateItem, VenueSpace } from '../types/elok'
+import type { AudioCuePayload, AudioTrack, PhotoboothTemplateItem, StageVideo, VenueSpace } from '../types/elok'
 
 const ADMIN_TOKEN_KEY = 'elokhub_admin_token'
 
@@ -23,6 +23,7 @@ export const useAdminStore = defineStore('admin', () => {
   const resolutions = ref<any[]>([])
   const venueSpaces = ref<VenueSpace[]>([])
   const audioTracks = ref<AudioTrack[]>([])
+  const stageVideos = ref<StageVideo[]>([])
   const photoboothTemplates = ref<PhotoboothTemplateItem[]>([])
 
   const isAuthenticated = computed(() => Boolean(token.value))
@@ -754,6 +755,31 @@ export const useAdminStore = defineStore('admin', () => {
     eventStore.broadcastLocalSync('settings_updated')
   }
 
+  async function fetchStageVideos() {
+    const res = await apiRequest<StageVideo[]>('/api/admin/videos', {}, token.value)
+    stageVideos.value = res.data || []
+    return stageVideos.value
+  }
+
+  async function uploadStageVideo(file: File, title = '', durationSec = 0) {
+    const fd = new FormData()
+    fd.append('file', file)
+    if (title.trim()) fd.append('title', title.trim())
+    if (durationSec > 0) fd.append('duration_sec', String(durationSec))
+    const res = await apiRequest<StageVideo>(
+      '/api/admin/videos/upload',
+      { method: 'POST', body: fd },
+      token.value
+    )
+    await fetchStageVideos()
+    return res.data
+  }
+
+  async function deleteStageVideo(id: number) {
+    await apiRequest(`/api/admin/videos/${id}`, { method: 'DELETE' }, token.value)
+    await fetchStageVideos()
+  }
+
   return {
     token,
     dashboard,
@@ -771,6 +797,7 @@ export const useAdminStore = defineStore('admin', () => {
     resolutions,
     venueSpaces,
     audioTracks,
+    stageVideos,
     photoboothTemplates,
     isAuthenticated,
     login,
@@ -824,6 +851,9 @@ export const useAdminStore = defineStore('admin', () => {
     updateAudioTrack,
     deleteAudioTrack,
     sendAudioCue,
+    fetchStageVideos,
+    uploadStageVideo,
+    deleteStageVideo,
     fetchPushStatus,
     sendPushNotification,
     fetchAdminPhotoboothTemplates,

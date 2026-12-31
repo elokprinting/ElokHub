@@ -68,6 +68,7 @@ export interface StageState {
     | 'QUIZ_LIVE'
     | 'CUSTOM_SLIDE'
     | 'PPT_SLIDE'
+    | 'VIDEO'
   launch_step: number
   launch_kicker?: string
   launch_pre_title?: string
@@ -80,11 +81,32 @@ export interface StageState {
   custom_subtitle: string
   ppt_deck_id?: number
   ppt_slide_number?: number
+  video_id?: number
+  video_url?: string
+  video_title?: string
+  video_status?: 'PAUSED' | 'PLAYING'
+  video_position_sec?: number
+  video_started_at_ms?: number
+  video_loop?: boolean
+  video_muted?: boolean
+  video_end_action?: 'HOLD' | 'LOOP' | 'WELCOME'
+  video_command_seq?: number
   bg_preset?: 'ROYAL_PURPLE' | 'IMPERIAL_GOLD' | 'GALA_NIGHT' | 'EMERALD_TECH' | 'CUSTOM_IMAGE'
   bg_image_url?: string
   bg_overlay_alpha?: number
   hide_stage_timer?: boolean
   updated_at_ms: number
+}
+
+export interface StageVideo {
+  id: number
+  title: string
+  file_url: string
+  original_name: string
+  mime_type: string
+  file_size: number
+  duration_sec: number
+  created_at: string
 }
 
 export interface PPTDeck {

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { useEventStore } from '../../stores/event'
 import { useSoundEngine } from '../../composables/useSoundEngine'
@@ -27,6 +27,11 @@ const screenId = computed(() => {
   return Math.floor(raw)
 })
 const receivedRemoteAudioCue = ref(false)
+const stageVideoRef = ref<HTMLVideoElement | null>(null)
+const videoEndedReturnWelcome = ref(false)
+const videoAutoplayMutedFallback = ref(false)
+let lastAppliedVideoSeq = -1
+let lastAppliedVideoUrl = ''
 const nowMs = ref(Date.now())
 const stageStats = ref({ total_pax: 36, tim_elok_count: 28, morning_count: 0, night_count: 0 })
 const wallData = ref<{ photos: any[]; resolutions: any[]; config?: WallConfig }>({ photos: [], resolutions: [] })
@@ -93,8 +98,13 @@ const stageTransitionKey = computed(() => {
   if (stage.value.mode === 'LAUNCHING') return `LAUNCHING-${stage.value.launch_step}`
   if (stage.value.mode === 'CUSTOM_SLIDE') return `CUSTOM-${stage.value.custom_title}`
   if (stage.value.mode === 'PPT_SLIDE') return `PPT-${stage.value.ppt_deck_id || 0}-${stage.value.ppt_slide_number || 1}`
+  if (stage.value.mode === 'VIDEO') return `VIDEO-${stage.value.video_id || 0}-${videoEndedReturnWelcome.value ? 'END' : 'PLAY'}`
   return stage.value.mode
 })
+
+const isStageVideoActive = computed(
+  () => !stage.value.blackout && stage.value.mode === 'VIDEO' && !videoEndedReturnWelcome.value
+)
 
 // Opsi 1: Full-Bleed Borderless Cinema Mode when showing pre-designed FULL_IMAGE slide exports
 const isFullBleedSlide = computed(
@@ -102,6 +112,126 @@ const isFullBleedSlide = computed(
     stage.value.mode === 'PPT_SLIDE' &&
     activePPTSlide.value?.layout_hint === 'FULL_IMAGE' &&
     Boolean(activePPTSlide.value?.image_url)
+)
+
+async function syncStageVideoPlayback(forceSeek = false) {
+  const st = stage.value
+  const el = stageVideoRef.value
+  if (st.mode !== 'VIDEO' || st.blackout) {
+    if (el && !el.paused) {
+      el.pause()
+    }
+    videoEndedReturnWelcome.value = false
+    videoAutoplayMutedFallback.value = false
+    return
+  }
+
+  const seq = Number(st.video_command_seq || 0)
+  const url = st.video_url || ''
+  const seqChanged = seq !== lastAppliedVideoSeq || url !== lastAppliedVideoUrl
+
+  if (seqChanged) {
+    videoEndedReturnWelcome.value = false
+  }
+  if (!url) return
+
+  await nextTick()
+  const vid = stageVideoRef.value
+  if (!vid) return
+
+  if (seqChanged) {
+    lastAppliedVideoSeq = seq
+    lastAppliedVideoUrl = url
+  }
+
+  const shouldLoop = Boolean(st.video_loop || st.video_end_action === 'LOOP')
+  vid.loop = shouldLoop
+  vid.muted = Boolean(st.video_muted)
+
+  const basePos = Math.max(0, Number(st.video_position_sec || 0))
+
+  if (st.video_status === 'PLAYING') {
+    const startedMs = Number(st.video_started_at_ms || 0)
+    const elapsed = startedMs > 0 ? Math.max(0, (Date.now() - startedMs) / 1000) : 0
+    let targetPos = basePos === 0 && elapsed < 1.5 ? 0 : basePos + elapsed
+    if (vid.readyState >= 1 && Number.isFinite(vid.duration) && vid.duration > 0) {
+      if (shouldLoop) {
+        targetPos = targetPos % vid.duration
+      } else {
+        targetPos = Math.min(targetPos, Math.max(0, vid.duration - 0.15))
+      }
+      if (seqChanged || forceSeek || Math.abs(vid.currentTime - targetPos) > 1.2) {
+        try {
+          vid.currentTime = targetPos
+        } catch {
+          // ignore seek before ready
+        }
+      }
+    }
+    try {
+      await vid.play()
+      videoAutoplayMutedFallback.value = false
+    } catch {
+      // Browser blocked autoplay with sound before user clicked projector once:
+      // immediately play muted so visuals never stall, and show subtle unlock pill
+      vid.muted = true
+      videoAutoplayMutedFallback.value = !st.video_muted
+      try {
+        await vid.play()
+      } catch {
+        // wait for user gesture
+      }
+    }
+  } else {
+    if (!vid.paused) vid.pause()
+    if ((seqChanged || forceSeek) && vid.readyState >= 1) {
+      try {
+        const clamped = Number.isFinite(vid.duration) && vid.duration > 0 ? Math.min(basePos, vid.duration) : basePos
+        vid.currentTime = clamped
+      } catch {
+        // ignore seek error
+      }
+    }
+  }
+}
+
+function onStageVideoLoaded() {
+  syncStageVideoPlayback(true)
+}
+
+function onStageVideoEnded() {
+  if (stage.value.video_end_action === 'WELCOME') {
+    videoEndedReturnWelcome.value = true
+  }
+}
+
+function unlockStageVideoAudio() {
+  videoAutoplayMutedFallback.value = false
+  sound.unlockAudio()
+  const vid = stageVideoRef.value
+  if (vid) {
+    vid.muted = Boolean(stage.value.video_muted)
+    if (stage.value.video_status === 'PLAYING' && vid.paused) {
+      vid.play().catch(() => {})
+    }
+  }
+}
+
+watch(
+  () => [
+    stage.value.mode,
+    stage.value.blackout,
+    stage.value.video_url,
+    stage.value.video_status,
+    stage.value.video_command_seq,
+    stage.value.video_loop,
+    stage.value.video_muted,
+    stage.value.video_end_action,
+  ],
+  () => {
+    syncStageVideoPlayback(false)
+  },
+  { immediate: true }
 )
 
 watch([stageTransitionKey, screenId], () => {
@@ -209,7 +339,47 @@ onUnmounted(() => {
     </span>
   </div>
 
+  <!-- Clean Full-Bleed Stage Video Player: ZERO controls, ZERO progress bar, ZERO forward/backward, ZERO title, ZERO cursor -->
+  <div
+    v-else-if="isStageVideoActive"
+    class="fixed inset-0 z-40 bg-black flex items-center justify-center overflow-hidden select-none cursor-none"
+    @contextmenu.prevent
+  >
+    <video
+      v-if="stage.video_url"
+      ref="stageVideoRef"
+      :src="stage.video_url"
+      preload="auto"
+      playsinline
+      disablepictureinpicture
+      controlslist="nodownload noplaybackrate noremoteplayback"
+      class="w-full h-full object-contain bg-black pointer-events-none select-none"
+      @loadedmetadata="onStageVideoLoaded"
+      @ended="onStageVideoEnded"
+    ></video>
+
+    <button
+      v-if="videoAutoplayMutedFallback"
+      type="button"
+      class="fixed bottom-4 left-4 z-50 cursor-pointer px-3.5 py-2 rounded-full bg-black/80 border border-white/25 text-white/90 text-xs font-extrabold flex items-center gap-1.5 shadow-xl hover:bg-black transition-colors"
+      @click="unlockStageVideoAudio"
+    >
+      <PhSpeakerHigh :size="15" weight="duotone" />
+      Aktifkan Suara Video
+    </button>
+  </div>
+
   <StageBackdrop v-else :sweep-key="sweepKey" :hide-chrome="isFullBleedSlide" :stage-state="stage">
+    <!-- Silent preload of armed stage video so switching to VIDEO + Play is instant -->
+    <video
+      v-if="stage.video_url && stage.mode !== 'VIDEO'"
+      :src="stage.video_url"
+      preload="auto"
+      muted
+      playsinline
+      class="hidden"
+      aria-hidden="true"
+    ></video>
     <!-- Floating Non-Intrusive Timer / Cue Badge ONLY for Full-Bleed PPT Slides when active -->
     <div
       v-if="isFullBleedSlide && (timer.flash_cue_text || (!stage.hide_stage_timer && timer.status === 'RUNNING'))"
@@ -290,7 +460,7 @@ onUnmounted(() => {
     >
       <Transition name="stage-grand" mode="out-in">
         <!-- 1. WELCOME COVER (100% Matching Official PPT Cover Typography & Ornaments) -->
-        <section v-if="stage.mode === 'WELCOME'" key="welcome" class="text-center max-w-4xl space-y-5">
+        <section v-if="stage.mode === 'WELCOME' || (stage.mode === 'VIDEO' && videoEndedReturnWelcome)" key="welcome" class="text-center max-w-4xl space-y-5">
           <div class="lux-down-tracking text-xs md:text-sm font-bold uppercase text-[#FFF1B8]" style="--d: 260ms">
             SELAMAT DATANG · ANNUAL MEETING 2027
           </div>
