@@ -40,10 +40,15 @@ const props = defineProps<{
   wallResolutions: number
   quizStatusLabel: string
   quizQuestionText?: string
+  videoUrl?: string
+  videoTitle?: string
+  videoStatus?: string
 }>()
 
 const isFullBleed = computed(
-  () => props.mode === 'PPT_SLIDE' && props.slide?.layout_hint === 'FULL_IMAGE' && Boolean(props.slide?.image_url)
+  () =>
+    (props.mode === 'PPT_SLIDE' && props.slide?.layout_hint === 'FULL_IMAGE' && Boolean(props.slide?.image_url)) ||
+    props.mode === 'VIDEO'
 )
 </script>
 
@@ -206,6 +211,37 @@ const isFullBleed = computed(
           </div>
           <div class="font-ppt-serif text-sm font-bold text-[#F5CB5C] line-clamp-1">{{ customTitle || 'PENGUMUMAN' }}</div>
           <div class="text-[9px] text-[#E8EEFF] line-clamp-2">{{ customSubtitle }}</div>
+        </div>
+      </template>
+
+      <template v-else-if="mode === 'VIDEO'">
+        <div class="w-full h-full bg-black flex items-center justify-center relative overflow-hidden">
+          <video
+            v-if="videoUrl"
+            :src="videoUrl"
+            muted
+            playsinline
+            preload="metadata"
+            class="w-full h-full object-contain pointer-events-none"
+          ></video>
+          <div v-else class="text-center px-3 space-y-0.5">
+            <div class="text-xs font-black text-[#F5CB5C]">Belum ada video</div>
+            <div class="text-[9px] text-zinc-400">Upload / pilih video di Sources</div>
+          </div>
+          <div
+            v-if="videoUrl"
+            class="absolute bottom-1.5 left-1.5 right-1.5 flex items-center justify-between gap-1 pointer-events-none"
+          >
+            <span class="px-1.5 py-0.5 rounded bg-black/75 border border-white/15 text-[8px] font-bold text-white truncate max-w-[70%]">
+              {{ videoTitle || 'Video Panggung' }}
+            </span>
+            <span
+              class="px-1.5 py-0.5 rounded text-[8px] font-black uppercase tracking-wider shrink-0"
+              :class="videoStatus === 'PLAYING' ? 'bg-emerald-500 text-[#051B11]' : 'bg-zinc-800/90 text-zinc-200 border border-white/15'"
+            >
+              {{ videoStatus === 'PLAYING' ? 'PLAYING' : 'STANDBY' }}
+            </span>
+          </div>
         </div>
       </template>
 

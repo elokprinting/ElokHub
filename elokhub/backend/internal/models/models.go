@@ -160,24 +160,45 @@ type StageState struct {
 	ScreenID            int    `json:"screen_id,omitempty"`    // 1..4 (Projector slot)
 	ScreenLabel         string `json:"screen_label,omitempty"` // Custom operator label, e.g. "Utama · Slide"
 	Blackout            bool   `json:"blackout,omitempty"`     // Temporarily darken projector screen
-	Mode                string `json:"mode"`                   // "WELCOME" | "RUNDOWN_DAY1" | "RUNDOWN_DAY2" | "LIVE_AGENDA" | "LAUNCHING" | "TIMER_FOCUS" | "PHOTO_WALL" | "QUIZ_LIVE" | "CUSTOM_SLIDE" | "PPT_SLIDE"
-	LaunchStep          int    `json:"launch_step"`            // N .. 1, 0 (0 = Reveal!)
-	LaunchKicker        string `json:"launch_kicker"`
-	LaunchPreTitle      string `json:"launch_pre_title"`
-	LaunchTitle         string `json:"launch_title"`
-	LaunchSubtitle      string `json:"launch_subtitle"`
-	LaunchLogoURL       string `json:"launch_logo_url"`
-	LaunchCountdownFrom int    `json:"launch_countdown_from"`
-	CustomBadge         string `json:"custom_badge"`
-	CustomTitle         string `json:"custom_title"`
-	CustomSubtitle      string `json:"custom_subtitle"`
-	PPTDeckID           int64  `json:"ppt_deck_id"`
-	PPTSlideNumber      int    `json:"ppt_slide_number"`
-	BgPreset            string `json:"bg_preset"`
-	BgImageURL          string `json:"bg_image_url"`
-	BgOverlayAlpha      int    `json:"bg_overlay_alpha"`
-	HideStageTimer      bool   `json:"hide_stage_timer"`
-	UpdatedAtMs         int64  `json:"updated_at_ms"`
+	Mode                string  `json:"mode"`                   // "WELCOME" | "RUNDOWN_DAY1" | "RUNDOWN_DAY2" | "LIVE_AGENDA" | "LAUNCHING" | "TIMER_FOCUS" | "PHOTO_WALL" | "QUIZ_LIVE" | "CUSTOM_SLIDE" | "PPT_SLIDE" | "VIDEO"
+	LaunchStep          int     `json:"launch_step"`            // N .. 1, 0 (0 = Reveal!)
+	LaunchKicker        string  `json:"launch_kicker"`
+	LaunchPreTitle      string  `json:"launch_pre_title"`
+	LaunchTitle         string  `json:"launch_title"`
+	LaunchSubtitle      string  `json:"launch_subtitle"`
+	LaunchLogoURL       string  `json:"launch_logo_url"`
+	LaunchCountdownFrom int     `json:"launch_countdown_from"`
+	CustomBadge         string  `json:"custom_badge"`
+	CustomTitle         string  `json:"custom_title"`
+	CustomSubtitle      string  `json:"custom_subtitle"`
+	PPTDeckID           int64   `json:"ppt_deck_id"`
+	PPTSlideNumber      int     `json:"ppt_slide_number"`
+	VideoID             int64   `json:"video_id,omitempty"`
+	VideoURL            string  `json:"video_url,omitempty"`
+	VideoTitle          string  `json:"video_title,omitempty"`
+	VideoStatus         string  `json:"video_status,omitempty"`       // "PAUSED" | "PLAYING"
+	VideoPositionSec    float64 `json:"video_position_sec,omitempty"` // playback offset in seconds
+	VideoStartedAtMs    int64   `json:"video_started_at_ms,omitempty"`
+	VideoLoop           bool    `json:"video_loop,omitempty"`
+	VideoMuted          bool    `json:"video_muted,omitempty"`
+	VideoEndAction      string  `json:"video_end_action,omitempty"` // "HOLD" | "LOOP" | "WELCOME"
+	VideoCommandSeq     int64   `json:"video_command_seq,omitempty"`
+	BgPreset            string  `json:"bg_preset"`
+	BgImageURL          string  `json:"bg_image_url"`
+	BgOverlayAlpha      int     `json:"bg_overlay_alpha"`
+	HideStageTimer      bool    `json:"hide_stage_timer"`
+	UpdatedAtMs         int64   `json:"updated_at_ms"`
+}
+
+type StageVideo struct {
+	ID           int64   `json:"id"`
+	Title        string  `json:"title"`
+	FileURL      string  `json:"file_url"`
+	OriginalName string  `json:"original_name"`
+	MimeType     string  `json:"mime_type"`
+	FileSize     int64   `json:"file_size"`
+	DurationSec  float64 `json:"duration_sec"`
+	CreatedAt    string  `json:"created_at"`
 }
 
 type PPTDeck struct {
