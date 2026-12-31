@@ -2432,15 +2432,39 @@ onUnmounted(() => {
             <div
               v-for="(q, idx) in adminStore.quizQuestions"
               :key="q.id"
-              class="p-2 rounded-lg bg-[#F4F2FA] border border-[#DCDFF2] flex items-center justify-between gap-2"
+              class="p-2.5 rounded-xl border flex items-start justify-between gap-2.5 overflow-hidden transition-colors"
+              :class="
+                quizLiveState?.active_question?.id === q.id
+                  ? 'bg-[#F3E8FF] border-indigo-500 ring-1 ring-indigo-500/35'
+                  : 'bg-[#F4F2FA] border-[#DCDFF2]'
+              "
             >
-              <div class="min-w-0 flex-1">
-                <span class="font-black text-[#661190] mr-1">#{{ idx + 1 }}</span>
-                <span class="font-bold truncate">{{ q.question_text }}</span>
+              <div class="min-w-0 flex-1 overflow-hidden flex items-start gap-2">
+                <span class="px-1.5 py-0.5 rounded-md bg-indigo-500/15 text-indigo-400 font-black text-[10px] leading-none shrink-0 mt-0.5 tabular-nums">
+                  #{{ idx + 1 }}
+                </span>
+                <p
+                  class="min-w-0 flex-1 font-bold leading-snug line-clamp-2 break-words"
+                  :title="q.question_text"
+                >
+                  {{ q.question_text }}
+                </p>
               </div>
-              <div class="flex items-center gap-1 shrink-0">
-                <button type="button" class="px-2 py-1 rounded bg-[#661190] text-white font-bold text-[10px]" @click="runQuiz('open_question', q.id, `Soal #${idx + 1}`)">Buka</button>
-                <button type="button" class="px-2 py-1 rounded bg-emerald-600 text-white font-bold text-[10px]" @click="runQuiz('reveal_answer', q.id, 'Jawaban')">Jawab</button>
+              <div class="flex items-center gap-1.5 shrink-0 pt-0.5">
+                <button
+                  type="button"
+                  class="px-2.5 py-1 rounded-md elok-purple-grad text-white font-extrabold text-[10px] whitespace-nowrap"
+                  @click="runQuiz('open_question', q.id, `Soal #${idx + 1}`)"
+                >
+                  Buka
+                </button>
+                <button
+                  type="button"
+                  class="px-2.5 py-1 rounded-md bg-emerald-600 text-white font-extrabold text-[10px] whitespace-nowrap"
+                  @click="runQuiz('reveal_answer', q.id, 'Jawaban')"
+                >
+                  Jawab
+                </button>
               </div>
             </div>
           </template>
@@ -3026,9 +3050,20 @@ onUnmounted(() => {
           </div>
         </div>
         <div class="flex-1 overflow-y-auto space-y-1.5">
-          <div v-for="(q, i) in adminStore.quizQuestions" :key="q.id" class="p-2 rounded-lg bg-[#F4F2FA] border border-[#DCDFF2] flex items-center justify-between gap-2">
-            <span class="font-bold truncate">#{{ i + 1 }} {{ q.question_text }}</span>
-            <div class="flex items-center gap-1 shrink-0">
+          <div
+            v-for="(q, i) in adminStore.quizQuestions"
+            :key="q.id"
+            class="p-2.5 rounded-xl bg-[#F4F2FA] border border-[#DCDFF2] flex items-start justify-between gap-2.5 overflow-hidden"
+          >
+            <div class="min-w-0 flex-1 overflow-hidden flex items-start gap-2">
+              <span class="px-1.5 py-0.5 rounded-md bg-indigo-500/15 text-indigo-400 font-black text-[10px] leading-none shrink-0 mt-0.5 tabular-nums">
+                #{{ i + 1 }}
+              </span>
+              <p class="min-w-0 flex-1 font-bold leading-snug line-clamp-2 break-words" :title="q.question_text">
+                {{ q.question_text }}
+              </p>
+            </div>
+            <div class="flex items-center gap-1 shrink-0 pt-0.5">
               <button type="button" class="p-1 text-[#661190]" @click="editQuizQuestionRow(q)"><PhPencilSimple weight="bold" class="w-3.5 h-3.5" /></button>
               <button type="button" class="p-1 text-rose-600" @click="deleteQuizRow(q.id)"><PhTrash weight="bold" class="w-3.5 h-3.5" /></button>
             </div>
