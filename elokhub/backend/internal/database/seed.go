@@ -57,6 +57,9 @@ func SeedInitialData(db *sql.DB) error {
 	if err := migrateOfficial2027RundownV4(db); err != nil {
 		return err
 	}
+	if err := migrateOfficial2027RundownV5(db); err != nil {
+		return err
+	}
 	return syncParticipantGenders(db)
 }
 
@@ -162,18 +165,18 @@ func official2027RundownItems() []models.RundownItem {
 		{DayLabel: day1, BlockName: "Pembukaan", StartTime: "08.50", EndTime: "09.00", DurationMins: 10, Title: "Foto bersama pagi", PublicTitle: "Foto bersama pagi", PICLabel: "Adinda / Andra", DressCode: dcDay, IsPublic: true},
 		{DayLabel: day1, BlockName: "Pembukaan", StartTime: "09.00", EndTime: "09.15", DurationMins: 15, Title: "Coffee break I", PublicTitle: "Coffee break I", PICLabel: "Melisa / Adinda / ASTON", DressCode: dcDay, IsPublic: true},
 
-		// EVALUASI 2026 (09.15 – 12.10)
+		// EVALUASI 2026 (09.15 – 12.10) — Direktur → MS → Operational → FHC
 		{DayLabel: day1, BlockName: "Evaluasi 2026", StartTime: "09.15", EndTime: "09.30", DurationMins: 15, Title: "Pemaparan Evaluasi 2026 Direktur", PublicTitle: "Pemaparan Evaluasi 2026 Direktur", PICLabel: "Bang Yusuf · LO: Adinda", DressCode: dcDay, IsPublic: true},
 		{DayLabel: day1, BlockName: "Evaluasi 2026", StartTime: "09.30", EndTime: "09.44", DurationMins: 14, Title: "Tanya jawab Evaluasi Direktur", PublicTitle: "Tanya jawab Evaluasi Direktur", PICLabel: "Melisa (moderator) / Adinda", DressCode: dcDay, IsPublic: true},
 		{DayLabel: day1, BlockName: "Evaluasi 2026", StartTime: "09.44", EndTime: "09.47", DurationMins: 3, Title: "Transisi 3 menit", PublicTitle: "Transisi 3 menit", PICLabel: "Melisa / Zidhan / Adinda", DressCode: dcDay, IsPublic: true},
 		{DayLabel: day1, BlockName: "Evaluasi 2026", StartTime: "09.47", EndTime: "10.02", DurationMins: 15, Title: "Pemaparan Evaluasi Marketing and Sales", PublicTitle: "Pemaparan Evaluasi Marketing and Sales", PICLabel: "Bang Pandi · LO: Adinda", DressCode: dcDay, IsPublic: true},
 		{DayLabel: day1, BlockName: "Evaluasi 2026", StartTime: "10.02", EndTime: "10.26", DurationMins: 24, Title: "Tanya jawab Evaluasi Marketing and Sales", PublicTitle: "Tanya jawab Evaluasi Marketing and Sales", PICLabel: "Melisa (moderator) / Adinda", DressCode: dcDay, IsPublic: true},
 		{DayLabel: day1, BlockName: "Evaluasi 2026", StartTime: "10.26", EndTime: "10.29", DurationMins: 3, Title: "Transisi 3 menit", PublicTitle: "Transisi 3 menit", PICLabel: "Melisa / Zidhan / Adinda", DressCode: dcDay, IsPublic: true},
-		{DayLabel: day1, BlockName: "Evaluasi 2026", StartTime: "10.29", EndTime: "10.44", DurationMins: 15, Title: "Pemaparan Evaluasi Finance and Human Capital (FHC)", PublicTitle: "Pemaparan Evaluasi Finance and Human Capital (FHC)", PICLabel: "Bang Sabirin · LO: Adinda", DressCode: dcDay, IsPublic: true},
-		{DayLabel: day1, BlockName: "Evaluasi 2026", StartTime: "10.44", EndTime: "11.08", DurationMins: 24, Title: "Tanya jawab Evaluasi Finance and Human Capital (FHC)", PublicTitle: "Tanya jawab Evaluasi Finance and Human Capital (FHC)", PICLabel: "Melisa (moderator) / Adinda", DressCode: dcDay, IsPublic: true},
-		{DayLabel: day1, BlockName: "Evaluasi 2026", StartTime: "11.08", EndTime: "11.11", DurationMins: 3, Title: "Transisi 3 menit", PublicTitle: "Transisi 3 menit", PICLabel: "Melisa / Zidhan / Adinda", DressCode: dcDay, IsPublic: true},
-		{DayLabel: day1, BlockName: "Evaluasi 2026", StartTime: "11.11", EndTime: "11.26", DurationMins: 15, Title: "Pemaparan Evaluasi Operational", PublicTitle: "Pemaparan Evaluasi Operational", PICLabel: "Bang Dedy · LO: Adinda", DressCode: dcDay, IsPublic: true},
-		{DayLabel: day1, BlockName: "Evaluasi 2026", StartTime: "11.26", EndTime: "11.52", DurationMins: 26, Title: "Tanya jawab Evaluasi Operational", PublicTitle: "Tanya jawab Evaluasi Operational", PICLabel: "Melisa (moderator) / Adinda", DressCode: dcDay, IsPublic: true},
+		{DayLabel: day1, BlockName: "Evaluasi 2026", StartTime: "10.29", EndTime: "10.44", DurationMins: 15, Title: "Pemaparan Evaluasi Operational", PublicTitle: "Pemaparan Evaluasi Operational", PICLabel: "Bang Dedy · LO: Adinda", DressCode: dcDay, IsPublic: true},
+		{DayLabel: day1, BlockName: "Evaluasi 2026", StartTime: "10.44", EndTime: "11.10", DurationMins: 26, Title: "Tanya jawab Evaluasi Operational", PublicTitle: "Tanya jawab Evaluasi Operational", PICLabel: "Melisa (moderator) / Adinda", DressCode: dcDay, IsPublic: true},
+		{DayLabel: day1, BlockName: "Evaluasi 2026", StartTime: "11.10", EndTime: "11.13", DurationMins: 3, Title: "Transisi 3 menit", PublicTitle: "Transisi 3 menit", PICLabel: "Melisa / Zidhan / Adinda", DressCode: dcDay, IsPublic: true},
+		{DayLabel: day1, BlockName: "Evaluasi 2026", StartTime: "11.13", EndTime: "11.28", DurationMins: 15, Title: "Pemaparan Evaluasi Finance and Human Capital (FHC)", PublicTitle: "Pemaparan Evaluasi Finance and Human Capital (FHC)", PICLabel: "Bang Sabirin · LO: Adinda", DressCode: dcDay, IsPublic: true},
+		{DayLabel: day1, BlockName: "Evaluasi 2026", StartTime: "11.28", EndTime: "11.52", DurationMins: 24, Title: "Tanya jawab Evaluasi Finance and Human Capital (FHC)", PublicTitle: "Tanya jawab Evaluasi Finance and Human Capital (FHC)", PICLabel: "Melisa (moderator) / Adinda", DressCode: dcDay, IsPublic: true},
 		{DayLabel: day1, BlockName: "Evaluasi 2026", StartTime: "11.52", EndTime: "11.55", DurationMins: 3, Title: "Transisi 3 menit", PublicTitle: "Transisi 3 menit", PICLabel: "Melisa / Zidhan / Adinda", DressCode: dcDay, IsPublic: true},
 		{DayLabel: day1, BlockName: "Evaluasi 2026", StartTime: "11.55", EndTime: "12.00", DurationMins: 5, Title: "Penutupan sesi evaluasi", PublicTitle: "Penutupan sesi evaluasi", PICLabel: "Melisa / Adinda", DressCode: dcDay, IsPublic: true},
 		{DayLabel: day1, BlockName: "Evaluasi 2026", StartTime: "12.00", EndTime: "12.10", DurationMins: 10, Title: "Pengarahan panitia", PublicTitle: "Pengarahan panitia", PICLabel: "Ariyanto / panitia inti", DressCode: dcDay, IsPublic: true},
@@ -181,35 +184,31 @@ func official2027RundownItems() []models.RundownItem {
 		// ISHOMA (12.10 – 13.15)
 		{DayLabel: day1, BlockName: "ISHOMA", StartTime: "12.10", EndTime: "12.40", DurationMins: 30, Title: "Perpindahan, wudu dan salat Zuhur", PublicTitle: "Perpindahan, wudu dan salat Zuhur", PICLabel: "LO: Ariyanto", DressCode: dcDay, IsPublic: true},
 		{DayLabel: day1, BlockName: "ISHOMA", StartTime: "12.40", EndTime: "13.10", DurationMins: 30, Title: "Makan siang", PublicTitle: "Makan siang", PICLabel: "LO: Ariyanto", DressCode: dcDay, IsPublic: true},
-		{DayLabel: day1, BlockName: "ISHOMA", StartTime: "13.10", EndTime: "13.15", DurationMins: 5, Title: "Pengondisian peserta kembali ke ruang rapat", PublicTitle: "Pengondisian peserta kembali ke ruang rapat", PICLabel: "LO: Ariyanto", DressCode: dcDay, IsPublic: true},
+		{DayLabel: day1, BlockName: "ISHOMA", StartTime: "13.10", EndTime: "13.15", DurationMins: 5, Title: "Pengondisian peserta kembali ke ruang rapat", PublicTitle: "Pengondisian peserta kembali ke ruang rapat", PICLabel: "Ariyanto / Adinda · LO: Ariyanto", DressCode: dcDay, IsPublic: true},
 
-		// 2. SIANG (13.15 – 17.05) — ACTION PLAN 2027 & PELUNCURAN ELOK EXPANSION
+		// 2. SIANG (13.15 – 17.00) — ACTION PLAN 2027 & PELUNCURAN ELOK EXPANSION
 		{DayLabel: day1, BlockName: "Action Plan 2027", StartTime: "13.15", EndTime: "13.20", DurationMins: 5, Title: "Pembukaan MC siang dan pengondisian peserta", PublicTitle: "Pembukaan MC siang dan pengondisian peserta", PICLabel: "Melisa / Ariyanto", DressCode: dcDay, IsPublic: true},
-		{DayLabel: day1, BlockName: "Action Plan 2027", StartTime: "13.20", EndTime: "13.25", DurationMins: 5, Title: "Ice breaking", PublicTitle: "Ice breaking", PICLabel: "Melisa · LO: Ariyanto", DressCode: dcDay, IsPublic: true},
-		{DayLabel: day1, BlockName: "Action Plan 2027", StartTime: "13.25", EndTime: "13.45", DurationMins: 20, Title: "Peluncuran Elok Expansion", PublicTitle: "Peluncuran Elok Expansion", PICLabel: "Pemimpin launching · LO: Ariyanto", DressCode: dcDay, IsPublic: true},
-		{DayLabel: day1, BlockName: "Action Plan 2027", StartTime: "13.45", EndTime: "14.00", DurationMins: 15, Title: "Action Plan 2027 Direktur", PublicTitle: "Action Plan 2027 Direktur", PICLabel: "Bang Yusuf · LO: Ariyanto", DressCode: dcDay, IsPublic: true},
-		{DayLabel: day1, BlockName: "Action Plan 2027", StartTime: "14.00", EndTime: "14.02", DurationMins: 2, Title: "Buffer 2 menit · transisi", PublicTitle: "", PICLabel: "Melisa / Zidhan / Adinda", DressCode: dcDay, IsPublic: false},
-		{DayLabel: day1, BlockName: "Action Plan 2027", StartTime: "14.02", EndTime: "14.17", DurationMins: 15, Title: "Action Plan Marketing and Sales", PublicTitle: "Action Plan Marketing and Sales", PICLabel: "Bang Pandi · LO: Ariyanto", DressCode: dcDay, IsPublic: true},
-		{DayLabel: day1, BlockName: "Action Plan 2027", StartTime: "14.17", EndTime: "14.37", DurationMins: 20, Title: "Tanya jawab Action Plan Marketing and Sales", PublicTitle: "Tanya jawab Action Plan Marketing and Sales", PICLabel: "Melisa (moderator) / Adinda · LO: Ariyanto", DressCode: dcDay, IsPublic: true},
-		{DayLabel: day1, BlockName: "Action Plan 2027", StartTime: "14.37", EndTime: "14.39", DurationMins: 2, Title: "Buffer 2 menit · transisi", PublicTitle: "", PICLabel: "Melisa / Zidhan / Adinda", DressCode: dcDay, IsPublic: false},
-		{DayLabel: day1, BlockName: "Action Plan 2027", StartTime: "14.39", EndTime: "14.54", DurationMins: 15, Title: "Action Plan Finance and Human Capital (FHC)", PublicTitle: "Action Plan Finance and Human Capital (FHC)", PICLabel: "Bang Sabirin · LO: Ariyanto", DressCode: dcDay, IsPublic: true},
-		{DayLabel: day1, BlockName: "Action Plan 2027", StartTime: "14.54", EndTime: "15.14", DurationMins: 20, Title: "Tanya jawab Action Plan Finance and Human Capital (FHC)", PublicTitle: "Tanya jawab Action Plan Finance and Human Capital (FHC)", PICLabel: "Melisa (moderator) / Adinda · LO: Ariyanto", DressCode: dcDay, IsPublic: true},
-		{DayLabel: day1, BlockName: "Action Plan 2027", StartTime: "15.14", EndTime: "15.16", DurationMins: 2, Title: "Buffer 2 menit · transisi", PublicTitle: "", PICLabel: "Melisa / Zidhan / Adinda", DressCode: dcDay, IsPublic: false},
-		{DayLabel: day1, BlockName: "Action Plan 2027", StartTime: "15.16", EndTime: "15.26", DurationMins: 10, Title: "Persiapan wudu dan cadangan menjelang Asar", PublicTitle: "Persiapan wudu dan cadangan menjelang Asar", PICLabel: "LO: Ariyanto", DressCode: dcDay, IsPublic: true},
+		{DayLabel: day1, BlockName: "Action Plan 2027", StartTime: "13.20", EndTime: "13.35", DurationMins: 15, Title: "Ice breaking", PublicTitle: "Ice breaking", PICLabel: "Melisa / Bang Dedy · LO: Ariyanto", DressCode: dcDay, IsPublic: true},
+		{DayLabel: day1, BlockName: "Action Plan 2027", StartTime: "13.35", EndTime: "13.55", DurationMins: 20, Title: "Peluncuran Elok Expansion", PublicTitle: "Peluncuran Elok Expansion", PICLabel: "Bang Yusuf · LO: Ariyanto", DressCode: dcDay, IsPublic: true},
+		{DayLabel: day1, BlockName: "Action Plan 2027", StartTime: "13.55", EndTime: "14.55", DurationMins: 60, Title: "Action Plan 2027 Direktur", PublicTitle: "Action Plan 2027 Direktur", PICLabel: "Bang Yusuf · LO: Ariyanto", DressCode: dcDay, IsPublic: true},
+		{DayLabel: day1, BlockName: "Action Plan 2027", StartTime: "14.55", EndTime: "14.57", DurationMins: 2, Title: "Buffer 2 menit · transisi", PublicTitle: "Buffer 2 menit · transisi", PICLabel: "Melisa / Zidhan / Adinda", DressCode: dcDay, IsPublic: true},
+		{DayLabel: day1, BlockName: "Action Plan 2027", StartTime: "14.57", EndTime: "15.22", DurationMins: 25, Title: "Action Plan Marketing and Sales", PublicTitle: "Action Plan Marketing and Sales", PICLabel: "Bang Pandi · LO: Ariyanto", DressCode: dcDay, IsPublic: true},
+		{DayLabel: day1, BlockName: "Action Plan 2027", StartTime: "15.22", EndTime: "15.26", DurationMins: 4, Title: "Transisi dan buffer 4 menit", PublicTitle: "Transisi dan buffer 4 menit", PICLabel: "Melisa / Zidhan / Adinda", DressCode: dcDay, IsPublic: true},
 		{DayLabel: day1, BlockName: "Action Plan 2027", StartTime: "15.26", EndTime: "15.36", DurationMins: 10, Title: "Coffee Break 2", PublicTitle: "Coffee Break 2", PICLabel: "Ariyanto / ASTON", DressCode: dcDay, IsPublic: true},
 		{DayLabel: day1, BlockName: "Action Plan 2027", StartTime: "15.36", EndTime: "15.56", DurationMins: 20, Title: "Salat Asar", PublicTitle: "Salat Asar", PICLabel: "LO: Ariyanto", DressCode: dcDay, IsPublic: true},
-		{DayLabel: day1, BlockName: "Action Plan 2027", StartTime: "15.56", EndTime: "16.36", DurationMins: 40, Title: "Action Plan Operational", PublicTitle: "Action Plan Operational", PICLabel: "Bang Dedy · LO: Ariyanto", DressCode: dcDay, IsPublic: true},
-		{DayLabel: day1, BlockName: "Action Plan 2027", StartTime: "16.36", EndTime: "16.53", DurationMins: 17, Title: "Pembahasan Action Plan Operational", PublicTitle: "Pembahasan Action Plan Operational", PICLabel: "Melisa (moderator) / Adinda · LO: Ariyanto", DressCode: dcDay, IsPublic: true},
-		{DayLabel: day1, BlockName: "Action Plan 2027", StartTime: "16.53", EndTime: "16.55", DurationMins: 2, Title: "Buffer 2 menit · transisi", PublicTitle: "", PICLabel: "Melisa / Zidhan / Adinda", DressCode: dcDay, IsPublic: false},
-		{DayLabel: day1, BlockName: "Action Plan 2027", StartTime: "16.55", EndTime: "17.00", DurationMins: 5, Title: "Rangkuman keputusan lintas departemen", PublicTitle: "Rangkuman keputusan lintas departemen", PICLabel: "Melisa (moderator) / Adinda · LO: Ariyanto", DressCode: dcDay, IsPublic: true},
-		{DayLabel: day1, BlockName: "Action Plan 2027", StartTime: "17.00", EndTime: "17.05", DurationMins: 5, Title: "Penutupan sesi siang", PublicTitle: "Penutupan sesi siang", PICLabel: "Melisa / Adinda · LO: Ariyanto", DressCode: dcDay, IsPublic: true},
+		{DayLabel: day1, BlockName: "Action Plan 2027", StartTime: "15.56", EndTime: "16.01", DurationMins: 5, Title: "Pengondisian peserta setelah Asar", PublicTitle: "Pengondisian peserta setelah Asar", PICLabel: "LO: Ariyanto", DressCode: dcDay, IsPublic: true},
+		{DayLabel: day1, BlockName: "Action Plan 2027", StartTime: "16.01", EndTime: "16.26", DurationMins: 25, Title: "Action Plan Operational", PublicTitle: "Action Plan Operational", PICLabel: "Bang Dedy · LO: Ariyanto", DressCode: dcDay, IsPublic: true},
+		{DayLabel: day1, BlockName: "Action Plan 2027", StartTime: "16.26", EndTime: "16.28", DurationMins: 2, Title: "Buffer 2 menit · transisi", PublicTitle: "Buffer 2 menit · transisi", PICLabel: "Melisa / Zidhan / Adinda", DressCode: dcDay, IsPublic: true},
+		{DayLabel: day1, BlockName: "Action Plan 2027", StartTime: "16.28", EndTime: "16.53", DurationMins: 25, Title: "Action Plan Finance and Human Capital (FHC)", PublicTitle: "Action Plan Finance and Human Capital (FHC)", PICLabel: "Bang Sabirin · LO: Ariyanto", DressCode: dcDay, IsPublic: true},
+		{DayLabel: day1, BlockName: "Action Plan 2027", StartTime: "16.53", EndTime: "16.55", DurationMins: 2, Title: "Buffer 2 menit · transisi", PublicTitle: "Buffer 2 menit · transisi", PICLabel: "Melisa / Zidhan / Adinda", DressCode: dcDay, IsPublic: true},
+		{DayLabel: day1, BlockName: "Action Plan 2027", StartTime: "16.55", EndTime: "17.00", DurationMins: 5, Title: "Penutupan sesi siang", PublicTitle: "Penutupan sesi siang", PICLabel: "Melisa / Adinda · LO: Ariyanto", DressCode: dcDay, IsPublic: true},
 
-		// PEMBAGIAN KAMAR (17.05 – 17.20)
-		{DayLabel: day1, BlockName: "Pembagian Kamar", StartTime: "17.05", EndTime: "17.15", DurationMins: 10, Title: "Pengumuman pasangan dan pembagian kunci", PublicTitle: "Pengumuman pasangan dan pembagian kunci", PICLabel: "Ariyanto / Zidhan · LO: Zidhan", DressCode: dcDay, IsPublic: true},
-		{DayLabel: day1, BlockName: "Pembagian Kamar", StartTime: "17.15", EndTime: "17.20", DurationMins: 5, Title: "Menuju kamar", PublicTitle: "Menuju kamar", PICLabel: "Ariyanto / Zidhan · LO: Zidhan", DressCode: dcDay, IsPublic: true},
+		// PEMBAGIAN KAMAR (17.00 – 17.15)
+		{DayLabel: day1, BlockName: "Pembagian Kamar", StartTime: "17.00", EndTime: "17.10", DurationMins: 10, Title: "Pengumuman pasangan dan pembagian kunci", PublicTitle: "Pengumuman pasangan dan pembagian kunci", PICLabel: "Ariyanto / Zidhan · LO: Zidhan", DressCode: dcDay, IsPublic: true},
+		{DayLabel: day1, BlockName: "Pembagian Kamar", StartTime: "17.10", EndTime: "17.15", DurationMins: 5, Title: "Menuju kamar", PublicTitle: "Menuju kamar", PICLabel: "Ariyanto / Zidhan · LO: Zidhan", DressCode: dcDay, IsPublic: true},
 
-		// 3. MALAM (17.20 – 20.00) — ISTIRAHAT & ISHOMA
-		{DayLabel: day1, BlockName: "Istirahat & ISHOMA", StartTime: "17.20", EndTime: "17.50", DurationMins: 30, Title: "Istirahat di kamar", PublicTitle: "Istirahat di kamar", PICLabel: "LO: Zidhan", DressCode: "Ganti ke jersey baseball", IsPublic: true},
+		// 3. MALAM (17.15 – 20.00) — ISTIRAHAT & ISHOMA
+		{DayLabel: day1, BlockName: "Istirahat & ISHOMA", StartTime: "17.15", EndTime: "17.50", DurationMins: 35, Title: "Istirahat di kamar", PublicTitle: "Istirahat di kamar", PICLabel: "LO: Zidhan", DressCode: "Ganti ke jersey baseball", IsPublic: true},
 		{DayLabel: day1, BlockName: "Istirahat & ISHOMA", StartTime: "17.50", EndTime: "18.15", DurationMins: 25, Title: "Ganti pakaian dan menuju area salat", PublicTitle: "Ganti pakaian dan menuju area salat", PICLabel: "LO: Zidhan", DressCode: dcNight, IsPublic: true},
 		{DayLabel: day1, BlockName: "Istirahat & ISHOMA", StartTime: "18.15", EndTime: "18.35", DurationMins: 20, Title: "Salat Magrib", PublicTitle: "Salat Magrib", PICLabel: "LO: Zidhan", DressCode: dcNight, IsPublic: true},
 		{DayLabel: day1, BlockName: "Istirahat & ISHOMA", StartTime: "18.35", EndTime: "19.15", DurationMins: 40, Title: "Makan malam", PublicTitle: "Makan malam", PICLabel: "LO: Zidhan", DressCode: dcNight, IsPublic: true},
@@ -217,28 +216,28 @@ func official2027RundownItems() []models.RundownItem {
 		{DayLabel: day1, BlockName: "Istirahat & ISHOMA", StartTime: "19.30", EndTime: "19.50", DurationMins: 20, Title: "Salat Isya", PublicTitle: "Salat Isya", PICLabel: "LO: Zidhan", DressCode: dcNight, IsPublic: true},
 		{DayLabel: day1, BlockName: "Istirahat & ISHOMA", StartTime: "19.50", EndTime: "20.00", DurationMins: 10, Title: "Pengondisian peserta setelah Isya", PublicTitle: "Pengondisian peserta setelah Isya", PICLabel: "Ariyanto / Zidhan", DressCode: dcNight, IsPublic: true},
 
-		// ELOK CELEBRATION NIGHT (20.00 – 20.38)
-		{DayLabel: day1, BlockName: "Elok Celebration Night", StartTime: "20.00", EndTime: "20.05", DurationMins: 5, Title: "Pembukaan MC malam", PublicTitle: "Pembukaan MC malam", PICLabel: "Widi dan Acha", DressCode: dcNight, IsPublic: true},
-		{DayLabel: day1, BlockName: "Elok Celebration Night", StartTime: "20.05", EndTime: "20.15", DurationMins: 10, Title: "Penayangan video malam Marketing", PublicTitle: "Penayangan video malam Marketing", PICLabel: "Widi / Zidhan", DressCode: dcNight, IsPublic: true},
-		{DayLabel: day1, BlockName: "Elok Celebration Night", StartTime: "20.15", EndTime: "20.17", DurationMins: 2, Title: "Transisi · serah mic untuk kuis", PublicTitle: "Transisi · serah mic untuk kuis", PICLabel: "Widi / Acha / Ariyanto / Zidhan", DressCode: dcNight, IsPublic: true},
-		{DayLabel: day1, BlockName: "Elok Celebration Night", StartTime: "20.17", EndTime: "20.32", DurationMins: 15, Title: "Kuis Annual Meeting", PublicTitle: "Kuis Annual Meeting", PICLabel: "Ariyanto / Zidhan / Adinda", DressCode: dcNight, IsPublic: true},
-		{DayLabel: day1, BlockName: "Elok Celebration Night", StartTime: "20.32", EndTime: "20.38", DurationMins: 6, Title: "BRIGHT in Action + transisi", PublicTitle: "BRIGHT in Action + transisi", PICLabel: "Widi / Acha / Zidhan", DressCode: dcNight, IsPublic: true},
+		// ELOK CELEBRATION NIGHT (20.00 – 20.33)
+		{DayLabel: day1, BlockName: "Elok Celebration Night", StartTime: "20.00", EndTime: "20.03", DurationMins: 3, Title: "Pembukaan MC malam", PublicTitle: "Pembukaan MC malam", PICLabel: "Widi dan Acha", DressCode: dcNight, IsPublic: true},
+		{DayLabel: day1, BlockName: "Elok Celebration Night", StartTime: "20.03", EndTime: "20.13", DurationMins: 10, Title: "Penayangan video malam Marketing", PublicTitle: "Penayangan video malam Marketing", PICLabel: "Widi / Zidhan", DressCode: dcNight, IsPublic: true},
+		{DayLabel: day1, BlockName: "Elok Celebration Night", StartTime: "20.13", EndTime: "20.15", DurationMins: 2, Title: "Transisi · serah mic untuk kuis", PublicTitle: "Transisi · serah mic untuk kuis", PICLabel: "Widi / Acha / Ariyanto / Zidhan", DressCode: dcNight, IsPublic: true},
+		{DayLabel: day1, BlockName: "Elok Celebration Night", StartTime: "20.15", EndTime: "20.27", DurationMins: 12, Title: "Kuis Annual Meeting", PublicTitle: "Kuis Annual Meeting", PICLabel: "Ariyanto / Zidhan / Adinda", DressCode: dcNight, IsPublic: true},
+		{DayLabel: day1, BlockName: "Elok Celebration Night", StartTime: "20.27", EndTime: "20.33", DurationMins: 6, Title: "Elok BRIGHT Anthem + transisi", PublicTitle: "Elok BRIGHT Anthem + transisi", PICLabel: "Widi / Acha / Bang Dedy / Zidhan", DressCode: dcNight, IsPublic: true},
 
-		// PENGHARGAAN (20.38 – 21.38)
-		{DayLabel: day1, BlockName: "Penghargaan", StartTime: "20.38", EndTime: "21.03", DurationMins: 25, Title: "Wisuda LDP Batch 1 + persiapan/transisi", PublicTitle: "Wisuda LDP Batch 1 + persiapan/transisi", PICLabel: "Widi / Acha / Bang Yusuf / Zidhan / Andra", DressCode: dcNight, IsPublic: true},
-		{DayLabel: day1, BlockName: "Penghargaan", StartTime: "21.03", EndTime: "21.10", DurationMins: 7, Title: "Awarding LDP + transisi", PublicTitle: "Awarding LDP + transisi", PICLabel: "Widi / Acha / Zidhan / Andra", DressCode: dcNight, IsPublic: true},
-		{DayLabel: day1, BlockName: "Penghargaan", StartTime: "21.10", EndTime: "21.17", DurationMins: 7, Title: "Apresiasi Trainer LDP + transisi", PublicTitle: "Apresiasi Trainer LDP + transisi", PICLabel: "Widi / Acha / Zidhan / Andra", DressCode: dcNight, IsPublic: true},
-		{DayLabel: day1, BlockName: "Penghargaan", StartTime: "21.17", EndTime: "21.38", DurationMins: 21, Title: "Awarding Karyawan + transisi", PublicTitle: "Awarding Karyawan + transisi", PICLabel: "Widi / Acha / Manager / Zidhan / Andra", DressCode: dcNight, IsPublic: true},
+		// PENGHARGAAN (20.33 – 21.33)
+		{DayLabel: day1, BlockName: "Penghargaan", StartTime: "20.33", EndTime: "20.58", DurationMins: 25, Title: "Wisuda LDP Batch 1 + persiapan/transisi", PublicTitle: "Wisuda LDP Batch 1 + persiapan/transisi", PICLabel: "Widi / Acha / Bang Yusuf / Zidhan / Andra", DressCode: dcNight, IsPublic: true},
+		{DayLabel: day1, BlockName: "Penghargaan", StartTime: "20.58", EndTime: "21.05", DurationMins: 7, Title: "Awarding LDP + transisi", PublicTitle: "Awarding LDP + transisi", PICLabel: "Widi / Acha / Zidhan / Andra", DressCode: dcNight, IsPublic: true},
+		{DayLabel: day1, BlockName: "Penghargaan", StartTime: "21.05", EndTime: "21.12", DurationMins: 7, Title: "Apresiasi Trainer LDP + transisi", PublicTitle: "Apresiasi Trainer LDP + transisi", PICLabel: "Widi / Acha / Zidhan / Andra", DressCode: dcNight, IsPublic: true},
+		{DayLabel: day1, BlockName: "Penghargaan", StartTime: "21.12", EndTime: "21.33", DurationMins: 21, Title: "Awarding Karyawan + transisi", PublicTitle: "Awarding Karyawan + transisi", PICLabel: "Widi / Acha / Bang Yusuf / Bang Pandi / Bang Dedy / Bang Sabirin / Zidhan / Andra", DressCode: dcNight, IsPublic: true},
 
-		// PENUTUP (21.38 – 22.17)
-		{DayLabel: day1, BlockName: "Penutup", StartTime: "21.38", EndTime: "21.45", DurationMins: 7, Title: "Pengumuman bonus tahunan + transisi", PublicTitle: "Sesi manajemen", PICLabel: "Widi / Acha / Manajemen", DressCode: dcNight, IsPublic: true},
-		{DayLabel: day1, BlockName: "Penutup", StartTime: "21.45", EndTime: "21.55", DurationMins: 10, Title: "Foto bersama malam", PublicTitle: "Foto bersama malam", PICLabel: "Adinda / Andra", DressCode: dcNight, IsPublic: true},
+		// PENUTUP (21.33 – 22.17)
+		{DayLabel: day1, BlockName: "Penutup", StartTime: "21.33", EndTime: "21.48", DurationMins: 15, Title: "Pengumuman bonus tahunan + transisi", PublicTitle: "Sesi manajemen", PICLabel: "Widi / Acha / Pandi / Dedy / Sabirin / Zidhan / Andra", DressCode: dcNight, IsPublic: true},
+		{DayLabel: day1, BlockName: "Penutup", StartTime: "21.48", EndTime: "21.55", DurationMins: 7, Title: "Foto bersama malam", PublicTitle: "Foto bersama malam", PICLabel: "Adinda / Andra", DressCode: dcNight, IsPublic: true},
 		{DayLabel: day1, BlockName: "Penutup", StartTime: "21.55", EndTime: "22.00", DurationMins: 5, Title: "Penutupan MC malam", PublicTitle: "Penutupan MC malam", PICLabel: "Widi dan Acha", DressCode: dcNight, IsPublic: true},
 		{DayLabel: day1, BlockName: "Pasca Sesi", StartTime: "22.00", EndTime: "22.17", DurationMins: 17, Title: "Pengamanan alat dan serah terima ruang (pascaacara)", PublicTitle: "", PICLabel: "Ariyanto / Zidhan / ASTON · LO: Panitia inti", DressCode: dcNight, IsPublic: false},
 
 		// HARI KEDUA (Minggu, 3 Januari 2027)
 		{DayLabel: day2, BlockName: "Hari Kedua", StartTime: "Pagi", EndTime: "Check-out", DurationMins: 0, Title: "Waktu bebas", PublicTitle: "Waktu bebas", PICLabel: "Peserta", DressCode: "Menyusul", IsPublic: true},
-		{DayLabel: day2, BlockName: "Hari Kedua", StartTime: "Menyusul", EndTime: "Check-out", DurationMins: 0, Title: "Pengembalian kunci dan check-out", PublicTitle: "Pengembalian kunci dan check-out", PICLabel: "Ariyanto / ASTON", DressCode: "Menyusul", IsPublic: true},
+		{DayLabel: day2, BlockName: "Hari Kedua", StartTime: "Menyusul", EndTime: "Menyusul", DurationMins: 0, Title: "Pengembalian kunci dan check-out", PublicTitle: "Pengembalian kunci dan check-out", PICLabel: "Ariyanto / ASTON", DressCode: "Menyusul", IsPublic: true},
 	}
 }
 
@@ -421,7 +420,7 @@ func seedQuizQuestions(db *sql.DB) error {
 			OptionB:       "FHC → Marketing & Sales → Operational",
 			OptionC:       "Marketing & Sales → FHC → Operational",
 			OptionD:       "Marketing & Sales → Operational → FHC",
-			CorrectOption: "C",
+			CorrectOption: "D",
 			TimeLimitSec:  20,
 			PointsBase:    500,
 		},
@@ -991,6 +990,59 @@ func migrateOfficial2027RundownV4(db *sql.DB) error {
 			return fmt.Errorf("insert rundown v4 item %d: %w", idx+1, err)
 		}
 	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	return nil
+}
+
+// migrateOfficial2027RundownV5 upgrades existing databases once to the finalized
+// 2 Jan 2027 RD Panitia & RD Peserta sheet (MS -> Operational -> FHC order,
+// 13:20 Ice Breaking 15m, 13:35 Launching, 13:55 AP Direktur 60m, 25m dept APs,
+// 17:00 Kunci Kamar, 20:00-22:00 Malam with 15m Bonus Tahunan & 7m Foto Malam).
+func migrateOfficial2027RundownV5(db *sql.DB) error {
+	res, err := db.Exec(`INSERT OR IGNORE INTO event_settings (key, value) VALUES ('official_2027_rundown_v5_final', 'true')`)
+	if err != nil {
+		return fmt.Errorf("mark rundown v5 migration: %w", err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return nil
+	}
+
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	if _, err := tx.Exec(`DELETE FROM rundown_items`); err != nil {
+		return fmt.Errorf("clear rundown_items v5: %w", err)
+	}
+	for idx, it := range official2027RundownItems() {
+		activeInt := 0
+		if it.IsActive {
+			activeInt = 1
+		}
+		pubInt := 0
+		if it.IsPublic {
+			pubInt = 1
+		}
+		if _, err := tx.Exec(`
+			INSERT INTO rundown_items (day_label, block_name, start_time, end_time, duration_mins, title, public_title, pic_label, dress_code, is_public, sort_order, is_active)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			it.DayLabel, it.BlockName, it.StartTime, it.EndTime, it.DurationMins, it.Title, it.PublicTitle, it.PICLabel, it.DressCode, pubInt, idx+1, activeInt,
+		); err != nil {
+			return fmt.Errorf("insert rundown v5 item %d: %w", idx+1, err)
+		}
+	}
+
+	// Keep built-in Quiz #2 answer aligned with new MS -> Operational -> FHC order
+	_, _ = tx.Exec(`
+		UPDATE quiz_questions
+		SET correct_option = 'D'
+		WHERE question_text LIKE '%urutan pemaparan tiga area manajemen%' AND option_d LIKE '%Operational%FHC%'
+	`)
+
 	return tx.Commit()
 }
 

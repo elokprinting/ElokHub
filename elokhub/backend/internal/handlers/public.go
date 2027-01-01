@@ -137,9 +137,10 @@ func (h *Handler) GetSyncSnapshot(c *fiber.Ctx) error {
 		realtimeMode = "polling"
 	}
 
-	var photoCount, attendanceCount int
+	var photoCount, attendanceCount, quizAnswersCount int
 	_ = h.DB.QueryRow(`SELECT COUNT(*) FROM photos WHERE is_approved = 1 AND deleted_at = ''`).Scan(&photoCount)
 	_ = h.DB.QueryRow(`SELECT COUNT(*) FROM attendances`).Scan(&attendanceCount)
+	_ = h.DB.QueryRow(`SELECT COUNT(*) FROM quiz_answers`).Scan(&quizAnswersCount)
 
 	var announcement, checkinEnabled, activeSess, roomReveal, hubThemeRaw string
 	_ = h.DB.QueryRow(`SELECT value FROM event_settings WHERE key = 'live_announcement'`).Scan(&announcement)
@@ -154,6 +155,8 @@ func (h *Handler) GetSyncSnapshot(c *fiber.Ctx) error {
 		"stage":                  screens["1"],
 		"stage_screens":          screens,
 		"timer":                  h.getTimerState(),
+		"quiz":                   h.getQuizState(),
+		"quiz_answers_count":     quizAnswersCount,
 		"photo_count":            photoCount,
 		"attendance_count":       attendanceCount,
 		"live_announcement":      announcement,
