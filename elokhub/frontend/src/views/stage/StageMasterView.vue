@@ -32,6 +32,7 @@ const stageVideoRef = ref<HTMLVideoElement | null>(null)
 const resolvedStageVideoSrc = ref('')
 const videoEndedReturnWelcome = ref(false)
 const videoAutoplayMutedFallback = ref(false)
+const stageHasUserGesture = ref(false)
 const videoBlobCache = new Map<string, string>()
 let lastAppliedVideoSeq = -1
 let lastAppliedVideoUrl = ''
@@ -187,7 +188,17 @@ async function syncStageVideoPlayback(fromLoadedMetadata = false) {
 
   const shouldLoop = Boolean(st.video_loop || st.video_end_action === 'LOOP')
   vid.loop = shouldLoop
-  vid.muted = Boolean(st.video_muted)
+  const desiredMuted = Boolean(st.video_muted)
+  if (desiredMuted) {
+    vid.muted = true
+    videoAutoplayMutedFallback.value = false
+  } else if (stageHasUserGesture.value) {
+    vid.muted = false
+    videoAutoplayMutedFallback.value = false
+  } else if (!videoAutoplayMutedFallback.value) {
+    // Only attempt unmuted play when not already paused/blocked; if blocked, fallback muted stays intact
+    vid.muted = !vid.paused ? vid.muted : false
+  }
 
   // NEVER force-seek a video that is already playing smoothly — only seek on explicit operator commands
   if (pendingInitialSeekPos !== null && vid.readyState >= 1) {
@@ -238,6 +249,7 @@ function onStageVideoEnded() {
 }
 
 function unlockStageVideoAudio() {
+  stageHasUserGesture.value = true
   videoAutoplayMutedFallback.value = false
   sound.unlockAudio()
   const vid = stageVideoRef.value
@@ -246,6 +258,15 @@ function unlockStageVideoAudio() {
     if (stage.value.video_status === 'PLAYING' && vid.paused) {
       vid.play().catch(() => {})
     }
+  }
+}
+
+function handleFirstStageGesture() {
+  if (stageHasUserGesture.value) return
+  stageHasUserGesture.value = true
+  sound.unlockAudio()
+  if (videoAutoplayMutedFallback.value) {
+    unlockStageVideoAudio()
   }
 }
 
@@ -310,6 +331,8 @@ async function refreshStageExtra(includeInfo = false) {
 }
 
 onMounted(async () => {
+  window.addEventListener('pointerdown', handleFirstStageGesture, { passive: true })
+  window.addEventListener('keydown', handleFirstStageGesture, { passive: true })
   await eventStore.fetchEventInfo()
   await refreshStageExtra()
   eventStore.connectSSE({
@@ -353,6 +376,8 @@ onMounted(async () => {
 })
 
 onUnmounted(() => {
+  window.removeEventListener('pointerdown', handleFirstStageGesture)
+  window.removeEventListener('keydown', handleFirstStageGesture)
   if (tickTimer) clearInterval(tickTimer)
   if (rotTimer) clearInterval(rotTimer)
   if (syncTimer) clearInterval(syncTimer)
@@ -378,7 +403,9 @@ onUnmounted(() => {
   <!-- Clean Full-Bleed Stage Video Player: ZERO controls, ZERO progress bar, ZERO forward/backward, ZERO title, ZERO cursor -->
   <div
     v-else-if="isStageVideoActive"
-    class="fixed inset-0 z-40 bg-black flex items-center justify-center overflow-hidden select-none cursor-none"
+    class="fixed inset-0 z-40 bg-black flex items-center justify-center overflow-hidden select-none"
+    :class="videoAutoplayMutedFallback ? 'cursor-pointer' : 'cursor-none'"
+    @click="videoAutoplayMutedFallback && unlockStageVideoAudio()"
     @contextmenu.prevent
   >
     <video
