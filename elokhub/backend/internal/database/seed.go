@@ -60,6 +60,9 @@ func SeedInitialData(db *sql.DB) error {
 	if err := migrateOfficial2027RundownV5(db); err != nil {
 		return err
 	}
+	if err := migrateWallPolaroidPileDefault(db); err != nil {
+		return err
+	}
 	return syncParticipantGenders(db)
 }
 
@@ -124,7 +127,7 @@ func seedSettings(db *sql.DB) error {
 		"allow_participant_photo_upload": "true",
 		"allow_audience_wall_spotlight":  "true",
 		"wall_source_mode":               "ALL",
-		"wall_animation_style":           "MORPH_ZOOM",
+		"wall_animation_style":           "POLAROID_PILE",
 		"wall_interval_sec":              "6",
 		"wall_grid_limit":                "8",
 		"live_announcement":              "Selamat datang di Annual Meeting Elok 2027! Lakukan presensi GajiHub & ambil ATK di meja registrasi paling lambat pukul 08.10 WIB.",
@@ -1044,6 +1047,20 @@ func migrateOfficial2027RundownV5(db *sql.DB) error {
 	`)
 
 	return tx.Commit()
+}
+
+// migrateWallPolaroidPileDefault switches existing DBs still on the legacy
+// grid default (MORPH_ZOOM) to the scattered Polaroid pile mode (POLAROID_PILE).
+func migrateWallPolaroidPileDefault(db *sql.DB) error {
+	res, err := db.Exec(`INSERT OR IGNORE INTO event_settings (key, value) VALUES ('wall_default_polaroid_pile_v1', 'true')`)
+	if err != nil {
+		return fmt.Errorf("mark wall polaroid pile migration: %w", err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return nil
+	}
+	_, err = db.Exec(`UPDATE event_settings SET value = 'POLAROID_PILE' WHERE key = 'wall_animation_style' AND value = 'MORPH_ZOOM'`)
+	return err
 }
 
 // syncParticipantGenders backfills gender ('L' | 'P') for known official participants

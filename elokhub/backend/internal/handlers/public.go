@@ -709,8 +709,8 @@ func (h *Handler) GetWallData(c *fiber.Ctx) error {
 		sourceMode = "ALL"
 	}
 	animStyle := strings.ToUpper(strings.TrimSpace(settings["wall_animation_style"]))
-	if animStyle != "PARALLAX_GLIDE" && animStyle != "POLAROID_DROP" && animStyle != "CASCADE_RISE" {
-		animStyle = "MORPH_ZOOM"
+	if animStyle != "MORPH_ZOOM" && animStyle != "PARALLAX_GLIDE" && animStyle != "POLAROID_DROP" && animStyle != "CASCADE_RISE" {
+		animStyle = "POLAROID_PILE"
 	}
 	intervalSec := 6
 	if v := strings.TrimSpace(settings["wall_interval_sec"]); v == "4" || v == "8" || v == "12" {
