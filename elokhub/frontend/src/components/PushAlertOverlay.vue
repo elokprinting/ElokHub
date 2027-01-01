@@ -111,7 +111,7 @@ const isParticipantRoute = computed(() => {
 
 const showEnableBanner = computed(() => {
   if (!isParticipantRoute.value || dismissedPrompt.value) return false
-  if (push.isSubscribed.value || push.permission.value === 'granted') return false
+  if (push.isSubscribed.value) return false
   if (!push.isSecureCtx.value) return false
   if (push.permission.value === 'denied') return false
   return true

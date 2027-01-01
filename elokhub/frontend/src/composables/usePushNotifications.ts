@@ -99,6 +99,48 @@ export function playAlertChime(urgent = true) {
   }
 }
 
+function uint8ArraysEqual(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.length !== b.length) return false
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] !== b[i]) return false
+  }
+  return true
+}
+
+async function fetchServerVapidKey(): Promise<Uint8Array> {
+  const keyRes = await apiRequest<{ public_key: string }>('/api/public/push/vapid-key')
+  return urlBase64ToUint8Array(keyRes.data.public_key)
+}
+
+async function ensureActiveSubscription(reg: ServiceWorkerRegistration, qrToken?: string): Promise<PushSubscription> {
+  const serverKey = await fetchServerVapidKey()
+  let sub = await reg.pushManager.getSubscription()
+
+  // If an existing subscription uses a different VAPID public key, recreate it cleanly
+  if (sub && sub.options?.applicationServerKey) {
+    const existingKey = new Uint8Array(sub.options.applicationServerKey)
+    if (!uint8ArraysEqual(existingKey, serverKey)) {
+      try {
+        await sub.unsubscribe()
+      } catch {
+        // ignore unsubscribe error
+      }
+      sub = null
+    }
+  }
+
+  if (!sub) {
+    sub = await reg.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: serverKey as BufferSource,
+    })
+  }
+
+  await syncSubscriptionWithServer(sub, qrToken)
+  isSubscribed.value = true
+  return sub
+}
+
 export function usePushNotifications() {
   if (!initialized) {
     detectEnvironment()
@@ -109,16 +151,20 @@ export function usePushNotifications() {
     detectEnvironment()
     if (!isSupported.value || !isSecureCtx.value) return
     try {
-      const reg = await navigator.serviceWorker.register('/sw.js')
+      const reg = await navigator.serviceWorker.register('/sw.js', { scope: '/' })
+      await navigator.serviceWorker.ready
       const existing = await reg.pushManager.getSubscription()
       if (existing) {
-        isSubscribed.value = true
-        await syncSubscriptionWithServer(existing, qrToken).catch(() => {})
+        // Verify VAPID key match & keep server record fresh
+        await ensureActiveSubscription(reg, qrToken)
+      } else if (Notification.permission === 'granted') {
+        // Permission was already granted in browser — automatically create background push subscription
+        await ensureActiveSubscription(reg, qrToken)
       } else {
         isSubscribed.value = false
       }
     } catch {
-      // ignore registration issues on insecure HTTP origins
+      isSubscribed.value = false
     }
   }
 
@@ -151,21 +197,9 @@ export function usePushNotifications() {
         return false
       }
 
-      const reg = await navigator.serviceWorker.register('/sw.js')
+      const reg = await navigator.serviceWorker.register('/sw.js', { scope: '/' })
       await navigator.serviceWorker.ready
-
-      let sub = await reg.pushManager.getSubscription()
-      if (!sub) {
-        const keyRes = await apiRequest<{ public_key: string }>('/api/public/push/vapid-key')
-        const appServerKey = urlBase64ToUint8Array(keyRes.data.public_key)
-        sub = await reg.pushManager.subscribe({
-          userVisibleOnly: true,
-          applicationServerKey: appServerKey as BufferSource,
-        })
-      }
-
-      await syncSubscriptionWithServer(sub, qrToken)
-      isSubscribed.value = true
+      await ensureActiveSubscription(reg, qrToken)
       return true
     } catch (e: any) {
       lastError.value = e?.message || 'Gagal mengaktifkan notifikasi push'

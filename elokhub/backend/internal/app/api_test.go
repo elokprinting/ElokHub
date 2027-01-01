@@ -3,6 +3,9 @@ package app
 import (
 	"archive/zip"
 	"bytes"
+	"crypto/ecdh"
+	"crypto/rand"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"image"
@@ -1808,5 +1811,94 @@ func TestStageVideoUploadPlayAndDelete(t *testing.T) {
 	code, listAfter := doJSONReq(t, fiberApp, "GET", "/api/admin/videos", adminJWT, nil)
 	if code != http.StatusOK || len(listAfter["data"].([]interface{})) != 0 {
 		t.Fatalf("expected 0 videos after delete, got %v", listAfter)
+	}
+}
+
+func TestWebPushVAPIDSubscriberAndDelivery(t *testing.T) {
+	fiberApp, cleanup := setupTestApp(t)
+	defer cleanup()
+
+	var gotAuthHeader, gotTTL, gotUrgency string
+	mockPushSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotAuthHeader = r.Header.Get("Authorization")
+		gotTTL = r.Header.Get("TTL")
+		gotUrgency = r.Header.Get("Urgency")
+		w.WriteHeader(http.StatusCreated)
+	}))
+	defer mockPushSrv.Close()
+
+	// Generate valid P-256 client key + 16-byte auth secret for RFC 8291 encryption
+	privKey, err := ecdh.P256().GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatalf("generate p256 key: %v", err)
+	}
+	authSecret := make([]byte, 16)
+	_, _ = rand.Read(authSecret)
+	p256dhB64 := base64.RawURLEncoding.EncodeToString(privKey.PublicKey().Bytes())
+	authB64 := base64.RawURLEncoding.EncodeToString(authSecret)
+
+	code, subResp := doJSONReq(t, fiberApp, "POST", "/api/public/push/subscribe", "", map[string]interface{}{
+		"endpoint": mockPushSrv.URL + "/push/test-device",
+		"keys": map[string]string{
+			"p256dh": p256dhB64,
+			"auth":   authB64,
+		},
+	})
+	if code != http.StatusOK {
+		t.Fatalf("subscribe push status=%d resp=%v", code, subResp)
+	}
+
+	code, loginResp := doJSONReq(t, fiberApp, "POST", "/api/admin/login", "", map[string]string{
+		"passcode": "ELOK2027",
+	})
+	if code != http.StatusOK {
+		t.Fatalf("admin login status=%d", code)
+	}
+	adminJWT := loginResp["data"].(map[string]interface{})["token"].(string)
+
+	code, sendResp := doJSONReq(t, fiberApp, "POST", "/api/admin/push/send", adminJWT, map[string]interface{}{
+		"title":       "Tes Lock Screen",
+		"body":        "Masuk walau Chrome ditutup",
+		"target_type": "ALL",
+		"urgent":      true,
+	})
+	if code != http.StatusOK {
+		t.Fatalf("admin send push status=%d resp=%v", code, sendResp)
+	}
+	data := sendResp["data"].(map[string]interface{})
+	if int(data["delivered"].(float64)) != 1 || int(data["failed"].(float64)) != 0 {
+		t.Fatalf("expected 1 delivered / 0 failed, got %v", data)
+	}
+	if gotTTL != "86400" {
+		t.Fatalf("expected TTL=86400, got %q", gotTTL)
+	}
+	if strings.ToLower(gotUrgency) != "high" {
+		t.Fatalf("expected Urgency=high, got %q", gotUrgency)
+	}
+
+	// Verify VAPID JWT sub claim has single mailto: (not mailto:mailto:)
+	tPrefix := "vapid t="
+	idx := strings.Index(gotAuthHeader, tPrefix)
+	if idx < 0 {
+		t.Fatalf("missing vapid token in Authorization header: %q", gotAuthHeader)
+	}
+	rest := gotAuthHeader[idx+len(tPrefix):]
+	if comma := strings.Index(rest, ","); comma > 0 {
+		rest = rest[:comma]
+	}
+	parts := strings.Split(rest, ".")
+	if len(parts) != 3 {
+		t.Fatalf("invalid VAPID JWT format: %q", rest)
+	}
+	payloadBytes, err := base64.RawURLEncoding.DecodeString(parts[1])
+	if err != nil {
+		t.Fatalf("decode VAPID JWT payload: %v", err)
+	}
+	var claims map[string]interface{}
+	if err := json.Unmarshal(payloadBytes, &claims); err != nil {
+		t.Fatalf("unmarshal VAPID JWT payload: %v", err)
+	}
+	if claims["sub"] != "mailto:panitia@elokprinting.com" {
+		t.Fatalf("invalid VAPID sub claim: got %v, want mailto:panitia@elokprinting.com", claims["sub"])
 	}
 }
