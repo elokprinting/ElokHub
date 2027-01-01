@@ -33,7 +33,164 @@ const effectiveIntervalMs = computed(() => {
   return Math.max(3, sec) * 1000
 })
 
-const animStyle = computed(() => props.config?.animation_style || 'MORPH_ZOOM')
+const animStyle = computed(() => props.config?.animation_style || 'POLAROID_PILE')
+const isPileMode = computed(() => animStyle.value === 'POLAROID_PILE')
+
+// =========================================================================
+// SCATTERED POLAROID PILE MODE (One-by-one organic overlapping stack)
+// =========================================================================
+interface PileCard {
+  uid: number
+  photo: any
+  xPct: number
+  yPct: number
+  rotDeg: number
+  scale: number
+  zIndex: number
+}
+
+// 12 well-balanced anchor zones across 16:9 canvas so photos overlap organically
+// without ever clumping in one corner or clipping outside the projector frame.
+const PILE_ANCHORS: Array<[number, number]> = [
+  [50, 50],
+  [28, 38],
+  [72, 42],
+  [42, 64],
+  [64, 62],
+  [22, 62],
+  [78, 60],
+  [38, 34],
+  [60, 34],
+  [52, 56],
+  [32, 50],
+  [68, 48],
+]
+
+const MAX_PILE_CARDS = 18
+const pileCards = ref<PileCard[]>([])
+let pileUidSeq = 1
+let pileAnchorCursor = 0
+let pilePhotoCursor = 0
+let pileTimer: number | null = null
+const seenPhotoIds = new Set<number>()
+const priorityNewQueue: any[] = []
+
+function createPileCard(photo: any): PileCard {
+  const anchor = PILE_ANCHORS[pileAnchorCursor % PILE_ANCHORS.length]!
+  pileAnchorCursor++
+  const isFirst = pileCards.value.length === 0
+  const jitterX = isFirst ? (Math.random() - 0.5) * 6 : (Math.random() - 0.5) * 10
+  const jitterY = isFirst ? (Math.random() - 0.5) * 6 : (Math.random() - 0.5) * 11
+  const xPct = Math.min(83, Math.max(17, anchor[0] + jitterX))
+  const yPct = Math.min(72, Math.max(28, anchor[1] + jitterY))
+  const rotDeg = isFirst
+    ? Number(((Math.random() - 0.5) * 8).toFixed(1))
+    : Number(((Math.random() - 0.5) * 22).toFixed(1))
+  const scale = Number((0.95 + Math.random() * 0.09).toFixed(3))
+  const uid = pileUidSeq++
+  return {
+    uid,
+    photo,
+    xPct,
+    yPct,
+    rotDeg,
+    scale,
+    zIndex: uid,
+  }
+}
+
+function dropNextPilePhoto() {
+  if (!isPileMode.value || props.spotlight || !props.photos.length) return
+  let nextPhoto: any = null
+  if (priorityNewQueue.length > 0) {
+    nextPhoto = priorityNewQueue.shift()
+  } else {
+    nextPhoto = props.photos[pilePhotoCursor % props.photos.length]
+    pilePhotoCursor++
+  }
+  if (!nextPhoto) return
+
+  const card = createPileCard(nextPhoto)
+  const nextList = [...pileCards.value, card]
+  if (nextList.length > MAX_PILE_CARDS) {
+    nextList.splice(0, nextList.length - MAX_PILE_CARDS)
+  }
+  pileCards.value = nextList
+}
+
+const pileDropIntervalMs = computed(() => {
+  // Snappy organic tempo: drops a new Polaroid every 2.2s–4.2s based on wall interval
+  const sec = Number(props.config?.interval_sec || 6)
+  return Math.max(2200, Math.min(4200, Math.round(sec * 450)))
+})
+
+function restartPileDropper(resetPile = false) {
+  if (pileTimer) {
+    clearInterval(pileTimer)
+    pileTimer = null
+  }
+  if (!isPileMode.value) return
+  if (resetPile) {
+    pileCards.value = []
+    pileAnchorCursor = 0
+    pilePhotoCursor = 0
+    priorityNewQueue.length = 0
+    seenPhotoIds.clear()
+    for (const p of props.photos) {
+      if (p?.id) seenPhotoIds.add(p.id)
+    }
+    if (props.photos.length > 0) {
+      dropNextPilePhoto()
+    }
+  }
+  pileTimer = window.setInterval(() => {
+    dropNextPilePhoto()
+  }, pileDropIntervalMs.value)
+}
+
+watch(
+  () => props.photos,
+  (list) => {
+    if (!isPileMode.value) return
+    if (!list.length) {
+      pileCards.value = []
+      seenPhotoIds.clear()
+      priorityNewQueue.length = 0
+      return
+    }
+    if (seenPhotoIds.size === 0 && pileCards.value.length === 0) {
+      for (const p of list) {
+        if (p?.id) seenPhotoIds.add(p.id)
+      }
+      dropNextPilePhoto()
+      return
+    }
+    // Queue any newly uploaded photos so they drop onto the top of the pile immediately
+    const newlyAdded: any[] = []
+    for (const p of list) {
+      if (p?.id && !seenPhotoIds.has(p.id)) {
+        seenPhotoIds.add(p.id)
+        newlyAdded.push(p)
+      }
+    }
+    if (newlyAdded.length > 0) {
+      priorityNewQueue.push(...newlyAdded)
+      if (!props.spotlight) {
+        dropNextPilePhoto()
+      }
+    }
+  },
+  { immediate: true }
+)
+
+watch([isPileMode, pileDropIntervalMs], ([pileNow], [pilePrev]) => {
+  if (pileNow) {
+    restartPileDropper(pileNow !== pilePrev || pileCards.value.length === 0)
+  } else if (pileTimer) {
+    clearInterval(pileTimer)
+    pileTimer = null
+  }
+})
 
 const totalPages = computed(() => {
   if (!props.photos.length) return 1
@@ -106,6 +263,9 @@ function formatTimeBadge(raw?: string): string {
 
 onMounted(() => {
   restartPageRotation()
+  if (isPileMode.value) {
+    restartPileDropper(pileCards.value.length === 0)
+  }
   if (props.resIdx === undefined) {
     resTimer = window.setInterval(() => {
       if (props.resolutions.length > 0) {
@@ -117,6 +277,7 @@ onMounted(() => {
 
 onUnmounted(() => {
   if (pageTimer) clearInterval(pageTimer)
+  if (pileTimer) clearInterval(pileTimer)
   if (resTimer) clearInterval(resTimer)
 })
 </script>
@@ -137,7 +298,9 @@ onUnmounted(() => {
         </span>
       </div>
       <div class="px-3 py-1 rounded-full bg-[#090D30]/85 border border-[#F5CB5C]/45 text-[#FDE68A] font-bold tabular-nums">
-        {{ photos.length }} Foto <span v-if="totalPages > 1">· Halaman {{ (pageIdx % totalPages) + 1 }}/{{ totalPages }}</span>
+        {{ photos.length }} Foto
+        <span v-if="isPileMode && pileCards.length > 0">· {{ pileCards.length }} tertumpuk live</span>
+        <span v-else-if="totalPages > 1">· Halaman {{ (pageIdx % totalPages) + 1 }}/{{ totalPages }}</span>
       </div>
     </div>
 
@@ -206,6 +369,65 @@ onUnmounted(() => {
           <p class="lux-rise text-sm md:text-base text-[#E8EEFF]" style="--d: 880ms">
             Ambil momen lewat menu <strong>Instan</strong>.
           </p>
+        </div>
+
+        <!-- SCATTERED POLAROID PILE (One-by-one organic overlapping stack) -->
+        <div
+          v-else-if="isPileMode"
+          key="wall-polaroid-pile"
+          class="relative w-full h-[64vh] min-h-[420px] max-h-[680px] rounded-3xl overflow-hidden border border-[#F5CB5C]/25 bg-[#070B26]/50 shadow-inner"
+        >
+          <div
+            v-for="(card, cIdx) in pileCards"
+            :key="card.uid"
+            class="polaroid-pile-card absolute rounded-2xl bg-[#FFFDF8] p-2.5 pb-3.5 text-[#2B0942] border-2 transition-shadow duration-500 select-none"
+            :class="
+              cIdx === pileCards.length - 1
+                ? 'border-[#F5CB5C] shadow-[0_24px_60px_rgba(0,0,0,0.72),0_0_32px_rgba(245,203,92,0.35)]'
+                : 'border-white/90 shadow-[0_18px_40px_rgba(0,0,0,0.58)]'
+            "
+            :style="{
+              left: `${card.xPct}%`,
+              top: `${card.yPct}%`,
+              zIndex: card.zIndex,
+              width: 'clamp(176px, 20vw, 286px)',
+              '--rot': `${card.rotDeg}deg`,
+              '--sc': String(card.scale),
+            }"
+          >
+            <div class="relative overflow-hidden rounded-xl aspect-square bg-[#0B0910]">
+              <img :src="card.photo.url" class="w-full h-full object-cover" />
+              <span
+                v-if="card.photo.is_featured"
+                class="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-[#2B0942]/85 text-[#FDE68A] text-[10px] font-extrabold flex items-center gap-1"
+              >
+                <PhStar weight="fill" class="w-3 h-3" /> Sorotan
+              </span>
+              <span
+                v-if="card.photo.reaction_count > 0"
+                class="absolute bottom-2 right-2 px-2 py-0.5 rounded-full bg-black/65 text-white text-[10px] font-bold flex items-center gap-1"
+              >
+                <PhHeart weight="fill" class="w-3 h-3 fill-rose-400 text-rose-400" /> {{ card.photo.reaction_count }}
+              </span>
+            </div>
+
+            <div class="pt-2.5 px-1 space-y-0.5">
+              <div class="flex items-center justify-between gap-1">
+                <span class="text-xs font-extrabold truncate text-[#661190]">
+                  {{ card.photo.uploader_name }}
+                </span>
+                <span class="text-[10px] font-semibold shrink-0 text-[#6B5B7B]">
+                  {{ formatTimeBadge(card.photo.created_at) }}
+                </span>
+              </div>
+              <div v-if="card.photo.caption" class="text-xs truncate text-[#2B0942]/90 font-semibold">
+                {{ card.photo.caption }}
+              </div>
+              <div v-else class="text-[11px] truncate text-[#6B5B7B]">
+                #{{ card.photo.category }}
+              </div>
+            </div>
+          </div>
         </div>
 
         <!-- ROTATING ANIMATED PHOTO GRID -->
@@ -296,3 +518,26 @@ onUnmounted(() => {
     </Transition>
   </div>
 </template>
+
+<style scoped>
+.polaroid-pile-card {
+  transform: translate(-50%, -50%) scale(var(--sc, 1)) rotate(var(--rot, 0deg));
+  animation: polaroid-pile-land 680ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
+@keyframes polaroid-pile-land {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) translateY(-48px) scale(1.22) rotate(calc(var(--rot, 0deg) * 1.5));
+  }
+  65% {
+    opacity: 1;
+    transform: translate(-50%, -50%) translateY(4px) scale(0.98) rotate(var(--rot, 0deg));
+  }
+  100% {
+    opacity: 1;
+    transform: translate(-50%, -50%) translateY(0) scale(var(--sc, 1)) rotate(var(--rot, 0deg));
+  }
+}
+</style>

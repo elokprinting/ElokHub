@@ -168,7 +168,7 @@ export interface EventInfo {
   allow_participant_photo_upload: boolean
   allow_audience_wall_spotlight?: boolean
   wall_source_mode?: 'ALL' | 'FEATURED' | 'OFFICIAL_FG'
-  wall_animation_style?: 'MORPH_ZOOM' | 'PARALLAX_GLIDE' | 'POLAROID_DROP' | 'CASCADE_RISE'
+  wall_animation_style?: 'POLAROID_PILE' | 'MORPH_ZOOM' | 'PARALLAX_GLIDE' | 'POLAROID_DROP' | 'CASCADE_RISE'
   wall_interval_sec?: string | number
   wall_grid_limit?: string | number
   live_announcement: string
@@ -317,7 +317,7 @@ export interface ParticipantNote {
 
 export interface WallConfig {
   source_mode: 'ALL' | 'FEATURED' | 'OFFICIAL_FG'
-  animation_style: 'MORPH_ZOOM' | 'PARALLAX_GLIDE' | 'POLAROID_DROP' | 'CASCADE_RISE'
+  animation_style: 'POLAROID_PILE' | 'MORPH_ZOOM' | 'PARALLAX_GLIDE' | 'POLAROID_DROP' | 'CASCADE_RISE'
   interval_sec: number
   grid_limit: number
   allow_audience_spotlight: boolean

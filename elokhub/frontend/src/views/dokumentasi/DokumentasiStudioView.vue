@@ -93,7 +93,7 @@ const gdriveUrlDraft = ref('')
 const savingDrive = ref(false)
 const wallConfigDraft = ref({
   wall_source_mode: 'ALL',
-  wall_animation_style: 'MORPH_ZOOM',
+  wall_animation_style: 'POLAROID_PILE',
   wall_interval_sec: '6',
   wall_grid_limit: '8',
   allow_audience_wall_spotlight: 'true',
@@ -105,7 +105,7 @@ function syncDriveDraft() {
   gdriveUrlDraft.value = s.gdrive_documentation_url || ''
   wallConfigDraft.value = {
     wall_source_mode: s.wall_source_mode || 'ALL',
-    wall_animation_style: s.wall_animation_style || 'MORPH_ZOOM',
+    wall_animation_style: s.wall_animation_style || 'POLAROID_PILE',
     wall_interval_sec: s.wall_interval_sec || '6',
     wall_grid_limit: s.wall_grid_limit || '8',
     allow_audience_wall_spotlight: s.allow_audience_wall_spotlight || 'true',
@@ -1286,10 +1286,11 @@ onUnmounted(() => {
                 <option value="OFFICIAL_FG">FG Resmi</option>
               </select>
               <select v-model="wallConfigDraft.wall_animation_style" class="p-1.5 rounded-lg bg-white border border-[#DCDFF2] font-semibold text-[11px]">
-                <option value="MORPH_ZOOM">Morph</option>
-                <option value="PARALLAX_GLIDE">Parallax</option>
-                <option value="POLAROID_DROP">Polaroid</option>
-                <option value="CASCADE_RISE">Cascade</option>
+                <option value="POLAROID_PILE">Tumpuk Acak</option>
+                <option value="MORPH_ZOOM">Grid Morph</option>
+                <option value="PARALLAX_GLIDE">Grid Parallax</option>
+                <option value="POLAROID_DROP">Grid Polaroid</option>
+                <option value="CASCADE_RISE">Grid Cascade</option>
               </select>
               <select v-model="wallConfigDraft.wall_interval_sec" class="p-1.5 rounded-lg bg-white border border-[#DCDFF2] font-semibold text-[11px]">
                 <option value="4">4 Detik</option>
