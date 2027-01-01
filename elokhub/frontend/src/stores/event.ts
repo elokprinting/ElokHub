@@ -44,6 +44,7 @@ export const useEventStore = defineStore('event', () => {
   let pollTimer: number | null = null
   let sseErrorCount = 0
   let pollInFlight = false
+  let infoFetchInFlight: Promise<void> | null = null
   let lastStageUpdatedMs = 0
   let lastTimerUpdatedMs = 0
   let lastPhotoCount = -1
@@ -129,34 +130,40 @@ export const useEventStore = defineStore('event', () => {
   }
 
   async function fetchEventInfo() {
-    const res = await apiRequest<EventInfo>('/api/public/event-info')
-    info.value = res.data
-    if (res.data.hub_theme) {
-      applyHubThemeToDOM(res.data.hub_theme)
-    }
-    if (res.data.realtime_mode === 'polling') {
-      realtimeMode.value = 'polling'
-      if (eventSource) {
-        eventSource.close()
-        eventSource = null
+    if (infoFetchInFlight) return infoFetchInFlight
+    infoFetchInFlight = (async () => {
+      const res = await apiRequest<EventInfo>('/api/public/event-info')
+      info.value = res.data
+      if (res.data.hub_theme) {
+        applyHubThemeToDOM(res.data.hub_theme)
       }
-      startSmartPolling()
-    }
-    if (res.data.timer) {
-      timer.value = res.data.timer
-      lastTimerUpdatedMs = res.data.timer.updated_at_ms || 0
-    }
-    if (res.data.stage_screens) {
-      stageScreens.value = res.data.stage_screens
-    }
-    if (res.data.stage) {
-      stage.value = res.data.stage
-      const maxUpd = Math.max(
-        res.data.stage.updated_at_ms || 0,
-        ...Object.values(res.data.stage_screens || {}).map((s) => s.updated_at_ms || 0)
-      )
-      lastStageUpdatedMs = maxUpd
-    }
+      if (res.data.realtime_mode === 'polling') {
+        realtimeMode.value = 'polling'
+        if (eventSource) {
+          eventSource.close()
+          eventSource = null
+        }
+        startSmartPolling()
+      }
+      if (res.data.timer) {
+        timer.value = res.data.timer
+        lastTimerUpdatedMs = res.data.timer.updated_at_ms || 0
+      }
+      if (res.data.stage_screens) {
+        stageScreens.value = res.data.stage_screens
+      }
+      if (res.data.stage) {
+        stage.value = res.data.stage
+        const maxUpd = Math.max(
+          res.data.stage.updated_at_ms || 0,
+          ...Object.values(res.data.stage_screens || {}).map((s) => s.updated_at_ms || 0)
+        )
+        lastStageUpdatedMs = maxUpd
+      }
+    })().finally(() => {
+      infoFetchInFlight = null
+    })
+    return infoFetchInFlight
   }
 
   async function fetchMaterials() {
@@ -282,6 +289,20 @@ export const useEventStore = defineStore('event', () => {
     ensureSyncChannel()
     if (realtimeMode.value === 'polling' || info.value?.realtime_mode === 'polling') {
       startSmartPolling()
+      return
+    }
+    // Wait for /api/public/event-info before opening EventSource so shared-hosting
+    // polling mode never triggers a spurious EventSource MIME-type error in Console
+    if (!info.value) {
+      fetchEventInfo()
+        .then(() => {
+          if (realtimeMode.value === 'polling' || info.value?.realtime_mode === 'polling') {
+            startSmartPolling()
+          } else {
+            connectSSE()
+          }
+        })
+        .catch(() => {})
       return
     }
     if (eventSource) return
