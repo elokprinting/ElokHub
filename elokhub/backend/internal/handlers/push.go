@@ -346,6 +346,7 @@ func (h *Handler) AdminSendPush(c *fiber.Ctx) error {
 
 	delivered := 0
 	failed := 0
+	lastPushErr := ""
 	pubKey, privKey, vapidErr := h.ensureVAPIDKeys()
 
 	if vapidErr == nil && len(subs) > 0 {
@@ -362,7 +363,7 @@ func (h *Handler) AdminSendPush(c *fiber.Ctx) error {
 		var wg sync.WaitGroup
 		sem := make(chan struct{}, 10)
 		staleEndpoints := make([]string, 0)
-		client := &http.Client{Timeout: 8 * time.Second}
+		client := &http.Client{Timeout: 12 * time.Second}
 
 		for _, s := range subs {
 			wg.Add(1)
@@ -378,41 +379,60 @@ func (h *Handler) AdminSendPush(c *fiber.Ctx) error {
 						Auth:   sub.Auth,
 					},
 				}
+				// NOTE: webpush-go automatically prepends "mailto:" to non-https Subscriber values.
+				// Passing a bare email ensures valid VAPID claim "sub": "mailto:panitia@elokprinting.com".
 				resp, err := webpush.SendNotification(pushJSON, wpSub, &webpush.Options{
-					Subscriber:      "mailto:panitia@elokprinting.com",
+					Subscriber:      "panitia@elokprinting.com",
 					VAPIDPublicKey:  pubKey,
 					VAPIDPrivateKey: privKey,
-					TTL:             300,
+					TTL:             86400,
 					Urgency:         webpush.UrgencyHigh,
 					HTTPClient:      client,
 				})
 				if err != nil {
 					mu.Lock()
 					failed++
+					if lastPushErr == "" {
+						lastPushErr = err.Error()
+					}
 					mu.Unlock()
 					return
 				}
 				defer func() {
-					_, _ = io.Copy(io.Discard, resp.Body)
 					_ = resp.Body.Close()
 				}()
 
-				mu.Lock()
 				if resp.StatusCode >= 200 && resp.StatusCode < 300 {
+					_, _ = io.Copy(io.Discard, resp.Body)
+					mu.Lock()
 					delivered++
+					mu.Unlock()
 				} else {
+					errBody, _ := io.ReadAll(io.LimitReader(resp.Body, 240))
+					mu.Lock()
 					failed++
+					if lastPushErr == "" {
+						snippet := strings.TrimSpace(string(errBody))
+						if snippet != "" {
+							lastPushErr = fmt.Sprintf("HTTP %d: %s", resp.StatusCode, snippet)
+						} else {
+							lastPushErr = fmt.Sprintf("HTTP %d", resp.StatusCode)
+						}
+					}
 					if resp.StatusCode == http.StatusGone || resp.StatusCode == http.StatusNotFound {
 						staleEndpoints = append(staleEndpoints, sub.Endpoint)
 					}
+					mu.Unlock()
 				}
-				mu.Unlock()
 			}(s)
 		}
 		wg.Wait()
 
 		for _, ep := range staleEndpoints {
 			_, _ = h.DB.Exec(`DELETE FROM push_subscriptions WHERE endpoint = ?`, ep)
+		}
+		if lastPushErr != "" {
+			fmt.Printf("[push] delivery error (%d ok, %d failed): %s\n", delivered, failed, lastPushErr)
 		}
 	}
 
@@ -426,15 +446,23 @@ func (h *Handler) AdminSendPush(c *fiber.Ctx) error {
 		logID, _ = res.LastInsertId()
 	}
 
+	msg := fmt.Sprintf("Notifikasi dikirim ke %s (%d/%d HP push terkirim)", targetLabel, delivered, len(subs))
+	if len(subs) == 0 {
+		msg = fmt.Sprintf("Notifikasi realtime dikirim ke %s (0 HP terdaftar push latar)", targetLabel)
+	} else if failed > 0 && delivered == 0 && lastPushErr != "" {
+		msg = fmt.Sprintf("Notif realtime aktif, namun push latar gagal (%s)", lastPushErr)
+	}
+
 	return c.JSON(models.APIResponse{
 		Success: true,
-		Message: fmt.Sprintf("Notifikasi dikirim ke %s (%d HP push, realtime aktif)", targetLabel, delivered),
+		Message: msg,
 		Data: fiber.Map{
 			"log_id":        logID,
 			"target_label":  targetLabel,
 			"push_total":    len(subs),
 			"delivered":     delivered,
 			"failed":        failed,
+			"last_error":    lastPushErr,
 			"sse_broadcast": true,
 		},
 	})
