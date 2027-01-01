@@ -49,6 +49,7 @@ export const useEventStore = defineStore('event', () => {
   let lastTimerUpdatedMs = 0
   let lastPhotoCount = -1
   let lastAttendanceCount = -1
+  let lastQuizSig = ''
   let lastSettingsSig = ''
   let lastPushAlertId = 0
   let visibilityBound = false
@@ -182,6 +183,7 @@ export const useEventStore = defineStore('event', () => {
   function getSmartPollIntervalMs(): number {
     if (typeof window === 'undefined') return 6000
     const p = window.location.pathname
+    if (p.startsWith('/quiz')) return 2000
     if (p.startsWith('/stage') || p.startsWith('/wall')) return 2500
     if (p.startsWith('/operator') || p.startsWith('/acara') || p.startsWith('/dokumentasi') || p.startsWith('/admin')) {
       return 4500
@@ -199,6 +201,13 @@ export const useEventStore = defineStore('event', () => {
         stage: StageState
         stage_screens?: Record<string, StageState>
         timer: TimerState
+        quiz?: {
+          status: string
+          active_question_id: number
+          opened_at_unix_ms: number
+          ends_at_unix_ms: number
+        }
+        quiz_answers_count?: number
         photo_count: number
         attendance_count: number
         live_announcement: string
@@ -248,6 +257,14 @@ export const useEventStore = defineStore('event', () => {
         activeCallbacks.onAttendanceUpdated?.()
       }
       lastAttendanceCount = d.attendance_count
+
+      if (d.quiz) {
+        const quizSig = `${d.quiz.status}|${d.quiz.active_question_id}|${d.quiz.opened_at_unix_ms}|${d.quiz_answers_count ?? 0}`
+        if (lastQuizSig && quizSig !== lastQuizSig) {
+          activeCallbacks.onQuizUpdated?.()
+        }
+        lastQuizSig = quizSig
+      }
 
       if (d.latest_push_alert) {
         const aid = Number(d.latest_push_alert.id || d.latest_push_alert.sent_at_ms || 0)
